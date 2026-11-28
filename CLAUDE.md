@@ -23,3 +23,6 @@
 ## پیش‌نیاز
 Node 22، `npm install` (فقط playwright-core)، Chrome برای تست‌ها (مسیر در tests/ex.mjs).
 دیتابیس‌ها و کلیدها در این مخزن نیستند.
+
+## ???? ?? ????
+??? docs/HANDOFF.md ? docs/SECURITY-REPORT.md ?? ?????.
