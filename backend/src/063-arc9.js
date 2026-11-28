@@ -1,0 +1,2 @@
+/* ---- arc9: paper files — surgical guide line (per jaw), «waiting for the implant surgery» stage → reception booking queue, file-wide clinic discount kept for display ---- */
+const a9Gd = g => { if (!g || typeof g !== 'object') return null; const m = g.m === 'p' ? 'p' : 'a'; const v = m === 'p' ? Math.max(0, Math.min(100, Number(fxNum(g.v).replace(/[^\d.]/g, '')) || 0)) : a6Amt(g.v); return v ? { m, v } : null; };

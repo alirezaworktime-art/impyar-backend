@@ -1,0 +1,2 @@
+/* ---- m35: the manager edits every tariff — the accounting services and doctor tariffs too (finCatSave; other accounting writes stay with the accountant) ---- */
+{ const _h = finHandle; finHandle = async function (db, req, role) { if (role === 'manager' && req && req.action === 'finCatSave' && (req.t === 'svc' || req.t === 'fees')) { await finInit(db); return finCatSave(db, req); } return _h.apply(this, arguments); }; }

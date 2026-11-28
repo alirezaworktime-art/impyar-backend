@@ -1,0 +1,17 @@
+
+/* ---------- dm6: درخواست پرداخت، تنخواه، تحویل صندوق، بایگانی مدارک ---------- */
+.dm6 .card{margin:0}.dm6 h3{margin:0 0 10px}
+.dm6 .dm6f{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}
+.dm6 .dm6f .f{margin:0}.dm6 .dm6f .btns{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}.dm6 .dm6f .wide{grid-column:span 2}
+.dm6 .dm6st{display:inline-block;font-size:.76rem;font-weight:700;border-radius:99px;padding:2px 10px;background:var(--sunk);color:var(--ink);white-space:nowrap}
+.dm6 .dm6st.s-open,.dm6 .dm6st.s-wait{background:#fff3cd;color:#6b4e00}.dm6 .dm6st.s-ok{background:#d9f2e3;color:#0d5c33}.dm6 .dm6st.s-no{background:#fbdcdc;color:#8a1c1c}.dm6 .dm6st.s-paid{background:#dbe7fb;color:#143e86}
+.dm6 .dm6acts{display:flex;gap:6px;flex-wrap:wrap}
+.dm6 .tbl td{vertical-align:top}.dm6 .tbl small{color:var(--muted);display:block}
+.dm6 .dm6docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.dm6 .dm6doc{border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--surface);display:flex;flex-direction:column;gap:6px;min-width:0}
+.dm6 .dm6doc .th{height:110px;border-radius:8px;background:var(--sunk) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--muted);cursor:pointer;border:0;width:100%;font:inherit}
+.dm6 .dm6doc b{font-size:.86rem;overflow-wrap:anywhere}.dm6 .dm6doc small{color:var(--muted);font-size:.74rem}
+.dm6 .seg{margin-bottom:2px}
+#dm6View{position:fixed;inset:0;z-index:1200;background:rgba(10,16,28,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:10px}
+#dm6View img{max-width:100%;max-height:calc(100vh - 90px);border-radius:8px;background:#fff}
+@media(max-width:600px){.dm6 .dm6f .wide{grid-column:auto}}

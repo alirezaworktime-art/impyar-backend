@@ -1,0 +1,8 @@
+
+/* ---------- dm8: یادآورها، خلاصه‌ی روز، هزینه‌های تکراری ---------- */
+.dm8 .dm8g{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.dm8 .dm8l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.dm8 .dm8l li{display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-bottom:1px dashed var(--line);padding:4px 0;font-size:.9rem}
+.dm8 .dm8l li:last-child{border-bottom:0}.dm8 .dm8l li span{min-width:0;overflow-wrap:anywhere}.dm8 .dm8l li b{white-space:nowrap}
+.dm8 .dm8h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px}.dm8 .dm8h h3{margin:0}
+.dm8 .dm8ok{color:#0d5c33;font-weight:700}.dm8 .late{color:#8a1c1c;font-weight:700}

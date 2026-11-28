@@ -1,0 +1,18 @@
+// t-dm7: Brotli copies of the page and the PDF reader, the font cache, and the page itself unchanged. WORKER=<dm7 bundle> PREV=<dm6 bundle> node t-dm7.mjs
+import fs from 'node:fs'; import http from 'node:http'; import zlib from 'node:zlib';
+const { h, W, login } = await import('../dm5/lib.mjs');
+let bad = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if (!c) bad++ };
+const get = (path, hd = {}, method = 'GET') => new Promise((res, rej) => { const u = new URL(path, h.url); http.request({ host: u.hostname, port: u.port, path: u.pathname, method, headers: hd }, r => { const c = []; r.on('data', d => c.push(d)); r.on('end', () => res({ s: r.statusCode, h: r.headers, b: Buffer.concat(c) })) }).on('error', rej).end() });
+const asset = (file, k) => JSON.parse(fs.readFileSync(file, 'utf8').split('\n').find(l => l.startsWith('const ASSETS=')).slice(13).replace(/;\s*$/, ''))[k].d;
+for (const p of ['/', '/index.html', '/pdf.min.mjs', '/pdf.worker.min.mjs']) { const a = await get(p), b = await get(p, { 'Accept-Encoding': 'gzip, deflate, br' }), c = await get(p, { 'Accept-Encoding': 'gzip' });
+  ok(a.s === 200 && !a.h['content-encoding'] && !c.h['content-encoding'] && a.b.equals(c.b), p + ': without «br» the answer is plain, as before (' + a.b.length + ' bytes)');
+  ok(b.s === 200 && b.h['content-encoding'] === 'br' && /Accept-Encoding/i.test(b.h.vary || '') && zlib.brotliDecompressSync(b.b).equals(a.b) && b.h.etag === a.h.etag, p + ': with «br» ' + b.b.length + ' bytes (' + Math.round(100 - 100 * b.b.length / a.b.length) + '% smaller), same content, same ETag');
+  const n = await get(p, { 'Accept-Encoding': 'br', 'If-None-Match': a.h.etag }); ok(n.s === 304 && n.b.length === 0, p + ': unchanged → 304'); }
+{ const b = await get('/', { 'Accept-Encoding': 'br' }), hd = await get('/', { 'Accept-Encoding': 'br' }, 'HEAD'); ok(b.b.length < 600000, 'page over the wire < 600 KB (' + b.b.length + ')'); ok(hd.s === 200 && hd.b.length === 0, 'HEAD has no body') }
+{ const f = await get('/fonts/vazirmatn.woff2', { 'Accept-Encoding': 'br' }), i = await get('/icon-192.png', { 'Accept-Encoding': 'br' }), s = await get('/sw.js', { 'Accept-Encoding': 'br' });
+  ok(f.s === 200 && /max-age=2592000/.test(f.h['cache-control']) && !f.h['content-encoding'], 'font: kept 30 days'); ok(/max-age=86400/.test(i.h['cache-control']) && !i.h['content-encoding'] && s.h['cache-control'] === 'no-cache' && !s.h['content-encoding'], 'icons and sw.js as before') }
+if (process.env.PREV) { const a = asset(process.env.PREV, '/'), b = asset(process.env.WORKER, '/'); const x = a.split('GAS_URL=API_URL_DEFAULT').join("GAS_URL=''").split("&&o.kind==='confirm'&&o.payload.pdf)").join("&&o.kind==='confirm'&&o.payload.pdf&&GAS_URL)").split("if(FS_ON||CF_ON)api('gasSettings'").join("if(GAS_URL&&(FS_ON||CF_ON))api('gasSettings'");
+  ok(x === b && a !== b, 'the page = the previous page + the three edits the server already made on every start');
+  const L1 = fs.readFileSync(process.env.PREV, 'utf8').split('\n'), L2 = fs.readFileSync(process.env.WORKER, 'utf8').split('\n'); const d = L2.filter((l, i) => !l.startsWith('const ASSETS=') && !L1.includes(l)); ok(d.length === 3 && d.every(l => /dm7|Content-Encoding|zf\.zu/.test(l)), 'server: only the three lines that send the files changed (' + d.length + ')') }
+const E = []; const pg = await login('staff'); pg.on('pageerror', e => E.push(e.message)); await W(1200); ok(await pg.evaluate(() => typeof GAS_URL !== 'undefined' && GAS_URL === '' && !!document.querySelector('#tiles .htile')) && !E.length, 'the page opens and works (no Google script, as on the live server) ' + JSON.stringify(E));
+console.log(bad ? 'FAILED ' + bad : 'ALL OK'); await h.stop(); process.exit(bad ? 1 : 0);

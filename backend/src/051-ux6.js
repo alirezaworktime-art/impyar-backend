@@ -1,0 +1,2 @@
+/* ---- ux6 (owner, 2026-11-04): consultant has no cash box (cashDay: manager + accountant, cashClose: accountant — the manager's rights unchanged);
+   the plan doctor no longer sends to surgery (toSurgery out of DOC_ACTIONS); client-side removals are in the page (marker «ux6:»). ---- */

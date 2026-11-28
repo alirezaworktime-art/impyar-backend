@@ -1,0 +1,126 @@
+/* ---- oc1 (owner, 2026-11-04): «سایر کلینیک‌ها» — the surgeon's own work at other clinics (works per patient, received money, balance per clinic).
+   Own books in rial; nothing here touches the clinic's accounting. Login: shared role password «oclin» (set by the manager); the accountant sees the same view. ---- */
+const OC_ACTIONS = { ping: 1, oc: 1 };
+ACC_ACTIONS.oc = 1;
+const OC_SVC0 = [['imp', 'IMP'], ['gbr', 'GBR'], ['hard', 'نسج سخت'], ['ext', 'ext عقل'], ['ridge', 'ریج اسپلیت'], ['open', 'OPEN'], ['close', 'CLOSE']];
+const OC_SEED = []; /* dm1: no other-clinics seed */
+const OC_KIND = { tr: 'انتقال به حساب', pour: 'واریز به پور', chq: 'چک', cash: 'نقد' };
+let OC_READY = false;
+async function ocInit(db) {
+  if (OC_READY) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS oc_clinic (id TEXT PRIMARY KEY, name TEXT, ord INTEGER, active INTEGER DEFAULT 1, svc TEXT, ob INTEGER DEFAULT 0, obDay TEXT, upd TEXT, by TEXT)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS oc_work (id TEXT PRIMARY KEY, clinic TEXT, day TEXT, patient TEXT, items TEXT, amount INTEGER, note TEXT, at TEXT, by TEXT, upd TEXT, st TEXT DEFAULT 'ok')`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS oc_pay (id TEXT PRIMARY KEY, clinic TEXT, day TEXT, kind TEXT, amount INTEGER, due TEXT, no TEXT, bank TEXT, cst TEXT, note TEXT, at TEXT, by TEXT, upd TEXT, st TEXT DEFAULT 'ok')`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS oc_work_day ON oc_work(day)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS oc_pay_day ON oc_pay(day)`)]);
+  if (!(await kvGet(db, 'oc:seed1'))) {
+    const n = await db.prepare('SELECT COUNT(*) n FROM oc_clinic').first('n');
+    if (!n) {
+      const day = tehranDay(), now = nowIso();
+      await db.batch(OC_SEED.map(([id, name, pr, extra, ob], i) => db.prepare('INSERT OR IGNORE INTO oc_clinic (id,name,ord,active,svc,ob,obDay,upd,by) VALUES (?,?,?,?,?,?,?,?,?)')
+        .bind(id, name, i + 1, 1, JSON.stringify(OC_SVC0.map(([k, l], j) => ({ k, n: l, p: pr ? pr[j] : 0 })).concat(extra.map(([k, l, p]) => ({ k, n: l, p })))), ob, ob ? day : '', now, 'از اکسل «کارکرد کل سایر»')));
+    }
+    await kvSet(db, 'oc:seed1', nowIso()).run();
+  }
+  OC_READY = true;
+}
+const ocAmt = v => { const n = Math.round(Number(toEnD(String(v ?? '')).replace(/[,\s٬،]/g, ''))); return Number.isFinite(n) && n >= 0 && n <= 1e13 ? n : NaN; };
+const ocId = (v, p) => /^[A-Za-z0-9_-]{6,48}$/.test(String(v || '')) ? String(v) : p + '-' + uuid();
+const ocDay = v => isDay(String(v || '')) ? String(v) : '';
+async function ocClinics(db) { return (await db.prepare('SELECT * FROM oc_clinic ORDER BY ord, name').all()).results.map(c => Object.assign(c, { svc: parse(c.svc, []) || [] })); }
+async function oc(db, req) {
+  await ocInit(db);
+  const op = String(req.op || 'load'), now = nowIso(), by = req._user ? req._user.name : (req._role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش');
+  if (op === 'load') {
+    const from = ocDay(req.from) || tehranDay(Date.now() - 31 * 864e5), to = ocDay(req.to) || tehranDay();
+    if (from > to || Date.parse(to) - Date.parse(from) > 800 * 864e5) return { ok: false, error: 'بازه‌ی تاریخ درست نیست (حداکثر دو سال).' };
+    const clinics = await ocClinics(db);
+    const works = (await db.prepare(`SELECT * FROM oc_work WHERE st='ok' AND day>=? AND day<=? ORDER BY day DESC, at DESC LIMIT 5000`).bind(from, to).all()).results.map(w => Object.assign(w, { items: parse(w.items, []) || [] }));
+    const pays = (await db.prepare(`SELECT * FROM oc_pay WHERE st='ok' AND day>=? AND day<=? ORDER BY day DESC, at DESC LIMIT 5000`).bind(from, to).all()).results;
+    const W = (await db.prepare(`SELECT clinic, SUM(amount) s, COUNT(*) n FROM oc_work WHERE st='ok' GROUP BY clinic`).all()).results;
+    const P = (await db.prepare(`SELECT clinic, SUM(CASE WHEN kind='chq' AND cst='back' THEN 0 ELSE amount END) s, SUM(CASE WHEN kind='chq' AND COALESCE(cst,'wait')='wait' THEN amount ELSE 0 END) w FROM oc_pay WHERE st='ok' GROUP BY clinic`).all()).results;
+    const chq = (await db.prepare(`SELECT * FROM oc_pay WHERE st='ok' AND kind='chq' AND COALESCE(cst,'wait')='wait' ORDER BY due LIMIT 500`).all()).results;
+    const bal = clinics.map(c => { const w = W.find(x => x.clinic === c.id) || {}, p = P.find(x => x.clinic === c.id) || {}; return { id: c.id, ob: Number(c.ob) || 0, work: Number(w.s) || 0, paid: Number(p.s) || 0, wait: Number(p.w) || 0, bal: (Number(c.ob) || 0) + (Number(w.s) || 0) - (Number(p.s) || 0) }; });
+    return { ok: true, from, to, today: tehranDay(), clinics, sel: parse(await kvGet(db, 'oc:sel'), null), works, pays, bal, chq, kinds: OC_KIND };
+  }
+  if (op === 'sel') {
+    const ids = new Set((await ocClinics(db)).map(c => c.id));
+    const sel = (Array.isArray(req.ids) ? req.ids : []).map(String).filter(x => ids.has(x)).slice(0, 30);
+    if (!sel.length) return { ok: false, error: 'دست‌کم یک کلینیک را انتخاب کنید.' };
+    await kvSet(db, 'oc:sel', JSON.stringify(sel)).run(); return { ok: true, sel };
+  }
+  if (op === 'clinic') {
+    const c = req.c || {}, name = tcut(String(c.name || '').trim(), 60);
+    if (!name) return { ok: false, error: 'نام کلینیک را بنویسید.' };
+    const L = await ocClinics(db), old = c.id ? L.find(x => x.id === String(c.id)) : null;
+    if (L.some(x => x.name === name && (!old || x.id !== old.id))) return { ok: false, error: 'کلینیکی با همین نام هست.' };
+    const seen = new Set(), svc = [];
+    for (const s of (Array.isArray(c.svc) ? c.svc : []).slice(0, 40)) {
+      const n = tcut(String(s && s.n || '').trim(), 40); if (!n) continue;
+      const p = ocAmt(s.p === '' || s.p == null ? 0 : s.p); if (!Number.isFinite(p)) return { ok: false, error: `تعرفه‌ی «${n}» درست نیست.` };
+      let k = /^[a-z0-9_]{1,16}$/.test(String(s.k || '')) ? String(s.k) : 's' + Math.random().toString(36).slice(2, 8); while (seen.has(k)) k += '1'; seen.add(k);
+      svc.push({ k, n, p, sec: OC3_SEC(s.sec) });
+    }
+    const ob = c.ob === undefined ? (old ? Number(old.ob) || 0 : 0) : Math.round(Number(toEnD(String(c.ob)).replace(/[,\s٬،]/g, '')));
+    if (!Number.isFinite(ob) || Math.abs(ob) > 1e13) return { ok: false, error: 'مانده‌ی اول دوره درست نیست.' };
+    const active = c.active === 0 || c.active === false ? 0 : 1;
+    if (old) await db.prepare('UPDATE oc_clinic SET name=?, svc=?, ob=?, obDay=?, active=?, upd=?, by=? WHERE id=?').bind(name, JSON.stringify(svc), ob, ocDay(c.obDay) || old.obDay || '', active, now, by, old.id).run();
+    else { const id = 'c' + uuid().slice(0, 8); await db.prepare('INSERT INTO oc_clinic (id,name,ord,active,svc,ob,obDay,upd,by) VALUES (?,?,?,?,?,?,?,?,?)').bind(id, name, L.length + 1, active, JSON.stringify(svc), ob, ocDay(c.obDay) || (ob ? tehranDay() : ''), now, by).run(); return { ok: true, id }; }
+    return { ok: true, id: old.id };
+  }
+  if (op === 'work') {
+    const w = req.w || {}, L = await ocClinics(db), c = L.find(x => x.id === String(w.clinic || ''));
+    if (!c) return { ok: false, error: 'کلینیک را انتخاب کنید.' };
+    const day = ocDay(w.day); if (!day) return { ok: false, error: 'تاریخ درست نیست.' };
+    if (day > tehranDay(Date.now() + 864e5)) return { ok: false, error: 'تاریخ کار نمی‌تواند در آینده باشد.' };
+    const id = ocId(w.id, 'w'), old = await db.prepare('SELECT * FROM oc_work WHERE id=?').bind(id).first();
+    if (old && old.st !== 'ok') return { ok: false, error: 'این ردیف حذف شده است.' };
+    const oldItems = old ? parse(old.items, []) || [] : [], items = [];
+    for (const x of (Array.isArray(w.items) ? w.items : []).slice(0, 40)) {
+      const q = Math.round(Number(toEnD(String(x && x.q || 0)))); if (!Number.isFinite(q) || q < 0 || q > 999) return { ok: false, error: 'تعداد درست نیست.' }; if (!q) continue;
+      if (x.k === 'x') { const n = tcut(String(x.n || '').trim(), 60), p = ocAmt(x.p); if (!n) return { ok: false, error: 'نام «کار دیگر» را بنویسید.' }; if (!Number.isFinite(p) || p <= 0) return { ok: false, error: `مبلغ «${n}» را بنویسید.` }; items.push({ k: 'x', n, q, p }); continue; }
+      const s = c.svc.find(v => v.k === x.k); if (!s) return { ok: false, error: 'خدمت در تعرفه‌ی این کلینیک نیست.' };
+      const prev = old && old.clinic === c.id ? oldItems.find(v => v.k === s.k) : null;
+      items.push({ k: s.k, n: s.n, q, p: prev ? prev.p : (Number(s.p) || 0) });
+    }
+    if (!items.length) return { ok: false, error: 'دست‌کم یک کار با تعداد بیشتر از صفر وارد کنید.' };
+    const amount = items.reduce((a, x) => a + x.q * x.p, 0), patient = tcut(String(w.patient || '').trim(), 80), note = tcut(String(w.note || '').trim(), 400);
+    if (old) await db.prepare('UPDATE oc_work SET clinic=?, day=?, patient=?, items=?, amount=?, note=?, upd=? WHERE id=?').bind(c.id, day, patient, JSON.stringify(items), amount, note, now, id).run();
+    else await db.prepare('INSERT OR IGNORE INTO oc_work (id,clinic,day,patient,items,amount,note,at,by,upd,st) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(id, c.id, day, patient, JSON.stringify(items), amount, note, now, by, now, 'ok').run();
+    return { ok: true, id, amount, zero: items.some(x => !x.p) };
+  }
+  if (op === 'pay') {
+    const p = req.p || {}, L = await ocClinics(db);
+    if (!L.some(x => x.id === String(p.clinic || ''))) return { ok: false, error: 'کلینیک را انتخاب کنید.' };
+    const day = ocDay(p.day); if (!day) return { ok: false, error: 'تاریخ درست نیست.' };
+    const kind = OC_KIND[p.kind] ? String(p.kind) : ''; if (!kind) return { ok: false, error: 'نوع دریافت را انتخاب کنید.' };
+    const amount = ocAmt(p.amount); if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: 'مبلغ را درست بنویسید.' };
+    const due = kind === 'chq' ? ocDay(p.due) : ''; if (kind === 'chq' && !due) return { ok: false, error: 'تاریخ سررسید چک را بنویسید.' };
+    const id = ocId(p.id, 'p'), old = await db.prepare('SELECT * FROM oc_pay WHERE id=?').bind(id).first();
+    if (old && old.st !== 'ok') return { ok: false, error: 'این ردیف حذف شده است.' };
+    const no = kind === 'chq' ? tcut(String(p.no || '').trim(), 40) : '', bank = kind === 'chq' ? tcut(String(p.bank || '').trim(), 40) : '', note = tcut(String(p.note || '').trim(), 400);
+    const cst = kind === 'chq' ? (old && old.kind === 'chq' ? old.cst || 'wait' : 'wait') : '';
+    if (old) await db.prepare('UPDATE oc_pay SET clinic=?, day=?, kind=?, amount=?, due=?, no=?, bank=?, cst=?, note=?, upd=? WHERE id=?').bind(String(p.clinic), day, kind, amount, due, no, bank, cst, note, now, id).run();
+    else await db.prepare('INSERT OR IGNORE INTO oc_pay (id,clinic,day,kind,amount,due,no,bank,cst,note,at,by,upd,st) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, String(p.clinic), day, kind, amount, due, no, bank, cst, note, now, by, now, 'ok').run();
+    return { ok: true, id };
+  }
+  if (op === 'chq') {
+    const st = ['wait', 'ok', 'back'].includes(req.cst) ? req.cst : '';
+    const r = await db.prepare(`UPDATE oc_pay SET cst=?, upd=? WHERE id=? AND kind='chq' AND st='ok'`).bind(st, now, String(req.id || '')).run();
+    return r.meta && r.meta.changes ? { ok: true } : { ok: false, error: 'چک پیدا نشد.' };
+  }
+  if (op === 'del') {
+    const t = req.t === 'pay' ? 'oc_pay' : 'oc_work';
+    const r = await db.prepare(`UPDATE ${t} SET st='del', upd=? WHERE id=? AND st='ok'`).bind(now, String(req.id || '')).run();
+    return r.meta && r.meta.changes ? { ok: true } : { ok: false, error: 'ردیف پیدا نشد.' };
+  }
+  if (op === 'undel') {
+    const t = req.t === 'pay' ? 'oc_pay' : 'oc_work';
+    const r = await db.prepare(`UPDATE ${t} SET st='ok', upd=? WHERE id=? AND st='del'`).bind(now, String(req.id || '')).run();
+    return r.meta && r.meta.changes ? { ok: true } : { ok: false, error: 'ردیف پیدا نشد.' };
+  }
+  return { ok: false, error: 'درخواست نامعتبر' };
+}
+
+P7_KV.push('oclin'); P7_FIELDS.push(['ocPw', 'oclin', 'سایر کلینیک‌ها']);

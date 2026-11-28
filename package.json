@@ -1,0 +1,15 @@
+{
+  "name": "impyar-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "demo.impyar.ir — backend + frontend source, build, tests, releases",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node tools/test-all.mjs",
+    "release": "node tools/release.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}

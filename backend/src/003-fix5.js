@@ -1,0 +1,574 @@
+/* ---- fix5: separate counter for the public intake form ---- */
+const ikKey = ip => 'failik:' + ipKey(ip) + ':' + Math.floor(Date.now() / 9e5);
+async function ikChk(db, ip) { return (Number(await kvGet(db, ikKey(ip))) || 0) >= 20; }
+async function ikAdd(db, ip) { await db.prepare(`INSERT INTO kv (k, v, t) VALUES (?, '1', ?) ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1, t = excluded.t`).bind(ikKey(ip), Date.now()).run(); }
+
+/* ---- pos: card readers (fin_bank kind='pos') ---- */
+let POS_INIT = false;
+async function posInit(db) {
+  if (POS_INIT) return; await finInit(db);
+  if (!(await kvGet(db, 'posSeed1'))) {
+    for (const n of []) { const ex = await db.prepare(`SELECT id FROM fin_bank WHERE kind='pos' AND name=?`).bind(n).first(); if (!ex) await finCatSave(db, { t: 'bank', x: { name: n, kind: 'pos' } }); }
+    await kvSet(db, 'posSeed1', nowIso()).run();
+  }
+  POS_INIT = true;
+}
+async function posList(db) { await posInit(db); await fin1Seed(db); const r = await db.prepare(`SELECT id, name, acc, active FROM fin_bank WHERE kind='pos' AND id<>'pos-main' ORDER BY rowid`).all(); return { ok: true, items: r.results }; }
+async function posSave(db, req) {
+  await posInit(db); const x = req.x || {}, name = tcut(x.name, 80);
+  if (x.id) { const o = await db.prepare(`SELECT * FROM fin_bank WHERE id=? AND kind='pos'`).bind(String(x.id)).first(); if (!o) return { ok: false, error: 'این کارتخوان پیدا نشد.' };
+    return finCatSave(db, { t: 'bank', x: { id: o.id, name: name || o.name, kind: 'pos', accno: o.accno || '', active: x.active === undefined ? !!o.active : !!x.active } }); }
+  if (!name) return { ok: false, error: 'نام کارتخوان را بنویسید.' };
+  if (await db.prepare(`SELECT id FROM fin_bank WHERE kind='pos' AND name=? AND id<>'pos-main'`).bind(name).first()) return { ok: false, error: 'کارتخوانی با این نام هست.' };
+  return finCatSave(db, { t: 'bank', x: { name, kind: 'pos' } });
+}
+/* ---- one-time: approve prescription templates so discharge works (doctor reviews later) ---- */
+const RX_BLANK = 'داروها را پزشک معالج در این بخش می‌نویسد:\n۱. ..................................................\n۲. ..................................................\n۳. ..................................................\n۴. ..................................................\nمهر و امضای پزشک: ............................';
+async function rxAutoApprove(db) {
+  if (await kvGet(db, 'rxAuto1')) return;
+  const t = parse(await kvGet(db, 'rxtpl'), null) || JSON.parse(JSON.stringify(RX_DEFAULT));
+  if (!t.approved) {
+    t.items = (t.items || []).map(x => x.kind === 'rx' && /این متن نمونه است/.test(x.text || '') ? Object.assign({}, x, { title: 'نسخه‌ی بعد از جراحی', text: RX_BLANK }) : x);
+    t.approved = true; t.by = 'تأیید موقت به دستور مدیر — پزشک بعداً بازبینی کند'; t.at = nowIso();
+    await kvSet(db, 'rxtpl', JSON.stringify(t)).run();
+  }
+  await kvSet(db, 'rxAuto1', nowIso()).run();
+}
+
+const taskIns = (db, o, kind, due, info, ph) => db.prepare('INSERT INTO tasks (id,plan,name,phone,kind,due,done,doneAt,note,by,created,info) VALUES (?,?,?,?,?,?,0,\'\',\'\',\'\',?,?)')
+  .bind(uuid(), o.id, o.name || '', tcut(ph !== undefined ? ph : (parse(o.data, {}).h || {}).phone, 30), kind, due, nowIso(), tcut(info, 300));
+const closeTasks = (db, plan, kinds, note) => db.prepare(`UPDATE tasks SET done=1, doneAt=?, note=? WHERE plan=? AND done=0 AND kind IN (${kinds.map(() => '?').join(',')})`).bind(nowIso(), tcut(note, 300), plan, ...kinds);
+
+/* ---- payments (consultant) ---- */
+function cleanPay(p) { return fin1Pay(p, cleanPay0(p)); }
+function cleanPay0(p) {
+  p = p || {}; const kind = ['cash', 'card', 'chq'].includes(p.kind) ? p.kind : '';
+  const amount = Math.max(0, Math.min(1e13, parseInt(toEnD(p.amount).replace(/[^\d]/g, ''), 10) || 0));
+  return { kind, part: ['s', 'p'].includes(p.part) ? p.part : '', amount, due: kind === 'chq' && isDay(p.due) ? p.due : '', no: tcut(toEnD(p.no), 40), bank: tcut(p.bank, 60), note: tcut(p.note, 300), by: tcut(p.by, 60), pos: kind === 'card' ? tcut(p.pos, 40) : '' };
+}
+async function payAdd(db, req) {
+  const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  const p = cleanPay(req.pay);
+  if (!p.kind) return { ok: false, error: 'نوع پرداخت را انتخاب کنید.' };
+  if (!p.amount) return { ok: false, error: 'مبلغ را وارد کنید.' };
+  if (p.kind === 'chq' && !p.due) return { ok: false, error: 'تاریخ سررسید چک را درست وارد کنید.' }; { const e1 = id1Chq(p); if (e1) return { ok: false, error: e1 }; }
+  if (p.pos) { await posInit(db); if (!(await db.prepare(`SELECT id FROM fin_bank WHERE id=? AND kind='pos'`).bind(p.pos).first())) return { ok: false, error: 'کارتخوان انتخاب‌شده پیدا نشد.' }; }
+  const now = nowIso(); let id = tcut(req.pid, 60) || uuid();
+  { const ex0 = await db.prepare('SELECT plan, kind, amount, due, st FROM pays WHERE id=?').bind(id).first(); /* fx3: a payment entered again after it was deleted gets a new id; a different payment under the same id is refused */
+    if (ex0 && ex0.st === 'del') { const base = id.slice(0, 48); id = ''; for (let k = 1; k < 40 && !id; k++) { const c = base + '-r' + k, e = await db.prepare('SELECT plan, kind, amount, due, st FROM pays WHERE id=?').bind(c).first(); if (!e) id = c; else if (e.st !== 'del') { if (e.plan === o.id && e.kind === p.kind && Number(e.amount) === p.amount && String(e.due || '') === String(p.due || '')) return { ok: true, id: c, dup: true }; return { ok: false, error: 'این پرداخت قبلاً دوباره ثبت شده است؛ صفحه را تازه کنید.' }; } } if (!id) return { ok: false, error: 'شناسه‌ی پرداخت تکراری است.' }; } /* fx4: the same id on every resend */
+    else if (ex0 && (ex0.plan !== o.id || ex0.kind !== p.kind || Number(ex0.amount) !== p.amount || String(ex0.due || '') !== String(p.due || ''))) return { ok: false, error: 'این پرداخت قبلاً با مبلغ یا نوع دیگری ثبت شده است؛ صفحه را تازه کنید و دوباره ثبت کنید.' }; }
+  const [ins] = await db.batch([db.prepare('INSERT OR IGNORE INTO pays (id,plan,name,kind,part,amount,due,no,bank,st,at,by,note,upd,pos) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, o.id, o.name || '', p.kind, p.part, p.amount, p.due, p.no, p.bank, p.kind === 'chq' ? 'wait' : 'ok', now, p.by, p.note, now, p.pos), bump(db)]);
+  if (!ins.meta.changes) { const ex = await db.prepare('SELECT plan, kind FROM pays WHERE id=?').bind(id).first(); if (!ex || ex.plan !== o.id || ex.kind !== p.kind) return { ok: false, error: 'شناسه‌ی پرداخت تکراری است؛ دوباره ثبت کنید.' }; return { ok: true, id, dup: true }; }
+  return { ok: true, id };
+}
+async function paySet(db, req, role) {
+  const st = ['wait', 'ok', 'bounce', 'del'].includes(req.st) ? req.st : '';
+  if (!st) return { ok: false, error: 'وضعیت نامعتبر است.' };
+  const row = await db.prepare('SELECT * FROM pays WHERE id=?').bind(String(req.pid || '')).first();
+  if (!row) return { ok: false, error: 'این پرداخت پیدا نشد.' };
+  if (row.st === 'del') return { ok: false, error: 'این پرداخت قبلاً حذف شده است.' };
+  { const set = await finSet(db); if (set.lockDay && tehranDay(row.at) <= set.lockDay) return { ok: false, error: 'این دوره‌ی حسابداری بسته شده است.' }; }
+  if (role !== 'accountant') { const cl = await db.prepare('SELECT day FROM cash WHERE day=?').bind(tehranDay(row.at)).first(); if (cl) return { ok: false, error: 'صندوق آن روز بسته شده است؛ تغییر یا حذف این پرداخت فقط با حسابدار ممکن است.' }; }
+  const r = await db.prepare('UPDATE pays SET st=?, upd=?, note=CASE WHEN ?<>\'\' THEN ? ELSE note END WHERE id=?').bind(st, nowIso(), tcut(req.note, 300), tcut(req.note, 300), row.id).run();
+  if (!r.meta.changes) return { ok: false, error: 'این پرداخت پیدا نشد.' };
+  if (st === 'bounce') { try { await fx3Collect(db, row.plan, 'چک برگشتی ' + (Number(row.amount) || 0) + ' تومان' + (row.no ? ' (شماره ' + row.no + ')' : '')); } catch (e) { } } /* fx3 */
+  await bump(db).run();
+  return { ok: true, pay: { patient: tcut(row.name, 60), kind: row.kind, amount: Number(row.amount) || 0, day: tehranDay(row.at), from: row.st, to: st } };
+}
+
+/* ---- prosthesis stages + lab orders ---- */
+async function prosSet(db, req) {
+  const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  const st = PROS_ST.includes(req.stage) && !['fail', 'pause'].includes(req.stage) ? req.stage : '';
+  if (!st) return { ok: false, error: 'مرحله نامعتبر است.' };
+  const pr = parse(o.pros, null) || { log: [], type: pr2TypeOf(o) }; pr.log = pr.log || []; pr.type = pr2Type(pr);
+  if (pr.stage === 'pause' || pr.stage === 'fail') return { ok: false, error: pr.stage === 'pause' ? 'درمان پروتز متوقف است؛ اول «ادامه‌ی درمان» را بزنید.' : 'شکست ایمپلنت ثبت شده؛ مراحل بعد از کاشت دوباره شروع می‌شود.' };
+  if (!pr2Path(pr.type).includes(st)) return { ok: false, error: 'این مرحله در مسیر «' + PR2_TL[pr.type] + '» نیست.' };
+  if (pr.stage === st && !req.note && !req.rep) return { ok: true, pros: pr };
+  if (pr.stage !== st) { delete pr.wait; if (st !== 'lab') delete pr.after; }
+  if (st === 'done' && pr.repair) { pr.repairs = (pr.repairs || []).concat([Object.assign({}, pr.repair, { end: nowIso(), res: 'lab' })]).slice(-10); delete pr.repair; }
+  pr.stage = st; pr.at = nowIso(); pr.log.push(Object.assign({ k: st, at: pr.at, by: tcut(req.by, 60), note: tcut(req.note, 300) }, req.rep ? { rep: 1 } : {})); pr.log = pr.log.slice(-60);
+  const ops = [db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id), bump(db)];
+  if (st === 'done') {
+    ops.push(db.prepare(`UPDATE labs SET st='done', upd=? WHERE plan=? AND st NOT IN ('done','cancel')`).bind(nowIso(), o.id), lbump(db));
+    const has = await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='recall' AND done=0`).bind(o.id).first();
+    if (!has) ops.push(taskIns(db, o, 'recall', addMonths(6), 'چکاپ ۶ ماهه بعد از تحویل پروتز'));
+    if (!(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='pweek' AND done=0`).bind(o.id).first())) ops.push(taskIns(db, o, 'pweek', addDays(7), 'تماس یک هفته بعد از تحویل پروتز'));
+  }
+  await db.batch(ops);
+  return { ok: true, pros: pr };
+}
+/* ---- patient images and documents (radiographs, photos, PDFs) ---- */
+const FILE_KINDS = ['opg', 'cbct', 'pre', 'post', 'intra', 'doc', 'other'], FILE_MIME = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+async function fileAdd(db, req) {
+  const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  const f = req.file || {}, data = String(f.data || ''), thumb = String(f.thumb || '');
+  if (!FILE_MIME.includes(f.mime)) return { ok: false, error: 'فقط عکس (JPG، PNG) یا PDF.' };
+  if (!data || data.length > 1900000 || !/^[A-Za-z0-9+/=]+$/.test(data)) return { ok: false, error: 'فایل بیش از حد بزرگ است (حداکثر حدود ۱٫۴ مگابایت).' };
+  if (thumb && (thumb.length > 60000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(thumb))) return { ok: false, error: 'پیش‌نمایش نامعتبر است.' };
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM files WHERE plan=? AND del=0').bind(o.id).first();
+  if (n && n.n >= 80) return { ok: false, error: 'برای این بیمار بیش از ۸۰ فایل ثبت شده است.' };
+  const id = uuid(), now = nowIso();
+  await db.batch([db.prepare('INSERT INTO files (id,plan,kind,name,mime,size,thumb,data,note,at,by,del) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)')
+    .bind(id, o.id, FILE_KINDS.includes(f.kind) ? f.kind : 'other', tcut(f.name, 120), f.mime, Math.round(data.length * 3 / 4), thumb, data, tcut(f.note, 300), now, tcut(req.by, 60)), bump(db)]);
+  return { ok: true, id };
+}
+async function fileGet(db, req) {
+  const f = await db.prepare('SELECT id, plan, kind, name, mime, data, at, by FROM files WHERE id=? AND del=0').bind(String(req.fid || '')).first();
+  return f ? { ok: true, file: f } : { ok: false, error: 'این فایل پیدا نشد.' };
+}
+async function fileDel(db, req) {
+  const r = await db.prepare('UPDATE files SET del=1 WHERE id=? AND del=0').bind(String(req.fid || '')).run();
+  if (!r.meta.changes) return { ok: false, error: 'این فایل پیدا نشد.' };
+  await bump(db).run(); return { ok: true };
+}
+/* ---- personal accounts (manager) and the change log ---- */
+const USER_ROLES = ['doctor', 'consultant', 'staff', 'surgery', 'lab', 'inventory', 'manager', 'accountant'];
+async function userList(db) {
+  const { results } = await db.prepare('SELECT id, name, role, active, created, upd, by, lab, CASE WHEN ph IS NOT NULL AND ph<>\'\' THEN 1 ELSE 0 END hp FROM users ORDER BY active DESC, role, name').all();
+  return { ok: true, items: results };
+}
+async function userSave(db, req) {
+  const u = req.u || {}, name = tcut(String(u.name || '').trim(), 60), role = USER_ROLES.includes(u.role) ? u.role : '', pw = String(u.pw || ''), now = nowIso();
+  if (name.length < 2) return { ok: false, error: 'نام را کامل بنویسید.' };
+  if (!role) return { ok: false, error: 'نقش را انتخاب کنید.' };
+  const old = u.id ? await db.prepare('SELECT * FROM users WHERE id=?').bind(String(u.id)).first() : null;
+  if (u.id && !old) return { ok: false, error: 'این کاربر پیدا نشد.' };
+  if (!old && !pw) return { ok: false, error: 'برای کاربر تازه رمز بگذارید.' };
+  let ph = old ? old.ph : '', pk = old ? old.pk || '' : '';
+  if (pw) {
+    if (pw.length < 8) return { ok: false, error: 'رمز باید دست‌کم ۸ حرف یا رقم باشد.' };
+    const clash = await p7Clash(db, pw, '', old ? old.id : '', false);
+    ph = await p7Hash(pw); pk = await p7Tag(pw);
+    if (clash) return { ok: false, error: 'این رمز قابل استفاده نیست؛ رمز دیگری انتخاب کنید.' };
+  }
+  const active = u.active === false || u.active === 0 ? 0 : 1, by = tcut(req.by, 60);
+  let labj = old ? old.lab || null : null; if (role === 'lab' && u.lab && typeof u.lab === 'object') { const LD = await l2Defs(db), dep = new Set(LD.depts.map(d => d.id)); labj = JSON.stringify({ depts: (Array.isArray(u.lab.depts) ? u.lab.depts : []).map(Number).filter(x => dep.has(x)).slice(0, 120), sup: u.lab.sup ? 1 : 0, recep: u.lab.recep ? 1 : 0, designer: u.lab.designer ? 1 : 0 }); }
+  if (active && !ph) return { ok: false, error: 'برای فعال کردن این حساب اول رمز بگذارید.' };
+  if (old) await db.prepare('UPDATE users SET name=?, role=?, ph=?, pk=?, active=?, upd=?, by=?, lab=? WHERE id=?').bind(name, role, ph, pk || null, active, now, by, labj, old.id).run();
+  else await db.prepare('INSERT INTO users (id,name,role,ph,pk,active,created,upd,by,lab) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(uuid(), name, role, ph, pk, active, now, now, by, labj).run();
+  PW_CACHE.clear(); Q_CACHE.clear(); if (role === 'lab' || (old && old.role === 'lab')) await l2bump(db).run();
+  return { ok: true };
+}
+const AUDIT_SKIP = { labOrder: 1, labRet: 1, mgrReport: 1, invReport: 1, finCatalog: 1, finInvList: 1, finSuggest: 1, finJournal: 1, finTrial: 1, finLedger: 1, finParties: 1, finPayee: 1, finStatements: 1, finDash: 1, finProfit: 1, finTax: 1, finPayroll: 1, finChqoList: 1, finSync: 1, intakeGet: 1, intakeSubmit: 1, rxGet: 1, winback: 1, attMe: 1, attReport: 1, perf: 1, cashDay: 1, accReport: 1, ping: 1, list: 1, get: 1, queue: 1, apptList: 1, prosList: 1, labList: 1, invGet: 1, stats: 1, fileGet: 1, userList: 1, auditList: 1, backup: 1, patient: 1, import: 1 };
+async function auditLog(db, req, out) {
+  if (!req || !req._role || AUDIT_SKIP[req.action] || (req.action === 'invPo' && !['new', 'cancel'].includes(req.op)) || (req.action === 'invFin' && req.op !== 'costSave') || (req.action === 'labFile' && !['begin', 'del'].includes(req.op)) || (req.action === 'labDefs' && (req.op || 'get') === 'get') || (req.action === 'settings' && !(req.settings && typeof req.settings === 'object'))) return;
+  if (!out || out.ok === false || out.same || out.stale) return;
+  const s = {}, put = (k, v) => { if (v !== undefined && v !== null && v !== '') s[k] = v; };
+  ['stage', 'st', 'type', 'n', 'rep', 'kind', 'undo', 'next', 'note', 'actual', 'planned', 'finish', 'doc'].forEach(k => put(k, typeof req[k] === 'string' ? req[k].slice(0, 80) : req[k]));
+  if (req.pay && typeof req.pay === 'object') put('pay', { kind: req.pay.kind, part: req.pay.part, amount: req.pay.amount, due: req.pay.due });
+  if (req.appt && typeof req.appt === 'object') put('appt', { name: tcut(req.appt.name, 40), day: req.appt.day, time: req.appt.time, kind: req.appt.kind });
+  if (Array.isArray(req.pays)) put('pays', { n: req.pays.length, sum: req.pays.reduce((a, p) => a + (Number(p && p.amount) || 0), 0) });
+  if (req.patient && typeof req.patient === 'object') put('patient', tcut(req.patient.name, 60));
+  if (req.record && req.record.data && req.record.data.h) put('patient', tcut(req.record.data.h.name, 60));
+  if (req.order && typeof req.order === 'object') put('teeth', (req.order.teeth || []).length);
+  if (/^inv[A-Z]/.test(String(req.action))) { put('price', req.price); put('invNo', tcut(req.inv, 40)); put('day', req.day); put('sup', tcut(req.sup, 60));
+    if (req.r && typeof req.r === 'object') put('recv', { sup: tcut(req.r.sup, 60), inv: tcut(req.r.inv, 40), day: req.r.day, po: tcut(req.r.po, 60), lines: Array.isArray(req.r.lines) ? req.r.lines.length : 0, total: out && out.total });
+    if (req.c && typeof req.c === 'object') put('count', { lines: Array.isArray(req.c.lines) ? req.c.lines.length : 0, diff: out && out.diff });
+    if (req.po && typeof req.po === 'object') put('po', { sup: tcut(req.po.sup, 60), lines: Array.isArray(req.po.lines) ? req.po.lines.length : 0, no: out && out.no }); if (req.op) put('op', tcut(req.op, 20));
+    if (req.s && typeof req.s === 'object') put('supName', tcut(req.s.name, 60)); if (Array.isArray(req.rows)) put('rows', req.rows.length); }
+  if (req.action === 'lab5') { put('op', tcut(req.op, 20)); if (req.lid) put('lid', tcut(req.lid, 60)); if (req.reason) put('reason', tcut(req.reason, 80)); if (req.amount) put('amount', tcut(req.amount, 20)); if (req.x && req.x.name) put('name', tcut(req.x.name, 60)); }
+  if (req.file && typeof req.file === 'object') put('file', { kind: req.file.kind, name: tcut(req.file.name, 60) });
+  if (req.settings && typeof req.settings === 'object') put('settings', Object.keys(req.settings).slice(0, 20));
+  if (out && out.pay && typeof out.pay === 'object') put('payRow', out.pay);
+  if (req.u && typeof req.u === 'object') put('user', { name: tcut(req.u.name, 40), role: req.u.role, active: req.u.active, pw: req.u.pw ? 'تغییر کرد' : undefined });
+  const target = tcut(req.id || req.lid || req.aid || req.pid || req.fid || (req.record && req.record.id) || (out && out.id) || '', 60);
+  if (Math.random() < 0.01) await db.prepare('DELETE FROM audit WHERE at < ?').bind(new Date(Date.now() - 400 * 864e5).toISOString()).run();
+  await db.prepare('INSERT INTO audit (at,user,role,action,target,info,ip) VALUES (?,?,?,?,?,?,?)').bind(nowIso(), req._user ? req._user.name : '', req._role, tcut(req.action, 30), target, JSON.stringify(s).slice(0, 700), tcut(req._ip, 60)).run();
+}
+async function auditList(db, req) {
+  const lim = Math.min(500, Math.max(20, Number(req.limit) || 200)), w = [], a = [];
+  if (isDay(req.from)) { w.push('a.at >= ?'); a.push(tehStart(req.from)); }
+  if (isDay(req.to)) { w.push('a.at < ?'); a.push(tehStart(addDays(1, req.to))); }
+  if (req.user) { w.push('a.user = ?'); a.push(tcut(req.user, 60)); }
+  if (req.act) { w.push('a.action = ?'); a.push(tcut(req.act, 30)); }
+  if (req.before) { w.push('a.n < ?'); a.push(Number(req.before) || 0); }
+  const { results } = await db.prepare(`SELECT a.*, COALESCE(p.name, l.name, ap.name, pp.name, fp.name, '') AS pname FROM audit a LEFT JOIN plans p ON p.id=a.target LEFT JOIN labs l ON l.id=a.target LEFT JOIN appts ap ON ap.id=a.target LEFT JOIN pays py ON py.id=a.target LEFT JOIN plans pp ON pp.id=py.plan LEFT JOIN files f ON f.id=a.target LEFT JOIN plans fp ON fp.id=f.plan ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY a.n DESC LIMIT ${lim}`).bind(...a).all();
+  return { ok: true, items: results };
+}
+async function prosMap(db, req) {
+  const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  const src = req.map && typeof req.map === 'object' && !Array.isArray(req.map) ? req.map : {}, m = {};
+  Object.keys(src).slice(0, 40).forEach(k => { if (/^[UL][RL][1-8]$/.test(k) && (src[k] === 'a' || src[k] === 'p')) m[k] = src[k]; });
+  const pr = parse(o.pros, null) || { log: [], stage: 'heal', at: nowIso() };
+  pr.map = m; pr.mapNote = tcut(req.note, 300); pr.mapBy = tcut(req.by, 60); pr.mapAt = nowIso();
+  await db.batch([db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id), bump(db)]);
+  return { ok: true, pros: pr };
+}
+function cleanOrder(x) {
+  x = x || {}; const t = (v, n) => tcut(v, n);
+  const TK = v => /^([UL][RL][1-8]|[1-4][1-8])$/.test(v), teeth = (Array.isArray(x.teeth) ? x.teeth : []).slice(0, 32).map(v => t(v, 4)).filter(TK);
+  return { for: PR2_FOR.includes(x.for) ? x.for : 'tryin', meth: Object.prototype.hasOwnProperty.call(PR2_METH, x.meth) ? x.meth : '', teeth, pon: (Array.isArray(x.pon) ? x.pon : []).slice(0, 32).map(v => t(v, 4)).filter(v => TK(v) && teeth.includes(v)), type: t(x.type, 40), mat: t(x.mat, 40), abut: t(x.abut, 40), ret: t(x.ret, 20),
+    shade: t(x.shade, 20), sys: t(x.sys, 120), doc: t(x.doc, 80), note: t(x.note, 1000), by: t(x.by, 60), txt: t(x.txt, 1000), file: l6Q(x.file).slice(0, 30), tbrand: l6TB(x.tbrand) };
+}
+async function labNew(db, req) {
+  const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  const d = cleanOrder(req.order);
+  if (!(req.order && req.order.m47) && !d.teeth.length && !d.note) return { ok: false, error: 'دندان‌ها یا توضیح سفارش را مشخص کنید.' };
+  const due = isDay(req.due) ? req.due : addDays(10), now = nowIso(), id = tcut(req.lid, 60) || uuid();
+  { const ex = await db.prepare('SELECT plan FROM labs WHERE id=?').bind(id).first(); if (ex) return ex.plan === o.id ? { ok: true, id, dup: true } : { ok: false, error: 'شناسه‌ی سفارش تکراری است؛ دوباره ثبت کنید.' }; }
+  const pr = parse(o.pros, null) || { log: [], type: pr2TypeOf(o) }; pr.log = pr.log || []; pr.type = pr2Type(pr);
+  if (!(req.order && req.order.m47)) { const M4 = pr.map || {}, K4 = Object.keys(M4); if (!K4.some(k => M4[k] === 'a')) return { ok: false, error: 'اول «پایه و پونتیک» را روی چارت دندان تعیین کنید.' }; if (d.teeth.some(k => !K4.includes(k))) return { ok: false, error: 'دندان‌های سفارش باید از پایه‌ها و پونتیک‌های تعیین‌شده باشند.' }; }
+  if (pr.stage === 'pause' || pr.stage === 'fail') return { ok: false, error: pr.stage === 'pause' ? 'درمان پروتز متوقف است؛ اول «ادامه‌ی درمان» را بزنید.' : 'شکست ایمپلنت ثبت شده؛ سفارش لابراتوار بعد از کاشت دوباره.' };
+  { const im = pr.imp || {}; if (!d.meth && im.meth) d.meth = im.meth; if (!d.shade && im.shade) d.shade = im.shade; if (!d.abut && im.abut) d.abut = im.abut; if (!d.ret && im.ret) d.ret = im.ret; }
+  if (pr.after && pr.redo && pr.redo[pr.after] && d.for === pr.after) { d.redo = pr.redo[pr.after]; d.redoFor = pr.after; }
+  delete pr.wait;
+  pr.stage = 'lab'; pr.at = now; pr.log.push({ k: 'lab', at: now, by: d.by, note: 'سفارش لابراتوار ثبت شد' });
+  await db.batch([db.prepare('INSERT OR IGNORE INTO labs (id,plan,name,st,data,due,created,upd,log,no) VALUES (?,?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(no),1000)+1 FROM labs))')
+    .bind(id, o.id, o.name || '', 'new', JSON.stringify(d), due, now, now, JSON.stringify([{ st: 'new', at: now, by: d.by, note: d.note ? 'ثبت سفارش' : '' }])),
+    db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id), bump(db), lbump(db)]);
+  try { await l3Init(db); await db.prepare('UPDATE plans SET pref=NULL WHERE id=?').bind(o.id).run(); } catch (e) { }
+  return { ok: true, id };
+}
+async function labSet(db, req, role) {
+  const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first();
+  if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
+  const st = LAB_ST.includes(req.st) ? req.st : '';
+  const LABOK = { recv: 1, making: 1, ready: 1 }, CLINOK = { redo: 1, done: 1, cancel: 1, new: 1 };
+  if (st && (role === 'lab' ? !LABOK[st] : !CLINOK[st])) return { ok: false, error: 'این تغییر وضعیت برای شما مجاز نیست.' };
+  if (role === 'lab' && (l.st === 'done' || l.st === 'cancel')) return { ok: false, error: 'این سفارش بسته شده است.' };
+  const changed = !!st && st !== l.st;
+  const note = tcut(req.note, 500);
+  if (!st && !note) return { ok: true };
+  if (role === 'lab' && (st === 'recv' || st === 'making')) return { ok: false, error: 'برای شروع کار از «دریافت و شروع کار» استفاده کنید.' };
+  if (role === 'lab' && st === 'ready' && l.st !== 'making') return { ok: false, error: 'این کار در حال ساخت نیست؛ برای کار برگشتی اول «دریافت و شروع کار» را بزنید.' }; /* sec8 L3 */
+  if (role === 'lab' && st === 'ready') { const S = await l2Steps(db, l.id), me = await l2Me(db, req); if (!S.length) return { ok: false, error: 'اول «دریافت و شروع کار» را بزنید.' }; if (!me.recep && !me.sup) return { ok: false, error: 'ارسال با حساب پذیرش یا سرپرست لابراتوار است.' }; if (!S.every(l2Done) && !me.sup) return { ok: false, error: 'همه‌ی مراحل ساخت هنوز انجام نشده است.' }; }
+  if (st === 'redo' && role !== 'lab' && changed) { await (await l2Ret(db, l, 'client_return', await l2Steps(db, l.id), null, note, req.by)).run(); }
+  const now = nowIso(), log = parse(l.log, []);
+  log.push({ st: st || '', at: now, by: tcut(req.by, 60) || (role === 'lab' ? 'لابراتوار' : ''), note, lab: role === 'lab' ? 1 : 0 });
+  const ops = [db.prepare('UPDATE labs SET st=?, upd=?, log=?, due=? WHERE id=?').bind(st || l.st, now, JSON.stringify(log.slice(-80)), (role !== 'lab' && isDay(req.due)) ? req.due : l.due, l.id), lbump(db), bump(db)];
+  const o = await getRow(db, l.plan);
+  if (o && changed && (o.pros || role !== 'lab')) {
+    const pr = parse(o.pros, null) || { log: [] }; pr.log = pr.log || [];
+    if (pr.stage === 'done' || pr.stage === 'fail') { await db.batch(ops); return { ok: true }; }
+    const lf = (parse(l.data, {}) || {}).for; const to = st === 'ready' ? (lf === 'abut' ? 'rabt' : PR2_FOR.includes(lf) ? lf : 'tryin') : st === 'redo' ? 'lab' : '';
+    if (pr.stage === 'pause') { if (st === 'ready') { pr.prev = to; ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id)); } await db.batch(ops); return { ok: true }; }
+    if (st === 'redo' && role !== 'lab' && PR2_TEST.includes(pr.stage)) { pr.redo = pr.redo || {}; const rn = (Number(pr.redo[pr.stage]) || 0) + 1; pr.redo[pr.stage] = rn; pr.after = pr.stage; const ld = parse(l.data, {}) || {}; ld.redo = rn; ld.redoFor = pr.stage; ld.for = ld.for === 'abut' ? 'abut' : pr.stage; if (note) ld.redoNote = note; ops.push(db.prepare('UPDATE labs SET data=? WHERE id=?').bind(JSON.stringify(ld), l.id)); }
+    if (st === 'ready') delete pr.after; if (to) delete pr.wait;
+    if (to && pr.stage !== to) { pr.stage = to; pr.at = now; pr.log.push({ k: to, at: now, by: role === 'lab' ? 'لابراتوار' : tcut(req.by, 60), note: st === 'ready' ? 'کار از لابراتوار آماده شد' : 'برگشت به لابراتوار برای اصلاح' }); ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id)); }
+    if (st === 'ready' && !(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='labready' AND done=0`).bind(o.id).first())) ops.push(taskIns(db, o, 'labready', tehranDay(), 'کار لابراتوار آماده است|' + (PR2_AK[to] || 'tryin') + '|' + to));
+  }
+  await db.batch(ops);
+  return { ok: true };
+}
+async function labList(db, ver, role) {
+  const v = (await kvGet(db, 'lver')) || '0';
+  if (ver && String(ver) === v) return { ok: true, same: true, ver: v };
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const { results } = await db.prepare(`SELECT l.*, p.data AS pdata, p.pros AS ppros, (SELECT COUNT(*) FROM lab_file f WHERE f.lab=l.id AND f.del=0 AND f.done=1) AS nf FROM labs l LEFT JOIN plans p ON p.id=l.plan WHERE l.st NOT IN ('done','cancel') OR l.upd>=? ORDER BY l.due`).bind(since).all();
+  const items = results.map(r => { const h = parse(r.pdata, {}).h || {}; return { id: r.id, plan: r.plan, name: r.name, st: r.st, due: r.due, created: r.created, upd: r.upd, data: parse(r.data, {}), log: parse(r.log, []),
+    no: r.no || null, nf: r.nf || 0, ptype: r.ppros ? pr2Type(parse(r.ppros, {})) : '', age: h.age || '', doc: h.doc || '', phone: (role === 'lab' || role === 'manager') ? '' : (h.phone || '') }; });
+  if (role === 'lab') await l2ListSteps(db, items);
+  return { ok: true, ver: v, items };
+}
+async function prosList(db) {
+  const { results } = await db.prepare(`SELECT id, name, data, pros, surg FROM plans WHERE pros IS NOT NULL AND pros<>'' AND NOT (json_valid(pros) AND json_extract(pros,'$.stage')='done' AND json_extract(pros,'$.repair') IS NULL AND COALESCE(json_extract(pros,'$.at'),'')<?)`).bind(new Date(Date.now() - 14 * 864e5).toISOString()).all(); /* perf2 */
+  const open = await db.prepare(`SELECT id, plan, st, due, upd FROM labs WHERE st NOT IN ('done','cancel')`).all();
+  const lab = {}; open.results.forEach(l => { lab[l.plan] = l; });
+  const items = results.map(r => { const pr = parse(r.pros, {}), h = parse(r.data, {}).h || {}, sg = parse(r.surg, {}) || {};
+    return { id: r.id, name: r.name, phone: h.phone || '', doc: h.doc || '', stage: pr.stage || 'heal', at: pr.at || '', ready: pr.ready || '', lab: lab[r.id] || null, fin: sg.finishedAt || '', map: pr.map || null,
+      type: pr2Type(pr), redo: pr.redo || null, after: pr.after || '', wait: pr.wait ? 1 : 0, fail: pr.fail ? 1 : 0, repair: pr.repair ? pr.repair.kind : '', pause: pr.pause ? { until: pr.pause.until || '', stop: pr.pause.stop || '' } : null }; })
+    .filter(x => x.stage !== 'done' || x.repair || (x.at && x.at >= new Date(Date.now() - 14 * 864e5).toISOString()));
+  return { ok: true, items };
+}
+
+/* ---- appointments ---- */
+function cleanAppt(a) {
+  a = a || {};
+  return { plan: tcut(a.plan, 60), name: tcut(a.name, 200), phone: tcut(a.phone, 30), day: isDay(a.day) ? a.day : '', time: /^\d{2}:\d{2}$/.test(String(a.time || '')) ? a.time : '',
+    dur: Math.max(10, Math.min(480, parseInt(a.dur, 10) || 60)), kind: APPT_KINDS.includes(a.kind) ? a.kind : 'other', doc: tcut(a.doc, 80), note: tcut(a.note, 500), by: tcut(a.by, 60), onl: ['1', '0'].includes(String(a.onl)) ? String(a.onl) : '' };
+}
+async function apptSave(db, req) {
+  const a = cleanAppt(req.appt);
+  if (!a.name) return { ok: false, error: 'بیمار را انتخاب کنید.' };
+  if (!a.day) return { ok: false, error: 'تاریخ نوبت را درست وارد کنید.' };
+  if (!a.time) return { ok: false, error: 'ساعت نوبت را انتخاب کنید.' };
+  let id = tcut(req.aid, 60); const ops = [];
+  if (!id && req.task) { const ex = await db.prepare(`SELECT id FROM appts WHERE task=? AND st='set'`).bind(tcut(req.task, 60)).first(); if (ex) id = ex.id; }
+  const old8 = id ? await db.prepare('SELECT id, day FROM appts WHERE id=?').bind(id).first() : null; /* sec8 P2 */
+  if (old8)
+    ops.push(db.prepare(`UPDATE appts SET day=?, time=?, dur=?, kind=?, doc=?, note=?, phone=?, onl=?, st=CASE WHEN st IN ('cancel','noshow') THEN 'set' ELSE st END, sms=CASE WHEN day=? AND time=? THEN sms ELSE '' END, ref=CASE WHEN day=? THEN ref ELSE NULL END, refBy=CASE WHEN day=? THEN refBy ELSE NULL END WHERE id=?`).bind(a.day, a.time, a.dur, a.kind, a.doc, a.note, a.phone, a.onl, a.day, a.time, a.day, a.day, id));
+  else ops.push(db.prepare('INSERT INTO appts (id,plan,name,phone,day,time,dur,kind,doc,note,st,sms,created,by,onl,task) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id || uuid(), a.plan, a.name, a.phone, a.day, a.time, a.dur, a.kind, a.doc, a.note, 'set', '', nowIso(), a.by, a.onl, req.task ? tcut(req.task, 60) : null));
+  if (req.task) ops.push(db.prepare('UPDATE tasks SET done=1, doneAt=?, note=?, by=? WHERE id=? AND done=0').bind(nowIso(), 'نوبت داده شد: ' + a.day + ' ' + a.time, a.by, tcut(req.task, 60)));
+  ops.push(bump(db));
+  await db.batch(ops);
+  if (old8 && old8.day !== a.day) await l3ClearAppt(db, id); /* sec8 P2 */
+  if (req.task) { const tk = await db.prepare('SELECT * FROM tasks WHERE id=?').bind(tcut(req.task, 60)).first();
+    if (tk && tk.kind === 'recall' && !(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='recall' AND done=0`).bind(tk.plan).first()))
+      await db.prepare('INSERT INTO tasks (id,plan,name,phone,kind,due,done,doneAt,note,by,created,info) VALUES (?,?,?,?,?,?,0,\'\',\'\',\'\',?,?)').bind(uuid(), tk.plan, tk.name, tk.phone, 'recall', addMonths(12, isDay(a.day) ? a.day : undefined), nowIso(), 'چکاپ سالانه').run(); }
+  if (a.plan) { if (['surg', 'tooth', 'soft'].includes(a.kind)) await db.prepare(`UPDATE tasks SET done=1, doneAt=?, note=? WHERE plan=? AND done=0 AND kind='book'`).bind(nowIso(), 'نوبت داده شد: ' + a.day + ' ' + a.time, a.plan).run();
+    else await db.prepare(`UPDATE tasks SET done=1, doneAt=?, note=? WHERE plan=? AND done=0 AND kind='reno' AND info=?`).bind(nowIso(), 'نوبت داده شد: ' + a.day + ' ' + a.time, a.plan, a.kind).run(); }
+  const day = await db.prepare(`SELECT COUNT(*) AS n FROM appts WHERE day=? AND kind='surg' AND st<>'cancel'`).bind(a.day).first();
+  return { ok: true, surgCount: day ? day.n : 0 };
+}
+async function apptSet0(db, req) {
+  const id = String(req.aid || '');
+  if (req.sms) { const r = await db.prepare('UPDATE appts SET sms=? WHERE id=?').bind(nowIso(), id).run(); if (!r.meta.changes) return { ok: false, error: 'این نوبت پیدا نشد.' }; await bump(db).run(); return { ok: true }; }
+  const st = ['set', 'done', 'cancel', 'noshow'].includes(req.st) ? req.st : '';
+  if (!st) return { ok: false, error: 'وضعیت نامعتبر است.' };
+  if (st === 'done') { const a0 = await db.prepare('SELECT plan, kind FROM appts WHERE id=?').bind(id).first(); if (a0 && a0.plan && ['surg', 'tooth', 'soft'].includes(a0.kind)) { const pq = await db.prepare('SELECT queue FROM plans WHERE id=?').bind(a0.plan).first(); if (pq && !['surgery', 'surgpart', 'surgdone'].includes(pq.queue || '')) return { ok: false, error: 'برای نوبت جراحی از «ارجاع به جراح» استفاده کنید' }; } }
+  const doc = tcut(req.doc, 80);
+  const r = await (doc ? db.prepare('UPDATE appts SET st=?, doc=? WHERE id=?').bind(st, doc, id) : db.prepare('UPDATE appts SET st=? WHERE id=?').bind(st, id)).run();
+  if (!r.meta.changes) return { ok: false, error: 'این نوبت پیدا نشد.' };
+  const a = await db.prepare('SELECT plan, name, phone, kind, task, doc FROM appts WHERE id=?').bind(id).first();
+  if (a && a.task) await db.prepare('UPDATE tasks SET done=?, doneAt=? WHERE id=?').bind(st === 'done' ? 1 : 0, st === 'done' ? nowIso() : '', a.task).run();
+  if (a && a.plan && st === 'set' && !a.task) await db.prepare(`UPDATE tasks SET done=1, doneAt=?, note='نیامد برگردانده شد' WHERE plan=? AND done=0 AND created>=? AND ((kind='reno' AND info=?) OR (kind='book' AND info IN ('noshow','cancel')))`).bind(nowIso(), a.plan, new Date(Date.now() - 864e5).toISOString(), a.kind).run();
+  const BK = ['surg', 'tooth', 'soft'];
+  if (a && a.plan && st === 'cancel' && !a.task && BK.includes(a.kind) && !(await db.prepare(`SELECT id FROM appts WHERE plan=? AND st='set' AND day>=? AND kind IN ('surg','tooth','soft') AND id<>?`).bind(a.plan, tehranDay(), id).first())) {
+    const pq = await db.prepare('SELECT queue FROM plans WHERE id=?').bind(a.plan).first();
+    if (pq && !['lost', 'undecided'].includes(pq.queue || '') && !(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='book' AND done=0`).bind(a.plan).first())) await taskIns(db, { id: a.plan, name: a.name, data: '{}' }, 'book', tehranDay(), pq.queue === 'surgpart' ? 'cont' : 'cancel', a.phone).run();
+  }
+  if (a && a.plan && st === 'noshow' && !a.task) {
+    const po = { id: a.plan, name: a.name, data: '{}' };
+    if (BK.includes(a.kind)) { if (!(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='book' AND done=0`).bind(a.plan).first())) await taskIns(db, po, 'book', tehranDay(), 'noshow', a.phone).run(); }
+    else if (!(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='reno' AND done=0 AND info=?`).bind(a.plan, a.kind).first())) await taskIns(db, po, 'reno', tehranDay(), a.kind, a.phone).run();
+  }
+  if (a && a.plan && st === 'done') await pr2ApptDone(db, a, id, doc);
+  await bump(db).run();
+  return { ok: true };
+}
+async function apptList(db, req) {
+  const from = isDay(req.from) ? req.from : addDays(-7), to = isDay(req.to) ? req.to : addDays(60);
+  const { results } = await db.prepare('SELECT * FROM appts WHERE day>=? AND day<=? ORDER BY day, time').bind(from, to).all();
+  return { ok: true, items: results };
+}
+
+/* ---- consultant: patient did not decide yet ---- */
+async function undecided(db, req) {
+  const r0 = await save(db, req.record);
+  if (!r0.ok) return r0;
+  const o = await getRow(db, r0.id);
+  const reason = tcut(req.reason, 40), note = tcut(req.note, 500), now = nowIso();
+  const lost = Object.assign(parse(o.lost, {}) || {}, { r: reason, note, at: now, by: tcut(req.by, 60) });
+  const ops = [db.prepare(`UPDATE plans SET queue='undecided', lost=? WHERE id=?`).bind(JSON.stringify(lost), o.id), closeTasks(db, o.id, ['fol1', 'fol4', 'fol3'], 'جایگزین شد'),
+    taskIns(db, o, 'fol1', addDays(7), reason), taskIns(db, o, 'fol4', addDays(28), reason), bump(db)];
+  await db.batch(ops);
+  return { ok: true, id: o.id };
+}
+async function bookLost(db, req) {
+  const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  if (!['', 'done'].includes(o.queue || '')) return { ok: false, error: 'این بیمار در کارتابل است؛ از آنجا تعیین تکلیف کنید.' };
+  const lost = parse(o.lost, {}) || {}; lost.closed = nowIso(); lost.cr = 'نوبت جراحی نگرفت'; lost.by = tcut(req.by, 60);
+  lost.ca = (await db.prepare(`SELECT id FROM appts WHERE plan=? AND st='set' AND day>=? AND kind IN ('surg','tooth','soft')`).bind(o.id, tehranDay()).all()).results.map(x => x.id);
+  await db.batch([db.prepare(`UPDATE plans SET queue='lost', lost=? WHERE id=? AND (queue IS NULL OR queue IN ('','done'))`).bind(JSON.stringify(lost), o.id), closeTasks(db, o.id, ['book'], 'انصراف؛ نوبت نگرفت'), db.prepare(`UPDATE appts SET st='cancel' WHERE plan=? AND st='set' AND day>=? AND kind IN ('surg','tooth','soft')`).bind(o.id, tehranDay()), bump(db)]);
+  return { ok: true };
+}
+async function bookUndo(db, req) {
+  const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  const lost = parse(o.lost, {}) || {};
+  if (o.queue !== 'lost' || lost.cr !== 'نوبت جراحی نگرفت' || !lost.closed || Date.now() - Date.parse(lost.closed) > 864e5) return { ok: false, error: 'این انصراف دیگر قابل برگرداندن نیست.' };
+  const ca = Array.isArray(lost.ca) ? lost.ca.slice(0, 20) : []; delete lost.closed; delete lost.cr; delete lost.ca;
+  await db.batch([...ca.map(x => db.prepare(`UPDATE appts SET st='set' WHERE id=? AND st='cancel'`).bind(String(x))), db.prepare(`UPDATE plans SET queue='done', lost=? WHERE id=? AND queue='lost'`).bind(Object.keys(lost).length ? JSON.stringify(lost) : null, o.id), db.prepare(`UPDATE tasks SET done=0, doneAt='', note='' WHERE plan=? AND kind='book' AND note='انصراف؛ نوبت نگرفت'`).bind(o.id), bump(db)]);
+  return { ok: true };
+}
+async function undecidedSet0(db, req) {
+  const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  if (o.queue !== 'undecided') return { ok: false, error: 'این بیمار دیگر در فهرست «تصمیم نگرفت» نیست؛ صفحه را تازه کنید.' };
+  const lost = parse(o.lost, {}) || {};
+  if (req.to === 'back') {
+    const tdx = tehranDay(), hasB = await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='book' AND done=0`).bind(o.id).first();
+    await db.batch([db.prepare(`UPDATE plans SET queue='done', doneAt=?, doneDay=? WHERE id=?`).bind(nowIso(), tdx, o.id), closeTasks(db, o.id, ['fol1', 'fol4', 'fol3'], 'بیمار تلفنی پذیرفت'), ...(hasB ? [] : [taskIns(db, o, 'book', tdx, 'نوبت جراحی (بیمار تلفنی پذیرفت)')]), bump(db)]);
+    return { ok: true };
+  }
+  if (req.to === 'lost') {
+    lost.closed = nowIso(); lost.cr = tcut(req.reason, 40) || lost.r || ''; lost.cnote = tcut(req.note, 500);
+    await db.batch([db.prepare(`UPDATE plans SET queue='lost', lost=? WHERE id=?`).bind(JSON.stringify(lost), o.id), closeTasks(db, o.id, ['fol1', 'fol4', 'fol3'], 'انصراف قطعی'), bump(db)]);
+    return { ok: true };
+  }
+  return { ok: false, error: 'عملیات نامعتبر' };
+}
+
+/* ---- patient link ---- */
+function rndTok() { const a = new Uint8Array(18); crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, '0')).join(''); }
+async function patLink(db, req) {
+  const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  if (req.off) { await db.prepare(`UPDATE plans SET tok=NULL, snap='' WHERE id=?`).bind(o.id).run(); return { ok: true }; }
+  const snap = JSON.stringify(req.snap || {}); if (snap.length > 60000) return { ok: false, error: 'اطلاعات لینک بیمار بیش از حد بزرگ است.' };
+  const tok = (req.renew || !o.tok) ? rndTok() : o.tok;
+  await db.prepare('UPDATE plans SET tok=?, snap=? WHERE id=?').bind(tok, snap, o.id).run();
+  return { ok: true, tok };
+}
+async function patientView(db, req) {
+  const tok = String(req.tok || '');
+  if (!/^[0-9a-f]{36}$/.test(tok)) { await new Promise(r => setTimeout(r, 500)); return { ok: false, error: 'لینک نامعتبر است.' }; }
+  const o = await db.prepare('SELECT * FROM plans WHERE tok=?').bind(tok).first();
+  if (!o) { await new Promise(r => setTimeout(r, 500)); return { ok: false, error: 'این لینک دیگر فعال نیست؛ با کلینیک تماس بگیرید.' }; }
+  const s = await settings(db), td = tehranDay();
+  const [ap, py, tk] = await db.batch([
+    db.prepare(`SELECT day, time, kind FROM appts WHERE plan=? AND st='set' AND day>=? AND time<>'' ORDER BY day, time`).bind(o.id, td),
+    db.prepare(`SELECT kind, part, amount, due, st, at FROM pays WHERE plan=? AND st<>'del' ORDER BY COALESCE(NULLIF(due,''), at)`).bind(o.id),
+    db.prepare(`SELECT kind, due FROM tasks WHERE plan=? AND done=0 AND kind IN ('recall') ORDER BY due`).bind(o.id)]);
+  const pr = parse(o.pros, null), sg = parse(o.surg, null) || {}, rxr = await db.prepare('SELECT at, items FROM rxlog WHERE plan=? ORDER BY at DESC LIMIT 1').bind(o.id).first();
+  return { ok: true, rx: rxr ? { at: rxr.at, items: parse(rxr.items, []) } : null, clinic: s.clinic || '', phone: s.phone || '', doctor: s.doctor || '', name: o.name || '', snap: parse(o.snap, {}), status: o.status, jalali: o.jalali || '',
+    appts: ap.results, pays: py.results.map(p => ({ kind: p.kind, part: p.part, amount: p.amount, due: p.due, st: p.st, at: (p.at || '').slice(0, 10) })),
+    pros: pr ? pr.stage : '', prosType: pr ? pr2Type(pr) : '', surgDone: !!sg.finished, recall: tk.results.length ? tk.results[0].due : '',
+    total: (await fx4Bal(db, o)).total, refunded: Number(((await db.prepare(`SELECT COALESCE(SUM(amount),0) s FROM refunds WHERE plan=? AND st='paid'`).bind(o.id).first()) || {}).s) || 0 };
+}
+
+/* ---- manager dashboard ---- */
+async function stats(db) {
+  const [pl, py, lb, ap, tk] = await db.batch([
+    db.prepare('SELECT id, status, createdAt, doneAt, total, queue, surgN, settle, data, surg, pros, lost FROM plans'),
+    db.prepare('SELECT plan, kind, amount, due, st, at FROM pays'),
+    db.prepare('SELECT plan, st, due, created, upd, name FROM labs'),
+    db.prepare(`SELECT day, kind, st FROM appts WHERE day>=?`).bind(addDays(-400)),
+    db.prepare(`SELECT kind, due, done FROM tasks WHERE done=0`)]);
+  const plans = pl.results.map(o => {
+    const d = parse(o.data, {}), h = d.h || {}, sg = parse(o.surg, null) || {}, pr = parse(o.pros, null) || {}, lost = parse(o.lost, null);
+    const imp = (sg.sessions || []).reduce((a, s) => a + Object.keys(s.imp || {}).length, 0);
+    return { id: o.id, st: o.status, c: o.createdAt || '', d: o.doneAt || '', t: Number(o.total) || 0, q: o.queue || '', b: d.brand || '', doc: h.doc || '', asst: h.asst || '', city: h.city || '', ref: h.ref || '',
+      sn: Number(o.surgN) || 0, sf: sg.finishedAt || '', s1: ((sg.sessions || [])[0] || {}).savedAt || '', diff: Number(sg.diff) || 0, imp, ps: pr.stage || '', pa: pr.at || '', lr: lost ? (lost.cr || lost.r || '') : '', la: lost ? lost.at : '' };
+  });
+  return { ok: true, at: nowIso(), today: tehranDay(), plans, pays: py.results, labs: lb.results, appts: ap.results, tasks: tk.results };
+}
+
+/* ---------- surgery day ---------- */
+async function toSurgery(db, id) {
+  const o = await getRow(db, id);
+  if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  if (o.queue === 'lost') return { ok: false, error: 'بیمار انصراف داده است' };
+  if (o.status !== 'confirmed' && o.status !== 'modified') return { ok: false, error: 'فقط طرح درمانِ تأییدشده به جراحی فرستاده می‌شود.' };
+  if (o.queue === 'surgery') return { ok: true };
+  if (!o.sign) return { ok: false, error: 'رضایت‌نامه‌ی این بیمار امضا نشده؛ اول مشاور امضا بگیرد.' };
+  if (!['', 'done', 'surgdone', 'surgpart'].includes(o.queue || '')) return { ok: false, error: 'این بیمار هنوز در کارتابل پزشک طرح درمان یا مشاور است.' };
+  const sg = parse(o.surg, null) || { sessions: [] };
+  sg.finished = false;
+  await db.batch([db.prepare(`UPDATE plans SET queue='surgery', surgAt=?, surg=? WHERE id=? AND COALESCE(queue,'')=?`).bind(nowIso(), JSON.stringify(sg), o.id, o.queue || ''), db.prepare(`UPDATE tasks SET done=1, doneAt=? WHERE plan=? AND kind='book' AND done=0`).bind(nowIso(), o.id),
+    db.prepare(`UPDATE appts SET st='done' WHERE plan=? AND day=? AND st='set' AND kind IN ('surg','tooth','soft')`).bind(o.id, tehranDay()), bump(db)]);
+  return { ok: true };
+}
+/* 13. discharge after surgery (reception): prescription printed, care explained, difference settled */
+async function discharge(db, req) {
+  const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  const sg = parse(o.surg, null);
+  if (!sg || !(o.queue === 'surgdone' || o.queue === 'surgpart') || !sg.lastDay) return { ok: false, error: 'این بیمار در مرحله‌ی ترخیص نیست.' }; /* m45b */
+  if (sg.dis) return { ok: true };
+  if (!((parse(o.data, {}) || {}).h || {}).file) return { ok: false, error: 'اول شماره پرونده‌ی بیمار را ثبت کنید.' }; /* fx1 */
+  if (o.settle === 'pending') return { ok: false, error: 'اول تسویه‌ی اختلاف هزینه را تعیین تکلیف کنید.' };
+  const rx = await db.prepare('SELECT at FROM rxlog WHERE plan=? ORDER BY at DESC LIMIT 1').bind(o.id).first();
+  /* dm3: the prescription is optional */
+  const dis = { at: nowIso(), by: tcut(req.by, 60), care: !!req.care, note: tcut(req.note, 500) };
+  await db.batch([db.prepare(`UPDATE plans SET surg=json_set(surg,'$.dis',json(?)) WHERE id=? AND json_valid(surg)`).bind(JSON.stringify(dis), o.id), bump(db)]);
+  return { ok: true };
+}
+async function surgSave0(db, req) {
+  const HOL = await ex1Hol(db); /* ex1 */
+  const o = await getRow(db, req.id);
+  if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+  if (o.queue !== 'surgery') return { ok: false, error: o.queue === 'surgdone' ? 'جراحی این بیمار پایان یافته؛ برای جلسه‌ی تازه پرسنل باید دوباره او را به جراحی بفرستند.' : 'این بیمار در کارتابل جراحی نیست.' };
+  const ses = req.session || {};
+  if (JSON.stringify(ses).length > 200000) return { ok: false, error: 'اطلاعات جلسه بیش از حد بزرگ است.' };
+  const sg = parse(o.surg, null) || { sessions: [] };
+  sg.sessions = sg.sessions || [];
+  if (sg.sessions.length >= 40) return { ok: false, error: 'تعداد جلسه‌های این بیمار بیش از حد است.' };
+  sg.sessions.push(Object.assign({}, ses, { n: sg.sessions.length + 1, savedAt: nowIso() }));
+  const amt = v => { const n = Math.round(Number(toEnD(v))); return Number.isFinite(n) && n >= 0 && n <= 1e13 ? n : NaN; };
+  sg.actual = amt(req.actual); sg.planned = Number(o.total) > 0 ? Number(o.total) : amt(req.planned); sg.brand = tcut(req.brand, 4);
+  if (!Number.isFinite(sg.actual) || !Number.isFinite(sg.planned)) return { ok: false, error: 'مبلغ‌های جلسه نامعتبر است.' };
+  sg.lastDay = tehranDay(); delete sg.dis;
+  let settle = o.settle || '', queue = 'surgpart';
+  if (req.finish) { sg.finished = true; sg.finishedAt = nowIso(); sg.diff = sg.actual - sg.planned; queue = 'surgdone'; const nd = sg.diff - (Number(sg.settledDiff) || 0); settle = nd ? 'pending' : (o.settle === 'done' ? 'done' : ''); }
+  if (JSON.stringify(sg).length > 1500000) return { ok: false, error: 'اطلاعات جراحی این بیمار بیش از حد بزرگ است.' };
+  const ops = [db.prepare('UPDATE plans SET surg=?, surgN=?, queue=?, settle=?, updatedAt=?, surgAt=? WHERE id=?').bind(JSON.stringify(sg), sg.sessions.length, queue, settle, nowIso(), o.surgAt || nowIso(), o.id), bump(db)];
+  // stock: every implant placed takes one fixture (and its cover / healing) out of the store
+  let used = 0;
+  for (const k of Object.keys(ses.imp || {}).slice(0, 40)) {
+    const m = ses.imp[k] || {}, by = tcut(ses.by, 60), nt = 'دندان ' + tcut(k, 4);
+    if (m.b && m.d && m.l) { const it = await invFind(db, { kind: 'fix', b: m.b, sys: m.sys, d: m.d, l: m.l }); if (m.src === 'loan') ops.push(...invMoveOps(db, it.id, 0, 'loan', by, nt + ' — فیکسچر امانی/شخصی، از انبار کم نشد', o.id, o.name)); else { ops.push(...invMoveOps(db, it.id, -1, 'use', by, nt, o.id, o.name)); if (m.rs === 'fail' && Number(m.rep)) { const s2 = m44It(m), it2 = s2 ? await invFind(db, s2) : it; ops.push(...invMoveOps(db, it2.id, -1, 'use', by, nt + ' — فیکسچر دوم (فیل اولیه، کاشت دوباره همان جلسه)', o.id, o.name)); } /* m44a */ } used++; } /* ex1 */
+    /* lb1: healing / cover screws are not taken out of stock automatically any more (only fixtures are) */
+  }
+  if (used) ops.push(invBump(db));
+  // follow-ups for reception: post-op calls/visits and the uncovering appointment
+  const pd = parse(o.data, {}), ph = tcut((pd.h || {}).phone, 30), day = n => tehranDay(Date.now() + n * 864e5), now = nowIso();
+  const AUTO_APPT = { suture: ['suture', 'کشیدن بخیه'], uncover: ['uncover', 'آنکاوری ایمپلنت‌ها'], impr: ['impr', 'قالب‌گیری'] };
+  const openT = await db.prepare(`SELECT id, kind, due, info FROM tasks WHERE plan=? AND done=0 AND kind IN ('suture','uncover','impr')`).bind(o.id).all();
+  const openOf = k => openT.results.find(t => t.kind === k);
+  const addTask = (kind, due, info) => { if (kind !== 'numb') due = ex1Shift(due, HOL); const tid = uuid(); ops.push(db.prepare('INSERT INTO tasks (id,plan,name,phone,kind,due,done,doneAt,note,by,created,info) VALUES (?,?,?,?,?,?,0,\'\',\'\',\'\',?,?)').bind(tid, o.id, o.name, ph, kind, due, now, tcut(info, 300)));
+    const A = Object.prototype.hasOwnProperty.call(AUTO_APPT, kind) ? AUTO_APPT[kind] : null; if (A) ops.push(db.prepare('INSERT INTO appts (id,plan,name,phone,day,time,dur,kind,doc,note,st,sms,created,by,task) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(uuid(), o.id, o.name, ph, due, '', kind === 'numb' || kind === 'week' ? 10 : 30, A[0], tcut((pd.h || {}).doc, 80), A[1] + (kind === 'uncover' && info ? ' — دندان ' + info : ''), 'set', '', now, 'خودکار', tid)); };
+  { const pr0 = o.pros ? parse(o.pros, null) : null;
+    if (pr0 && pr0.stage === 'fail' && Object.keys(ses.imp || {}).length) { const t0 = pr2Type(pr0), s0 = pr2Path(t0)[0], at0 = nowIso();
+      pr0.fails = (pr0.fails || []).concat([Object.assign({}, pr0.fail || {}, { end: at0, res: 'reimp' })]).slice(-10); delete pr0.fail; delete pr0.prev; delete pr0.after; delete pr0.wait; pr0.redo = {};
+      pr0.stage = s0; pr0.at = at0; pr0.ready = t0 === 'aox' && !Number(ses.unc) ? addMonths(4) : cov_ready(ses, req.brand); pr0.log = (pr0.log || []).concat([{ k: s0, at: at0, by: tcut(ses.by, 60), note: 'کاشت دوباره؛ مراحل پروتز از اول شروع شد' }]).slice(-80);
+      ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr0), o.id), closeTasks(db, o.id, ['pfail'], 'کاشت دوباره انجام شد')); } }
+  if (req.finish && !o.pros && (sg.sessions || []).some(x => Object.keys(x.imp || {}).length)) {
+    const ready = cov_ready(ses, req.brand);
+    ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr2Init(o, ses, ready, ses.by, 'پایان جراحی؛ دوره‌ی جوش خوردن ایمپلنت')), o.id));
+  }
+  if (!req.finish && !(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='book' AND done=0`).bind(o.id).first())) addTask('book', day(0), 'cont');
+  const FU = { numb: 1, week: 7, suture: 14 };
+  [...new Set([...(Array.isArray(ses.fu) ? ses.fu : [])])].forEach(k => { if (typeof k === 'string' && Object.prototype.hasOwnProperty.call(FU, k)) { const ex = k === 'suture' ? openOf('suture') : null; if (ex && Math.abs((Date.parse(ex.due + 'T12:00:00Z') - Date.parse(day(FU[k]) + 'T12:00:00Z')) / 864e5) <= 7) return; addTask(k, day(FU[k]), ''); } });
+  const impK = Object.keys(ses.imp || {}).filter(k => !((ses.imp[k] || {}).rs === 'fail' && !Number((ses.imp[k] || {}).rep))) /* ex1: removed, not re-placed */, cov = impK.filter(k => (ses.imp[k] || {}).ht === 'cover'), heal = impK.filter(k => (ses.imp[k] || {}).ht !== 'cover');
+  const koOf = ks => ks.some(k => ses.imp[k].g === 'ko' || (!ses.imp[k].g && req.brand === 'ko'));
+  const mo = ses.unc !== undefined ? (Number(ses.unc) >= 2 && Number(ses.unc) <= 7 ? Math.round(Number(ses.unc)) : 0) : 0;
+  const merge = (kind, due, teeth) => { const ex = openOf(kind); if (ex) { const set = new Set(String(ex.info || '').split(',').filter(Boolean)); teeth.forEach(t => set.add(t)); const d2 = ex.due && ex.due > due ? ex.due : due; ops.push(db.prepare('UPDATE tasks SET due=?, info=? WHERE id=?').bind(d2, [...set].join(','), ex.id), db.prepare(`UPDATE appts SET day=? WHERE task=? AND st='set'`).bind(d2, ex.id)); } else addTask(kind, due, teeth.join(',')); };
+  const aoxM = pr2TypeOf(o, ses) === 'aox' ? 4 : 0;
+  if (cov.length && !(ses.unc !== undefined && ses.unc !== null && ses.unc !== '' && Number(ses.unc) === 0)) merge('uncover', /* fix6b B1 */ addMonths(mo || aoxM || (koOf(cov) ? 4 : 3)), cov);
+  if (heal.length && !cov.length) merge('impr', addMonths(mo || aoxM || (koOf(heal) ? 4 : 3)), heal);
+  await db.batch(ops);
+  return { ok: true, n: sg.sessions.length, finished: !!req.finish, settle };
+}
+function cov_ready(ses, brand) { const ko = Object.keys(ses.imp || {}).some(k => (ses.imp[k] || {}).g === 'ko' || (!(ses.imp[k] || {}).g && brand === 'ko')); return addMonths(ko ? 4 : 3); }
+/* ---- inventory ---- */
+const toEnD = v => String(v == null ? '' : v).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const nrm = v => toEnD(v).trim().replace(/\s+/g, ' ').toLowerCase();
+const nnum = v => { const t = toEnD(v).trim().replace(/[\/٫,]/g, '.'); const f = parseFloat(t); return isFinite(f) && /^[\d.]+$/.test(t) ? String(f) : nrm(t).replace(/[×*]/g, 'x').replace(/\s/g, ''); };
+const KINDS = ['fix', 'heal', 'cover', 'other'];
+function invSpec(x) {
+  x = x || {}; const kind = KINDS.includes(x.kind) ? x.kind : 'other';
+  const o = { kind, b: tcut(x.b, 60), sys: tcut(x.sys, 60), d: tcut(toEnD(x.d), 20), l: tcut(toEnD(x.l), 20), name: tcut(x.name, 100), unit: tcut(x.unit, 20), min: Math.max(0, Math.min(9999, parseInt(x.min, 10) || 0)) };
+  if (kind === 'other') { o.b = o.sys = o.d = o.l = ''; } else o.name = '';
+  if (kind !== 'fix') o.l = '';
+  o.k = kind === 'other' ? 'other|' + nrm(o.name) : [kind, nrm(o.b), nrm(o.sys), nnum(o.d), kind === 'fix' ? nnum(o.l) : ''].join('|');
+  return o;
+}
+function invValid(o) { if (o.kind === 'other') return o.name ? '' : 'نام قلم را بنویسید.'; if (!o.b) return 'برند را بنویسید.'; if (o.kind === 'fix' && (!o.d || !o.l)) return 'قطر و طول فیکسچر را بنویسید.'; if (o.kind !== 'fix' && !o.d) return 'سایز را بنویسید.'; return ''; }
+async function invFind(db, x, create = true) {
+  const o = invSpec(x);
+  let r = await db.prepare('SELECT * FROM inv_items WHERE k=?').bind(o.k).first();
+  if (r || !create) return r;
+  const id = uuid();
+  await db.prepare('INSERT OR IGNORE INTO inv_items (id,k,kind,b,sys,d,l,name,unit,min,qty,upd,act) VALUES (?,?,?,?,?,?,?,?,?,?,0,?,1)').bind(id, o.k, o.kind, o.b, o.sys, o.d, o.l, o.name, o.unit || (o.kind === 'other' ? 'عدد' : ''), o.min, nowIso()).run();
+  return db.prepare('SELECT * FROM inv_items WHERE k=?').bind(o.k).first();
+}
+const invBump = db => kvSet(db, 'iver', String(Date.now()));
+function invMoveOps0(db, item, delta, type, by, note, ref, refName) {
+  const at = nowIso();
+  return [db.prepare('UPDATE inv_items SET qty=qty+?, upd=?, act=1 WHERE id=?').bind(delta, at, item),
+    db.prepare('INSERT INTO inv_moves (id,item,delta,qty,type,at,by,note,ref,refName) VALUES (?,?,?,(SELECT qty FROM inv_items WHERE id=?),?,?,?,?,?,?)').bind(uuid(), item, delta, item, type, at, tcut(by, 60), tcut(note, 300), tcut(ref, 60), tcut(refName, 200))];
+}
+async function invGet0(db, ver) {
+  const v = (await kvGet(db, 'iver')) || '0';
+  if (ver && String(ver) === v) return { ok: true, same: true, ver: v };
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const [it, mv, us] = await db.batch([
+    db.prepare('SELECT id,kind,b,sys,d,l,name,unit,min,qty,upd FROM inv_items WHERE act=1 OR qty<>0'),
+    db.prepare('SELECT m.id,m.item,m.delta,m.qty,m.type,m.at,m.by,m.note,m.ref,m.refName FROM inv_moves m ORDER BY m.at DESC LIMIT 300'),
+    db.prepare(`SELECT item, -SUM(delta) AS n FROM inv_moves WHERE type IN ('use','out') AND at>=? GROUP BY item`).bind(since)]);
+  return { ok: true, ver: v, items: it.results, moves: mv.results, usage: us.results };
+}
+async function invMove0(db, req) {
+  const type = ['in', 'out', 'adj'].includes(req.type) ? req.type : '';
+  if (!type) return { ok: false, error: 'نوع جابه‌جایی مشخص نیست.' };
+  let it = null;
+  if (req.item) it = await db.prepare('SELECT * FROM inv_items WHERE id=?').bind(String(req.item)).first();
+  else if (req.spec) { const o = invSpec(req.spec), e = invValid(o); if (e) return { ok: false, error: e }; it = await invFind(db, req.spec); }
+  if (!it) return { ok: false, error: 'این قلم در انبار پیدا نشد.' };
+  const n = parseInt(toEnD(req.n), 10);
+  if (!isFinite(n) || n < 0 || n > 100000 || (type !== 'adj' && n === 0)) return { ok: false, error: 'تعداد را درست وارد کنید.' };
+  const delta = type === 'in' ? n : type === 'out' ? -n : n - (Number(it.qty) || 0);
+  if (type === 'adj' && delta === 0) return { ok: true, id: it.id, qty: it.qty };
+  await db.batch([...invMoveOps(db, it.id, delta, type, req.by, req.note, '', ''), invBump(db)]);
+  const r = await db.prepare('SELECT qty FROM inv_items WHERE id=?').bind(it.id).first();
+  return { ok: true, id: it.id, qty: r.qty };
+}
+async function invItem(db, req) {
+  const it = await db.prepare('SELECT * FROM inv_items WHERE id=?').bind(String(req.id || '')).first();
+  if (!it) return { ok: false, error: 'این قلم در انبار پیدا نشد.' };
+  const min = Math.max(0, Math.min(9999, parseInt(toEnD(req.min), 10) || 0));
+  const act = req.hide ? 0 : 1;
+  if (req.hide && Number(it.qty)) return { ok: false, error: 'قلمی که موجودی دارد حذف نمی‌شود؛ اول موجودی را صفر کنید.' };
+  await db.batch([db.prepare('UPDATE inv_items SET min=?, unit=?, act=?, upd=? WHERE id=?').bind(min, tcut(req.unit, 20) || it.unit || '', act, nowIso(), it.id), invBump(db)]);
+  return { ok: true };
+}
