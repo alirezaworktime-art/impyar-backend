@@ -11,8 +11,8 @@ Compress-Archive -Path "$tmp\*" -DestinationPath "$dst\source-v$ver.zip"; Remove
 if (Test-Path "$root\dist\worker-demo-$ver.mjs") { Copy-Item "$root\dist\worker-demo-$ver.mjs" $dst }
 $h = 'root@SERVER_IP'
 foreach ($k in 'demo','demostg') {
-  $r = "/tmp/up/bk-$k-$stamp.db"
-  ssh -n -p SSH_PORT -o BatchMode=yes -o ConnectTimeout=20 $h "mkdir -p /tmp/up; if [ -f /opt/clinics/$k/data/clinic.db ]; then echo '.backup $r' | sqlite3 /opt/clinics/$k/data/clinic.db && md5sum /opt/clinics/$k/app/worker.js | cut -d' ' -f1; else echo none; fi" | Tee-Object -Variable live | Out-Null
+  $r = "/root/impyar-up/bk-$k-$stamp.db"
+  ssh -n -p SSH_PORT -o BatchMode=yes -o ConnectTimeout=20 $h "install -d -m 700 /root/impyar-up; if [ -f /opt/clinics/$k/data/clinic.db ]; then echo '.backup $r' | sqlite3 /opt/clinics/$k/data/clinic.db && md5sum /opt/clinics/$k/app/worker.js | cut -d' ' -f1; else echo none; fi" | Tee-Object -Variable live | Out-Null
   if ("$live".Trim() -ne 'none') { scp -P SSH_PORT -o BatchMode=yes "${h}:$r" "$dst\$k-clinic.db" | Out-Null; ssh -n -p SSH_PORT -o BatchMode=yes -o ConnectTimeout=20 $h "rm -f $r"; "$k live worker md5: $("$live".Trim())" | Add-Content "$dst\INFO.txt" }
 }
 "backup of demo.impyar.ir, source version $ver, $stamp" | Add-Content "$dst\INFO.txt"

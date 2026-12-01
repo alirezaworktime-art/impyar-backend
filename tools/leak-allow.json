@@ -1,0 +1,6 @@
+[
+  { "file": "backend/src/001-core2.js", "kind": "secret assignment", "reason": "OPEN ITEM audit C6: backup-key hash in source; move to server env (needs owner + server change)" },
+  { "file": "backend/src/001-core2.js", "kind": "sha-256 constant", "reason": "same as above (C6)" },
+  { "prefix": "dist/", "kind": "secret assignment", "reason": "built copy of 001-core2.js (C6)" },
+  { "prefix": "dist/", "kind": "sha-256 constant", "reason": "built copy of 001-core2.js (C6)" }
+]

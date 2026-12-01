@@ -16,7 +16,7 @@ export default {
     }
     if (request.method !== 'POST') return json({ ok: true, service: 'implant-plan', t: Date.now() });
     let req;
-    try { const txt = await request.text(); if (txt.length > 2e6 && !(IMPORT_KEY && txt.includes('"action":"import"'))) return json({ ok: false, error: 'درخواست بیش از حد بزرگ است.' }); req = JSON.parse(txt); } catch (e) { return json({ ok: false, error: 'درخواست نامعتبر' }); }
+    try { const txt = await request.text(); if (txt.length > 2e6 && !(IMPORT_KEY && txt.includes('"action":"import"'))) return json({ ok: false, error: 'درخواست بیش از حد بزرگ است.' }); req = JSON.parse(txt); if (req && typeof req === 'object') for (const k of Object.keys(req)) if (k.charCodeAt(0) === 95) delete req[k]; /* sec1: fields starting with _ are server-internal (_role, _user, _fx4ok, _m42dEdit, _auto, ...); never accepted from the browser */ } catch (e) { return json({ ok: false, error: 'درخواست نامعتبر' }); }
     try { req._ip = request.headers.get('CF-Connecting-IP') || ''; const b5 = await fx5Before(req, env).catch(() => null); const out = await arc6After(await fx5After(await handle(req, env), req, env, b5), req, env); /* arc6 */ perf2Wrote(req); try { await auditLog(env.DB, req, out); } catch (e) { console.error('audit', e && e.message); } try { const ev = await evLog(env.DB, req, out); if (ev && out && typeof out === 'object') out.ev = ev; } catch (e) { console.error('events', e && e.message); } if (out && typeof out === 'object') delete out._undo; return json(out); }
     catch (err) { const eid = Math.random().toString(36).slice(2, 8); console.error('server error', eid, req && req.action, err && err.stack || err); return json({ ok: false, error: 'خطای سرور؛ چند لحظه بعد دوباره امتحان کنید. (کد ' + eid + ')' }); }
   }
