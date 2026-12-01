@@ -1,0 +1,8 @@
+{
+ "version": "1.0.1",
+ "md5": "59daf295bbeac66aaf486d79c958bf49",
+ "bytes": 10458937,
+ "date": "2026-12-01T09:01:52.682Z",
+ "node": "v26.13.1",
+ "note": "1.0.1: critical fix - browser-sent internal _ fields dropped at the entry (audit C1/C4/C20); safer deploy; feature folders (same server code otherwise)"
+}
