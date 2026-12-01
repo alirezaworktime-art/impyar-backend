@@ -1,7 +1,7 @@
 // t-lb1: demo — no lab cartable, no work-order sheet; automatic lab item with a 7-day due date; reception / manager follow-up; only fixtures leave stock by themselves
 if (!process.env.WORKER) { console.log('set WORKER=<bundle>'); process.exit(1) }
 import fs from 'node:fs'; import crypto from 'node:crypto';
-const { h, b, W, PW, login } = await import('/home/claude/d/ex.mjs');
+const { h, b, W, PW, login } = await import('../ex.mjs');
 let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if (!c) fail++ };
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 for (const r of ['surgery', 'inventory', 'lab']) { PW[r] = 't' + r.slice(0, 4) + '1xxxx'; h.sql(`INSERT OR REPLACE INTO kv (k, v, t) VALUES ('pw:${r}', '${sha('ipk|' + PW[r])}', 0)`) }

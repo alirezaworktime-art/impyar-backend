@@ -5,3 +5,5 @@ dist/*.js
 .env
 *.pem
 *.key
+.git-old-*/
+tests/out/

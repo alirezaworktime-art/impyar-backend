@@ -1,8 +1,8 @@
 // Records a release: builds, checks that the build is reproducible (two builds, same md5), and writes releases/<version>.json.
 // The md5 written here is the one the deploy scripts insist on, on staging and on production.
 // usage: node tools/release.mjs "<one line: what changed>"      (version comes from the VERSION file)
-import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFileSync } from 'node:child_process';
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), R = f => path.join(root, f);
+import { fileURLToPath } from 'node:url'; import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFileSync } from 'node:child_process';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), R = f => path.join(root, f);
 const ver = fs.readFileSync(R('VERSION'), 'utf8').trim(), note = process.argv[2] || ''; if (!/^\d+\.\d+\.\d+$/.test(ver)) throw new Error('VERSION must be x.y.z');
 const rel = R('releases/' + ver + '.json'); if (fs.existsSync(rel)) { console.log('release ' + ver + ' is already recorded; raise VERSION for a new one'); process.exit(1); }
 const md5 = f => crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex');

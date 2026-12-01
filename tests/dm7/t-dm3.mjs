@@ -2,7 +2,7 @@
 // no «صف من», no oclin / lf, fictional names, service worker; and one whole patient journey with the «never lost» rule and money intact
 if (!process.env.WORKER) { console.log('set WORKER=<bundle>'); process.exit(1) }
 import fs from 'node:fs';
-const { h, b, W, PW, login, diffClick } = await import('/home/claude/d/ex.mjs');
+const { h, b, W, PW, login, diffClick } = await import('../ex.mjs');
 let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if (!c) fail++ };
 const day = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + n * 864e5));
 const ERR = []; const T = fs.readFileSync(process.env.WORKER, 'utf8');

@@ -1,8 +1,8 @@
 // One-time import: takes a deployed bundle (worker-<site>-<ver>.mjs) apart into backend/ and frontend/ source files.
 // `node tools/build.mjs` puts them back together; the result must be byte-identical to the bundle that was imported.
 // usage: node tools/import-bundle.mjs <bundle> [--force]
-import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), [inp, force] = process.argv.slice(2);
+import { fileURLToPath } from 'node:url'; import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), [inp, force] = process.argv.slice(2);
 if (!inp) { console.log('usage: node tools/import-bundle.mjs <bundle> [--force]'); process.exit(1); }
 for (const d of ['backend', 'frontend']) if (fs.existsSync(path.join(root, d))) { if (force !== '--force') { console.log(d + '/ exists; not overwriting (use --force on a fresh copy only)'); process.exit(1); } fs.rmSync(path.join(root, d), { recursive: true }); }
 const NL = '\n', src = fs.readFileSync(inp, 'utf8'), L = src.split(NL), ai = L.findIndex(l => l.startsWith('const ASSETS='));

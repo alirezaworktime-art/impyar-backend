@@ -1,5 +1,5 @@
 // test harness (rebuilt 2026-11-20 for rt7): fresh DB + the bundle in WORKER, Chrome via playwright-core
-import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto'; import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url'; import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto'; import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright-core';
 export const PW = { staff: 'tstaff1xx', doctor: 'tdoc1xxxx', consultant: 'tcons1xxx', manager: 'tmgr1xxxx', oclin: 'toclin1xx', surgery: 'tsurg1xxx', accountant: 'tacc1xxxx', inventory: 'tinv1xxxx' };
 export const W = ms => new Promise(r => setTimeout(r, ms));
@@ -7,7 +7,7 @@ const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-')), app = path.join(dir, 'app'); fs.mkdirSync(app);
 fs.copyFileSync(process.env.WORKER, path.join(app, 'worker.js'));
 const port = 20000 + Math.floor(Math.random() * 2000), db = path.join(dir, 'd.db');
-const p = spawn(process.execPath, ['--no-warnings', new URL('./srv.mjs', import.meta.url).pathname], { env: { ...process.env, APP_DIR: app, DB_FILE: db, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+const p = spawn(process.execPath, ['--no-warnings', fileURLToPath(new URL('./srv.mjs', import.meta.url))], { env: { ...process.env, APP_DIR: app, DB_FILE: db, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log = ''; p.stdout.on('data', d => log += d); p.stderr.on('data', d => log += d);
 for (let i = 0; i < 150 && !/listening/.test(log); i++) await W(100);
 const url = `http://127.0.0.1:${port}/`;
@@ -16,7 +16,7 @@ await call(null, 'ping');
 { const s = new DatabaseSync(db); for (const [r, pw] of Object.entries(PW)) s.prepare('INSERT OR REPLACE INTO kv (k, v, t) VALUES (?, ?, 0)').run('pw:' + r, sha('ipk|' + pw)); s.close() }
 const sql = q => { const d = new DatabaseSync(db); try { return d.prepare(q).all() } finally { d.close() } };
 const today = () => new Intl.DateTimeFormat('fa-IR-u-nu-latn-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-export const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+export const b = await chromium.launch({ executablePath: process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'), args: ['--no-sandbox'] });
 export const h = { url, call, sql, log: () => log, stop: async () => { try { await b.close() } catch (e) { } p.kill('SIGTERM') },
   asst: 'خانم آهنگران', city: 'تهران', ref: 'اینستاگرام',
   add: async (name, extra = {}) => { const id = crypto.randomUUID(); const patient = Object.assign({ name, nid: String(1000000000 + Math.floor(Math.random() * 8999999999)), date: today(), phone: '0913' + String(1000000 + Math.floor(Math.random() * 8999999)), age: '40', asst: 'خانم آهنگران', city: 'تهران', ref: 'اینستاگرام', note: '', med: {} }, extra);

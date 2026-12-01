@@ -1,7 +1,7 @@
 // Build: backend/src/*.js (in the order of backend/parts.json) + frontend (page template with its css/js blocks, public files) → dist/worker.js
 // usage: node tools/build.mjs [--out <file>]     prints the md5 of the result
-import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import crypto from 'node:crypto';
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), R = f => path.join(root, f), NL = '\n';
+import { fileURLToPath } from 'node:url'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import crypto from 'node:crypto';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), R = f => path.join(root, f), NL = '\n';
 const oi = process.argv.indexOf('--out'), out = oi > 0 ? path.resolve(process.argv[oi + 1]) : R('dist/worker.js');
 const br = s => zlib.brotliCompressSync(Buffer.from(s, 'utf8'), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: Buffer.byteLength(s) } }).toString('base64');
 // ---- the page

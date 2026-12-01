@@ -1,7 +1,7 @@
 // Runs every test suite against one bundle (default dist/worker.js) and prints one line per suite. Exit code 1 if any suite fails.
 // usage: node tools/test-all.mjs [bundle]      needs: npm install (playwright-core) and Chrome (CHROME=/path if not /usr/bin/google-chrome)
-import { spawnSync } from 'node:child_process'; import path from 'node:path'; import fs from 'node:fs';
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), bundle = path.resolve(process.argv[2] || path.join(root, 'dist/worker.js'));
+import { fileURLToPath } from 'node:url'; import { spawnSync } from 'node:child_process'; import path from 'node:path'; import fs from 'node:fs';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), bundle = path.resolve(process.argv[2] || path.join(root, 'dist/worker.js'));
 if (!fs.existsSync(bundle)) { console.log('no bundle: ' + bundle + ' (run: node tools/build.mjs)'); process.exit(1); }
 const SUITES = [['dm9/t-dm9.mjs', 'راهنمای شروع و زبانه‌های مالی'], ['dm9/t-dm4.mjs', 'منوی یکپارچه‌ی مالی'], ['dm8/t-dm8.mjs', 'اتوماسیون‌ها (مالی)'], ['dm7/t-dm7.mjs', 'سرعت و فشرده‌سازی'], ['dm6/t-dm6.mjs', 'درخواست پرداخت، تنخواه، تحویل صندوق (مالی)'], ['dm5/t-dm5.mjs', '۲۶ سناریوی بیمار و دفترها (مالی)'], ['dm7/t-dm3.mjs', 'مسیر کامل بیمار'], ['dm7/t-lb1.mjs', 'لابراتوار']];
 let bad = 0; const t0 = Date.now();
