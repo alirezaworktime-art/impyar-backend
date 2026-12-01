@@ -31,7 +31,9 @@ Lines not yet confirmed by the owner are marked "(check)".
   `npm run release` → reproducible bundle + md5. `.gitattributes` keeps LF (autocrlf is on here).
 - Tests: `npm test` = 9 suites incl. `tests/sec/t-sec1.mjs`; must print `EVERY SUITE ALL OK`; ~8 min on Windows.
 - Golden: `WORKER=<bundle> node tests/golden/snap.mjs <label> [roles]`, `node tests/golden/cmp.mjs A B` (fixed clock 2026-11-15,
-  fixed random seed; known tool noise handled: timer poll `queue`+`ver`, password salts). Full run ~7 roles × 2 views.
+  fixed random seed; masked: timer poll `queue`+`ver`, password salts, uuid/base36-time ids). Full run 7 roles × 2 views ≈ 344 shots,
+  ~25 min. Compare only runs with the SAME role list. Remaining noise seen between two runs of one bundle: list-load timing on doctor
+  phone/desk, one logo (max delta 7/255) → check with `node tests/golden/pxdiff.mjs A B <png>` and a same-role rerun.
 - Leak check: `npm run leak-check` (all refs + history + untracked; allowlist `tools/leak-allow.json`, one open item C6).
 - Old patches: `history/patches` (archive only). `tools/import-bundle.mjs` is legacy (writes the old flat layout).
 
