@@ -55,7 +55,7 @@ const tables = h.sql("select name from sqlite_master where type='table' and name
 const MONEY = /^(amount|total|cost|price|paid|sum|net|disc|share|fee|tariff|left|remain|due_amount|cash|value|qty|count|n)$/i;
 const ID = /^(id|plan|task|lid|aid|sid|tok|token|ph|pk|salt|by_id|sendId|t|at|created|updated|doneAt|ts|time_at|modified)$/i;
 const normV = (k, v) => ID.test(k) && typeof v === 'string' ? '#' : (ID.test(k) && typeof v === 'number' && v > 1e12 ? '#t' : v);
-const normS = s => typeof s === 'string' ? s.replace(/\bp2\$\d+\$[0-9a-f]+\$[0-9a-f]+/g, '#pw').replace(/\b[0-9a-f]{64}\b/g, '#h').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '#u').replace(/\b20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z\b/g, '#ts').replace(/\b1[7-9]\d{11}\b/g, '#t') : s;
+const normS = s => typeof s === 'string' ? s.replace(/\bp2\$\d+\$[0-9a-f]+\$[0-9a-f]+/g, '#pw').replace(/\b[0-9a-f]{64}\b/g, '#h').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '#u').replace(/#u-[0-9a-z]{6,9}\b/g, '#u-#t').replace(/\b20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z\b/g, '#ts').replace(/\b1[7-9]\d{11}\b/g, '#t') : s;
 const db = {};
 for (const t of tables) { const rows = h.sql(`select * from "${t}"`); const cols = rows[0] ? Object.keys(rows[0]) : [];
   const sums = {}; for (const c of cols) if (MONEY.test(c)) sums[c] = rows.reduce((a, r) => a + (Number(r[c]) || 0), 0);
