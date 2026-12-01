@@ -1,6 +1,9 @@
 // test-only server: runs the worker bundle on node:sqlite (D1 shim). Fresh DB per run.
 import http from 'node:http'; import { DatabaseSync } from 'node:sqlite'; import { pathToFileURL } from 'node:url';
-const { APP_DIR, DB_FILE, PORT, HOST = '127.0.0.1' } = process.env;
+const { APP_DIR, DB_FILE, PORT, HOST = '127.0.0.1', FAKE_NOW } = process.env;
+// golden safety net: FAKE_NOW=<epoch ms> starts the server clock there (it still advances), so dates in the data are the same every run
+if (FAKE_NOW) { const RD = Date, t0 = RD.now(), base = Number(FAKE_NOW), now = () => base + (RD.now() - t0);
+  globalThis.Date = class extends RD { constructor(...a) { super(...(a.length ? a : [now()])) } static now() { return now() } }; }
 const sdb = new DatabaseSync(DB_FILE); sdb.exec('PRAGMA journal_mode=WAL');
 const norm = a => a.map(v => v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v);
 const mk = (sql, args = []) => ({ sql, args,

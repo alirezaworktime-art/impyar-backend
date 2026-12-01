@@ -7,3 +7,4 @@ dist/*.js
 *.key
 .git-old-*/
 tests/out/
+tests/golden/out/

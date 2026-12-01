@@ -3,12 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "demo.impyar.ir — backend + frontend source, build, tests, releases",
+  "description": "IMPYar (commercial clinic treatment-plan product) — backend + frontend source, build, tests, golden, releases",
   "scripts": {
     "build": "node tools/build.mjs",
     "test": "node tools/test-all.mjs",
     "release": "node tools/release.mjs",
-    "leak-check": "node tools/leak-check.mjs"
+    "leak-check": "node tools/leak-check.mjs",
+    "build:check": "node tools/build.mjs --check",
+    "modules": "node tools/modules.mjs",
+    "golden:cmp": "node tests/golden/cmp.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.65.1"

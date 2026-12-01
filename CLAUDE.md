@@ -1,28 +1,28 @@
-# IMPYar — سایت طرح درمان کلینیک (دمو: test.impyar.ir)
+# IMPYar — سایت طرح درمان کلینیک (محصول تجاری؛ دمو: test.impyar.ir)
 
 ## قوانین (همیشه)
-- فارسی و کوتاه جواب بده. قبل از هر تغییر/انتشار سؤال چندگزینه‌ای فارسی همراه با پیشنهاد بپرس.
+- اول `HOT-CO.md` (پروفایل hot co این پروژه) و اسکیل hot co را رعایت کن.
+- فارسی و کوتاه جواب بده. قبل از هر تغییر/انتشار سؤال چندگزینه‌ای همراه با پیشنهاد بپرس.
 - هیچ رمز/کلید/داده‌ی بیمار را تایپ، چاپ یا کپی نکن. بدون اجازه فایلی را پاک/جابه‌جا/overwrite نکن.
 - مبالغ نباید گم شوند: هر تغییر مالی با تست مالی چک شود و قبل از انتشار `npm test` باید EVERY SUITE ALL OK بدهد.
-- فقط این پروژه (دمو). به روشنطلب، باصری، سایر، implant-staging و سرور زنده دست نزن مگر با اجازه‌ی صریح.
+- فقط این پروژه. به روشنطلب، باصری، سایر، implant-staging، alavi و سرور زنده دست نزن مگر با اجازه‌ی صریح.
 
-## روش کار (بدون پچ)
-کد را **مستقیم** در `backend/src` یا `frontend/src` ویرایش کن؛ دیگر فایل patch ساخته نمی‌شود.
-پچ‌های قدیمی فقط آرشیو تاریخی‌اند (`history/patches`).
-1. ویرایش سورس → 2. `npm run build` → 3. `npm test` → 4. به‌روزکردن VERSION و CHANGELOG →
-5. `npm run release` (ساخت بازتولیدپذیر + md5) → 6. `deploy\deploy.ps1 staging` → تست → `deploy\deploy.ps1 production`.
-سرور فقط فایلی را به production می‌پذیرد که همان md5 روی staging باشد.
+## روش کار (بدون پچ، روی شاخه)
+کد را **مستقیم** در `backend/src/<feature>/` یا `frontend/src/` ویرایش کن؛ فایل patch ساخته نمی‌شود (`history/patches` فقط آرشیو).
+1. شاخه → ویرایش سورس (+ تست) → 2. `npm run build` → 3. `npm test` (EVERY SUITE ALL OK) → 4. برای تغییرهای بزرگ:
+   golden قبل/بعد (`tests/golden`) → 5. `npm run leak-check` → 6. VERSION و CHANGELOG → 7. `npm run release` (md5) →
+8. `deploy\deploy.ps1 staging` → تست → `deploy\deploy.ps1 production` (فقط همان md5 که روی staging است).
+تغییر ساختاری (جابه‌جایی فایل) باید `node tools/build.mjs --check <مرجع>` = `same` بدهد.
 
 ## ساختار
-- `backend/src/NNN-*.js`: بخش‌های سرور به ترتیب ادغام (ترتیب نام فایل = ترتیب اجرا؛ نام را تغییر نده).
-- `frontend/src/{css,js,index.html}` و `frontend/public`: صفحه و فایل‌های ثابت.
-- `tools/`: build / test-all / release / import-bundle. `tests/`: مجموعه‌تست‌ها (Playwright).
-- `deploy/`: اسکریپت‌های انتشار و بکاپ. `docs/`: معماری، گزارش امنیتی. `releases/`: رکورد هر نسخه.
-- نقشه‌ی بخش‌ها: `docs/MODULES.md`.
+- `backend/src/<feature>/NNN-*.js`: بخش‌های سرور؛ **ترتیب اجرا = `backend/parts.json`** (بعدی می‌تواند تابع قبلی را بپوشاند).
+- `frontend/src/index.html` + `frontend/src/{css,js/<feature>}` و `frontend/public`: صفحه و فایل‌های ثابت.
+- `tools/`: build (`--check`) / test-all / release / leak-check / modules / import-bundle (قدیمی). `tests/`: تست‌ها؛ `tests/golden`: تور ایمنی.
+- `deploy/`: انتشار و بکاپ. `docs/`: STRUCTURE، MODULES (ساخته‌ی ابزار)، گزارش امنیتی، HANDOFF. `releases/`: رکورد هر نسخه.
 
 ## پیش‌نیاز
-Node 22، `npm install` (فقط playwright-core)، Chrome برای تست‌ها (مسیر در tests/ex.mjs).
+Node 22+ (روی این ویندوز 26)، `npm install` (فقط playwright-core)، Chrome برای تست‌ها (مسیر در tests/ex.mjs).
 دیتابیس‌ها و کلیدها در این مخزن نیستند.
 
-## ???? ?? ????
-??? docs/HANDOFF.md ? docs/SECURITY-REPORT.md ?? ?????.
+## شروع کار
+اول `docs/HANDOFF.md` و `docs/SECURITY-REPORT.md` را بخوان.

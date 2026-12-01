@@ -1,13 +1,13 @@
-# demo.impyar.ir — منبع یکپارچه
+# IMPYar — منبع یکپارچه (محصول تجاری؛ دمو فعلاً test.impyar.ir)
 
-این پوشه فقط مال **demo.impyar.ir** است. هیچ سایت دیگری (یزد، روشن‌طلب، باصری، sayer، hani) از این پوشه ساخته یا منتشر نمی‌شود.
+این پوشه فقط مال IMPYar (دمو روی **test.impyar.ir**؛ برنامه: demo.impyar.ir) است. هیچ سایت دیگری (یزد، روشن‌طلب، باصری، sayer، hani) از این پوشه ساخته یا منتشر نمی‌شود.
 
 ## ساختار
 | پوشه | چیست |
 |---|---|
-| `backend/src/` | کد سرور، هر بخش یک فایل (به ترتیب `backend/parts.json`) |
+| `backend/src/<feature>/` | کد سرور، هر بخش یک فایل؛ ترتیب اجرا = `backend/parts.json` (جزئیات: `docs/STRUCTURE.md`) |
 | `frontend/src/index.html` | قالب صفحه؛ هر `@@INCLUDE …@@` یک فایل از `css/` یا `js/` است |
-| `frontend/src/css/`, `frontend/src/js/` | استایل و اسکریپت‌های صفحه، هر بخش یک فایل |
+| `frontend/src/css/`, `frontend/src/js/<feature>/` | استایل و اسکریپت‌های صفحه، هر بخش یک فایل |
 | `frontend/public/` | فایل‌های ثابت: آیکن‌ها، فونت، PDFخوان، مانیفست، sw.js |
 | `tests/` | همه‌ی تست‌ها (مالی، سناریوی بیمار، صفحه‌ها) |
 | `tools/` | ساخت، تست، ثبت نسخه |
@@ -18,9 +18,9 @@
 سرور همچنان یک فایل `worker.js` اجرا می‌کند؛ `build` بک‌اند و فرانت‌اند را در همان یک فایل می‌گذارد. پس زیرساخت سرور که با سایت‌های دیگر مشترک است دست نمی‌خورد.
 
 ## روال هر تغییر
-1. تغییر در `backend/src` یا `frontend/src` (نه پچ روی فایل ساخته‌شده).
+1. روی یک شاخه، تغییر در `backend/src/<feature>` یا `frontend/src` (نه پچ روی فایل ساخته‌شده) + تست.
 2. `node tools/build.mjs` → `dist/worker.js`
-3. `node tools/test-all.mjs` → باید «EVERY SUITE ALL OK» بدهد. تغییر مالی بدون تست مالی سبز جلو نمی‌رود.
+3. `node tools/test-all.mjs` → باید «EVERY SUITE ALL OK» بدهد. تغییر مالی بدون تست مالی سبز جلو نمی‌رود. `npm run leak-check` → OK.
 4. `VERSION` را بالا ببرید، یک بند در `CHANGELOG.md` بنویسید، `node tools/release.mjs "شرح"`.
 5. انتشار روی **staging**؛ مالک نگاه می‌کند.
 6. بعد از تأیید مالک، **همان فایل** (همان md5) روی سایت اصلی می‌رود. قبلش بکاپ دیتابیس و worker قبلی روی سرور، بعدش مقایسه‌ی مبالغ (MONEY SAME).
