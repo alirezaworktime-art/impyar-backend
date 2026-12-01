@@ -38,9 +38,9 @@ Lines not yet confirmed by the owner are marked "(check)".
 - Old patches: `history/patches` (archive only). `tools/import-bundle.mjs` is legacy (writes the old flat layout).
 
 ## Servers
-- Production (demo): `test.impyar.ir` on Azardata SERVER_IP (SSH port 2060, key only), key `demo`, port 8806, service `clinic@demo`,
+- Production (demo, 1.0.1 since 2026-12-01): `test.impyar.ir` on Azardata SERVER_IP (SSH port 2060, key only), key `demo`, port 8806, service `clinic@demo`,
   nginx `clinic-test`. Data: fake only (owner, 2026-11-30); live checks still counts-only.
-- Staging: key `demostg`, port 8807, service `clinic@demostg` (off), nginx `clinic-demostg`, name `staging.impyar.ir` — DNS not created yet
+- Staging: key `demostg`, port 8807, service `clinic@demostg` (on, 1.0.1), nginx `clinic-demostg`, name `staging.impyar.ir` — DNS not created yet
   (owner: later).
 - Same server hosts other clinics: isolation between instances matters (own user/port/DB per clinic) (check).
 
