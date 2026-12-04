@@ -52,6 +52,10 @@ Lines not yet confirmed by the owner are marked "(check)".
   $env:WORKER="$env:TEMP\before.js"; node tests/golden/snap.mjs before` → change → build to `after.js` the same way →
   `node tests/golden/snap.mjs after` → `node tests/golden/cmp.mjs before after` (output in `tests/golden/out/`, git-ignored).
 - Leak check: `npm run leak-check` (all refs + history + untracked; allowlist `tools/leak-allow.json`, one open item C6).
+- Refactor: after the first successful deploy, first **phase J** of hotco-refactorer (one session, a branch with the same name in all
+  three repos, a combined golden and md5; a move between repos = a structure step). Only once the exit test "separated" passes (no code
+  of one part in another repo, each repo builds and tests on its own, the contract written down, the combined golden clean) does each
+  repo get its own refactor session.
 - Old patches: `history/patches` (archive only). `tools/import-bundle.mjs` is legacy (writes the old flat layout).
 
 ## Servers
