@@ -1,13 +1,13 @@
 {
- "about": "Exceptions for tools/separated-check.mjs. Every repo holds the same copy of this file. Add an entry only with a reason and an owner. identical = paths that may be byte-identical across the impyar repos (check a). compat = lines of one repo's file that may still name a sibling (check b, reported as INFO 'compat (deploy CI)'): match is a regex, {P} = the product prefix, {U} = the same in upper case.",
+ "about": "Exceptions for tools/separated-check.mjs. Every repo holds the same copy of this file. Add an entry only with a reason and an owner. identical = paths that may be byte-identical across the impyar repos (check a); 'pinned': <owner kind> marks a pinned copy, which MUST stay byte-identical to the owner's file in every repo given (check a pinned FAILs on drift). compat = lines of one repo's file that may still name a sibling (check b, reported as INFO 'compat (deploy CI)'): match is a regex, {P} = the product prefix, {U} = the same in upper case.",
  "identical": [
   { "path": "tools/leak-check.mjs", "reason": "deploy-owned: the same leak check in every repo (owner: deploy session)" },
   { "path": ".github/workflows/guard.yml", "reason": "deploy-owned: the same branch-order guard in every repo (owner: deploy session)" },
   { "path": ".gitattributes", "reason": "deploy-owned: the same line-ending and binary rules in every repo (owner: deploy session)" },
-  { "path": "tools/separated-check.mjs", "reason": "this check: one identical copy per repo, each checks its own repo (owner: refactor session)" },
+  { "path": "tools/separated-check.mjs", "reason": "this check: one identical copy per repo. It checks its own repo; it reads another repo only when that folder is given with --with (read-only: compare files, and run the checks there with --all); --fresh copies and runs only its own repo (owner: refactor session)" },
   { "path": "tools/separated-allow.json", "reason": "this allowlist: one identical copy per repo (owner: refactor session)" },
-  { "path": "contract/api.json", "reason": "server contract: generated and owned by the backend (tools/contract-gen.mjs); the frontend keeps a pinned byte-identical copy, checked by its tools/contract-check.mjs (npm test check 5)" },
-  { "path": "contract/bridge.json", "reason": "tablet bridge contract: owned by the tablet (its npm test checks MainActivity against it); the frontend keeps a pinned byte-identical copy, checked by its npm test (check 4)" },
+  { "path": "contract/api.json", "pinned": "backend", "reason": "server contract: generated and owned by the backend (tools/contract-gen.mjs); the frontend keeps a pinned byte-identical copy, checked by its tools/contract-check.mjs (npm test check 5)" },
+  { "path": "contract/bridge.json", "pinned": "tablet", "reason": "tablet bridge contract: owned by the tablet (its npm test checks MainActivity against it); the frontend keeps a pinned byte-identical copy, checked by its npm test (check 4)" },
   { "path": "tools/redef.mjs", "reason": "the same read-only patch-layer counter in backend and frontend; it finds the repo layout by itself, no code is shared at run time (owner: refactor session)" },
   { "path": "public/icon-512.png", "reason": "brand asset, not code: the site's 512px app icon is also the tablet's launcher icon (Android needs its own copy under res/mipmap); owner: product brand" },
   { "path": "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", "reason": "brand asset, not code: the same picture as the site's public/icon-512.png; owner: product brand" }

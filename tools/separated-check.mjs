@@ -1,9 +1,12 @@
 // Separated check: is this repo really on its own? (exit test of the repo split; the same file lives in every repo)
 // usage: node tools/separated-check.mjs [--with <otherRepoDir>]... [--all] [--fresh [--site <dir>]] [--tmp <dir>]
 //   checks this repo (the folder above tools/). Give the other repos with --with to compare files across repos; --all also runs
-//   every check on those repos. Prints a table and the details; exit 1 on any FAIL. INFO and ALLOW never fail.
+//   every check on those repos. Another repo is only read (never written), and only when it is given with --with. Prints a table and the details; exit 1 on any FAIL. INFO and ALLOW never fail.
 //   (a) identical  no file of one repo has the same md5 as a file of another, except paths in tools/separated-allow.json
 //                  "identical" (needs --with; empty files and empty JSON data ([] or {}) are ignored: no content to share)
+//                  a pinned: an "identical" entry with "pinned": <owner kind> (a pinned contract copy) must be byte-identical
+//                  in every given repo that has the file (FAIL on any drift, with each repo's md5); needs the owner or two
+//                  holders among the repos given.
 //   (b) refs       no build/test/tool file names a sibling repo: "../<prefix>-*", <PREFIX>_<OTHER> env vars, or another repo's
 //                  name in code/config (FAIL); a mention inside a pure comment line is INFO. *.md and history/ are not scanned.
 //                  Exception, INFO "compat (deploy CI)": the "compat" entries of tools/separated-allow.json (repo kind + path +
@@ -62,8 +65,8 @@ const put = (st, r, chk, msg, lines = []) => { rows.push([st, r.kind, chk, msg])
 const byKind = (x, y) => KINDS.indexOf(x.kind) - KINDS.indexOf(y.kind);   // fixed repo order: output does not depend on which repo runs it
 const self = repo(SELF), others = vals('--with').map(repo).sort(byKind), all = [self, ...others].sort(byKind), targets = has('--all') ? all : [self];
 for (const r of all) if (all.filter(x => x.kind === r.kind).length > 1) throw new Error('two repos of kind ' + r.kind);
-const allow = new Map(), compat = new Map(); for (const r of all) { const f = path.join(r.root, 'tools/separated-allow.json'); if (!fs.existsSync(f)) continue;
-  const j = JSON.parse(fs.readFileSync(f, 'utf8')); for (const e of j.identical || []) allow.set(e.path, e.reason);
+const allow = new Map(), compat = new Map(), pinned = new Map(); for (const r of all) { const f = path.join(r.root, 'tools/separated-allow.json'); if (!fs.existsSync(f)) continue;
+  const j = JSON.parse(fs.readFileSync(f, 'utf8')); for (const e of j.identical || []) { allow.set(e.path, e.reason); if (e.pinned) pinned.set(e.path, e.pinned); }
   for (const e of j.compat || []) compat.set(e.kind + ':' + e.path, e); }
 const read = (r, f) => fs.readFileSync(path.join(r.root, f));
 const isText = b => !b.subarray(0, 8000).includes(0);
@@ -79,6 +82,12 @@ const emptyData = b => b.length < 64 && /^\s*(\[\s*\]|\{\s*\})\s*$/.test(b.toStr
     const show = g => g.map(([r, f]) => r.kind + ':' + f).join('  =  ');
     if (ok.length) put('ALLOW', t, 'a identical', ok.length + ' allowlisted shared file(s)', ok.map(g => show(g) + '   (' + allow.get(g[0][1]) + ')'));
     put(bad.length ? 'FAIL' : 'PASS', t, 'a identical', bad.length + ' identical file(s) shared with another repo', bad.map(show));
+    // pinned copies: every given repo that holds the file has the same bytes as the owner (drift = FAIL)
+    const pin = [...pinned].sort((x, y) => x[0] < y[0] ? -1 : 1).map(([p, owner]) => { const have = all.filter(r => r.files.includes(p));
+      return have.length > 1 && have.includes(t) ? { p, owner, hs: have.map(r => [r.kind, md5(read(r, p))]) } : null; }).filter(Boolean);
+    const drift = pin.filter(x => new Set(x.hs.map(h => h[1])).size > 1);
+    if (pin.length) put(drift.length ? 'FAIL' : 'PASS', t, 'a pinned', drift.length + ' of ' + pin.length + ' pinned copy(ies) differ from the owner (' + pin.map(x => x.p).join(', ') + ')',
+      drift.map(x => x.p + ':  ' + x.hs.map(([k, h]) => k + (k === x.owner ? ' (owner) ' : ' ') + h).join('  vs  ')));
   }
 }
 // (b) references to sibling repos
