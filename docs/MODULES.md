@@ -2,7 +2,7 @@
 
 Load order matters: a later part can wrap or re-define a function of an earlier one.
 Order = `backend/parts.json` (one ES-module bundle; the frontend's site files go in at `@ASSETS`).
-The frontend scripts have their own map in impyar-frontend (docs/MODULES.md there).
+The frontend scripts have their own map in the frontend repo (docs/MODULES.md there).
 
 ## Backend (`backend/src/<feature>/`) — by feature
 | feature | parts | KB |
