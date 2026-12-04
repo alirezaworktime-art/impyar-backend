@@ -1,0 +1,26 @@
+# Branch order: main → dev → staging → demo / production. Each environment branch accepts pull requests only from the branch
+# before it, from this same repo (required check "source branch" in the ruleset, which also forbids direct pushes, force pushes
+# and deleting the branch). pull_request_target: the check comes from the target branch itself, checks out nothing and runs no
+# code from the pull request.
+name: Guard
+on:
+  pull_request_target:
+    branches: [dev, staging, demo, production]
+    types: [opened, synchronize, reopened, edited]
+permissions: {}
+jobs:
+  source:
+    name: source branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only the previous branch may be merged
+        env:
+          HEAD: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          case "$BASE" in dev) WANT=main;; staging) WANT=dev;; demo|production) WANT=staging;; *) echo "unknown target $BASE"; exit 1;; esac
+          echo "pull request: $HEAD_REPO:$HEAD → $BASE (allowed: $WANT)"
+          [ "$HEAD" = "$WANT" ] && [ "$HEAD_REPO" = "$BASE_REPO" ] || { echo "refused: only '$BASE_REPO:$WANT' may be merged into $BASE"; exit 1; }
+          echo ok

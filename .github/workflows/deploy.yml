@@ -1,0 +1,143 @@
+# Deploy IMPYar to one environment: dev (dev.impyar.ir, was test) · staging (staging.impyar.ir) · demo (demo.impyar.ir) ·
+# production (impyar.ir, the root domain; not set up yet). main has no site (CI only). landing.impyar.ir and sayer.impyar.ir are other repos.
+# Environment = branch: a push to dev / staging / demo / production here deploys it; impyar-frontend calls this same workflow
+# from its own deploy.yml (the build always takes the SAME branch of both repos).
+# Order: main → dev → staging → demo / production. The branch rules (guard.yml + rulesets) only let
+# dev take main, staging take dev, demo and production take staging.
+# What the server does (deploy/server/deploy.sh): demo/production accept only the md5 staging runs · DB present/healthy · free space ·
+# checked DB backup + code backup · install · health + live md5 + 0 log errors · MONEY SAME, otherwise code (and DB) rolled back, BLOCKED.
+# Run-workflow button: deploy | preflight (changes nothing) | rollback-code | rollback-all (DB too; type ROLLBACK).
+# Needs, in the Environment named like the branch (dev / staging / demo / production), in EACH repo that triggers it:
+#   secret SSH_KEY; variables SSH_HOST, SSH_PORT, KNOWN_HOSTS, URL_HOST. Nothing at repo level.
+name: Deploy
+on:
+  push:
+    branches: [dev, staging, demo, production]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'deploy | preflight (check, change nothing) | rollback-code | rollback-all (code AND database: entries since the last deploy are removed, a safety copy is kept)'
+        type: choice
+        options: [deploy, preflight, rollback-code, rollback-all]
+        default: deploy
+      confirm:
+        description: 'for rollback-all type ROLLBACK'
+        type: string
+        default: ''
+  workflow_call:
+    inputs:
+      action: { type: string, default: deploy }
+      confirm: { type: string, default: '' }
+    secrets:
+      SSH_KEY: { required: false }
+permissions:
+  contents: read
+env:
+  OWNER: ${{ github.repository_owner }}
+jobs:
+  build:
+    if: ${{ contains(fromJSON('["dev","staging","demo","production"]'), github.ref_name) && !(github.event_name == 'push' && github.event.created) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      ver: ${{ steps.b.outputs.ver }}
+      md5: ${{ steps.b.outputs.md5 }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: '${{ github.repository_owner }}/impyar-backend', ref: '${{ github.ref_name }}', path: impyar-backend }
+      - uses: actions/checkout@v4
+        with: { repository: '${{ github.repository_owner }}/impyar-frontend', ref: '${{ github.ref_name }}', path: impyar-frontend }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Build (both repos, branch ${{ github.ref_name }})
+        id: b
+        working-directory: impyar-backend
+        env: { IMPYAR_FRONTEND: '${{ github.workspace }}/impyar-frontend' }
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node tools/build.mjs
+          VER=$(tr -d '\r\n' < VERSION); MD5=$(md5sum dist/worker.js | cut -d' ' -f1)
+          echo "version $VER  md5 $MD5"
+          # staging / demo / production: only a recorded release (VERSION + releases/<ver>.json with this md5)
+          if [ "${{ github.ref_name }}" != dev ]; then
+            [ -f releases/$VER.json ] || { echo "no releases/$VER.json: record the release (npm run release) on main first"; exit 1; }
+            node tools/build.mjs --check | tee /dev/stderr | grep -q '^same' || { echo "build is not the recorded release $VER: stop"; exit 1; }
+          fi
+          cp dist/worker.js ../worker-$VER-$MD5.mjs
+          echo "ver=$VER" >> $GITHUB_OUTPUT; echo "md5=$MD5" >> $GITHUB_OUTPUT
+      - name: Tests (every suite)
+        if: ${{ (inputs.action || 'deploy') == 'deploy' }}
+        working-directory: impyar-backend
+        env: { IMPYAR_FRONTEND: '${{ github.workspace }}/impyar-frontend' }
+        run: npm test 2>&1 | tail -n 40; test "${PIPESTATUS[0]}" = 0
+      - name: Leak check (both repos)
+        if: ${{ (inputs.action || 'deploy') == 'deploy' }}
+        run: |
+          (cd impyar-backend && npm run -s leak-check)
+          (cd impyar-frontend && npm run -s leak-check)
+      - uses: actions/upload-artifact@v4
+        with: { name: worker, path: 'worker-*.mjs', retention-days: 30 }
+
+  deploy:
+    needs: build
+    environment: ${{ github.ref_name }}
+    concurrency:
+      group: impyar-deploy-${{ github.ref_name }}   # one per environment in this repo (the server lock covers the other repo); never cancels a running deploy
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Triggered by
+        run: echo "${{ github.repository }} ${{ github.event_name }} ${{ github.ref_name }} ${{ github.sha }} action=${{ inputs.action || 'deploy' }}"
+      - name: SSH setup
+        env:
+          KEY: ${{ secrets.SSH_KEY }}
+          HOST: ${{ vars.SSH_HOST }}
+          PORT: ${{ vars.SSH_PORT }}
+          KNOWN: ${{ vars.KNOWN_HOSTS }}
+        run: |
+          [ -n "$KEY" ] || { echo "secret SSH_KEY is missing in Environment '${{ github.ref_name }}' of ${{ github.repository }}"; exit 1; }
+          [ -n "$HOST" ] && [ -n "$PORT" ] && [ -n "$KNOWN" ] || { echo "variables SSH_HOST / SSH_PORT / KNOWN_HOSTS are missing in Environment '${{ github.ref_name }}'"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key; chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          printf 'Host srv\n  HostName %s\n  Port %s\n  User root\n  IdentityFile ~/.ssh/deploy_key\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ConnectTimeout 30\n  ServerAliveInterval 30\n  ServerAliveCountMax 10\n' "$HOST" "$PORT" > ~/.ssh/config
+      - uses: actions/checkout@v4
+        with: { repository: '${{ github.repository_owner }}/impyar-backend', ref: '${{ github.ref_name }}', path: impyar-backend, sparse-checkout: deploy/server }
+      - uses: actions/download-artifact@v4
+        with: { name: worker }
+      - name: Run on the server
+        run: |
+          set -uo pipefail
+          ACT="${{ inputs.action }}"; ACT=${ACT:-deploy}; E=${{ github.ref_name }}
+          ID=${{ github.run_id }}-${{ github.run_attempt }}; U=/root/impyar-up/$ID
+          case "$ACT" in
+            deploy) CMD="deploy.sh $E ${{ needs.build.outputs.ver }} ${{ needs.build.outputs.md5 }} $U/worker-${{ needs.build.outputs.ver }}-${{ needs.build.outputs.md5 }}.mjs";;
+            preflight) CMD="preflight.sh $E ${{ needs.build.outputs.md5 }}";;
+            rollback-code) CMD="rollback.sh $E code";;
+            rollback-all) [ "${{ inputs.confirm }}" = ROLLBACK ] || { echo "rollback-all puts the database back to before the last deploy (a safety copy is kept): type ROLLBACK in 'confirm'"; exit 1; }
+              CMD="rollback.sh $E all";;
+            *) echo "unknown action $ACT"; exit 1;;
+          esac
+          echo "action: $ACT on $E"
+          ssh srv "install -d -m 700 /root/impyar-up $U" || exit 1                        # private upload folder (never /tmp)
+          tar -C impyar-backend/deploy/server -cf - deploy.sh rollback.sh preflight.sh | ssh srv "tar -C $U -xf - && sed --in-place 's/\r$//' $U/*.sh" || exit 1
+          [ "$ACT" = deploy ] && { scp -q worker-*.mjs srv:$U/ || exit 1; }
+          # detached on the server: a dropped link or a cancelled run never leaves a half-done deploy
+          ssh srv "setsid nohup bash -c 'bash $U/$CMD > $U/run.log 2>&1; echo \$? > $U/run.rc' >/dev/null 2>&1 < /dev/null &" || exit 1
+          for i in $(seq 1 120); do sleep 10
+            r=$(ssh srv "cat $U/run.rc 2>/dev/null" 2>/dev/null || true); [ -n "$r" ] && break; done
+          ssh srv "cat $U/run.log" || true
+          [ -n "${r:-}" ] || { echo "no result after 20 minutes: look at $U/run.log on the server"; exit 1; }
+          ssh srv "rm -f $U/*.mjs" || true
+          exit $r
+      - name: Check from outside
+        if: ${{ (inputs.action || 'deploy') == 'deploy' }}
+        env: { URL_HOST: '${{ vars.URL_HOST }}' }
+        run: |
+          code=$(curl -s -o /dev/null -m 30 -w '%{http_code}' "https://$URL_HOST/"); echo "https://$URL_HOST/ → $code"
+          [ "$code" = 200 ]
+      - name: Remove key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

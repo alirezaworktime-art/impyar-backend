@@ -1,0 +1,30 @@
+# CI on every push and pull request: build, every test suite, leak check (both repos, same branch name; frontend falls back to main).
+# On dev / staging / demo / production the build must also be the recorded release where one is required (see deploy.yml).
+name: CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: impyar-backend }
+      - name: Same branch of impyar-frontend
+        id: fe
+        run: |
+          B="${{ github.head_ref || github.ref_name }}"
+          git ls-remote --exit-code --heads https://github.com/${{ github.repository_owner }}/impyar-frontend "$B" >/dev/null && echo "ref=$B" >> $GITHUB_OUTPUT || echo "ref=main" >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+        with: { repository: '${{ github.repository_owner }}/impyar-frontend', ref: '${{ steps.fe.outputs.ref }}', path: impyar-frontend }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Build, tests, leak check
+        working-directory: impyar-backend
+        env: { IMPYAR_FRONTEND: '${{ github.workspace }}/impyar-frontend' }
+        run: |
+          npm ci --no-audit --no-fund
+          node tools/build.mjs
+          npm test 2>&1 | tail -n 40; test "${PIPESTATUS[0]}" = 0
+          npm run -s leak-check
