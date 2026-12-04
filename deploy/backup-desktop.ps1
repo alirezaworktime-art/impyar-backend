@@ -6,6 +6,9 @@ param([switch]$NoServer)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot; $ver = (Get-Content "$root\VERSION" -Raw).Trim()
 $base = if ($env:IMPYAR_HOME) { $env:IMPYAR_HOME } else { Join-Path ([Environment]::GetFolderPath('Desktop')) 'IMPYar' }
+# server address: not in the repo (public). Same local file as deploy.ps1: deploy\server.local.json (gitignored), see server.local.json.example
+if (-not $NoServer) { $cfgf = "$root\deploy\server.local.json"; if (-not (Test-Path $cfgf)) { throw "missing $cfgf (gitignored): {""host"":""root@<server>"",""port"":<ssh port>}  (or run with -NoServer)" }
+  $cfg = Get-Content $cfgf -Raw | ConvertFrom-Json; $h = $cfg.host; $p = [string]$cfg.port; if (-not $h -or -not $p) { throw "server.local.json needs host and port" } }
 $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'; $dst = Join-Path $base "backups\$stamp-v$ver"
 if (Test-Path $dst) { throw "exists: $dst" }
 New-Item -ItemType Directory -Path $dst -Force | Out-Null
@@ -19,11 +22,10 @@ $branch = (git -C $root rev-parse --abbrev-ref HEAD 2>$null); $commit = (git -C 
 "backup of IMPYar demo, source version $ver, $stamp, branch $branch @ $commit" | Add-Content "$dst\INFO.txt"
 if ($NoServer) { "code-only backup (-NoServer: no server DB)" | Add-Content "$dst\INFO.txt" }
 else {
-  $h = 'root@SERVER_IP'
   foreach ($k in 'demo','demostg') {
     $r = "/root/impyar-up/bk-$k-$stamp.db"
-    ssh -n -p SSH_PORT -o BatchMode=yes -o ConnectTimeout=20 $h "install -d -m 700 /root/impyar-up; if [ -f /opt/clinics/$k/data/clinic.db ]; then echo '.backup $r' | sqlite3 /opt/clinics/$k/data/clinic.db && md5sum /opt/clinics/$k/app/worker.js | cut -d' ' -f1; else echo none; fi" | Tee-Object -Variable live | Out-Null
-    if ("$live".Trim() -ne 'none') { scp -P SSH_PORT -o BatchMode=yes "${h}:$r" "$dst\$k-clinic.db" | Out-Null; ssh -n -p SSH_PORT -o BatchMode=yes -o ConnectTimeout=20 $h "rm -f $r"; "$k live worker md5: $("$live".Trim())" | Add-Content "$dst\INFO.txt" }
+    ssh -n -p $p -o BatchMode=yes -o ConnectTimeout=20 $h "install -d -m 700 /root/impyar-up; if [ -f /opt/clinics/$k/data/clinic.db ]; then echo '.backup $r' | sqlite3 /opt/clinics/$k/data/clinic.db && md5sum /opt/clinics/$k/app/worker.js | cut -d' ' -f1; else echo none; fi" | Tee-Object -Variable live | Out-Null
+    if ("$live".Trim() -ne 'none') { scp -P $p -o BatchMode=yes "${h}:$r" "$dst\$k-clinic.db" | Out-Null; ssh -n -p $p -o BatchMode=yes -o ConnectTimeout=20 $h "rm -f $r"; "$k live worker md5: $("$live".Trim())" | Add-Content "$dst\INFO.txt" }
   }
 }
 Get-ChildItem $dst -File | Where-Object Name -ne 'MD5SUMS.txt' | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm MD5).Hash.ToLower(), $_.Name } | Set-Content -Encoding ascii "$dst\MD5SUMS.txt"
