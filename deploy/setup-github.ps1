@@ -16,7 +16,9 @@ $o = 'alirezaworktime-art'; $repos = 'impyar-backend', 'impyar-frontend', 'impya
 $url = [ordered]@{ dev = 'dev.impyar.ir'; staging = 'staging.impyar.ir'; demo = 'demo.impyar.ir'; production = 'impyar.ir' }
 gh auth status 2>$null | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'gh is not logged in: run gh auth login first' }
 
-$h = Read-Host 'server address (IP or name, without root@)'; $p = Read-Host 'SSH port'
+$cfgf = Join-Path $root 'deploy\server.local.json'   # gitignored: {"host":"root@<server>","port":<ssh port>}
+if (Test-Path $cfgf) { $c = Get-Content $cfgf -Raw | ConvertFrom-Json; $h = $c.host -replace '^root@', ''; $p = [string]$c.port }
+else { $h = Read-Host 'server address (IP or name, without root@)'; $p = Read-Host 'SSH port' }
 if (-not $h -or $p -notmatch '^\d{2,5}$') { throw 'address or port missing' }
 
 # 1. public key on the server (once)
