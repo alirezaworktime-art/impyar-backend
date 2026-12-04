@@ -21,17 +21,28 @@ if (Test-Path $cfgf) { $c = Get-Content $cfgf -Raw | ConvertFrom-Json; $h = $c.h
 else { $h = Read-Host 'server address (IP or name, without root@)'; $p = Read-Host 'SSH port' }
 if (-not $h -or $p -notmatch '^\d{2,5}$') { throw 'address or port missing' }
 
-# 1. public key on the server (once)
-$line = (Get-Content $pub -Raw).Trim()
-Write-Host 'adding the deploy key to the server (your usual ssh login is used once)...'
-if ($line -notmatch '^ssh-ed25519 [A-Za-z0-9+/=]+ [A-Za-z0-9._-]+$') { throw "unexpected content in $pub" }
-# the key line is passed as text (no stdin: PowerShell would add a CR); it has no quotes, checked above
-ssh -p $p "root@$h" "umask 077; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys; grep -qxF '$line' ~/.ssh/authorized_keys || echo '$line' >> ~/.ssh/authorized_keys; echo key-ok"
-if ($LASTEXITCODE -ne 0) { throw 'could not add the key on the server' }
+# known_hosts first (no yes/no question later; LF only: the Linux runner reads it)
+if (-not (Test-Path $kh) -or -not (Get-Content $kh -Raw)) {
+  $scan = (ssh-keyscan -T 20 -p $p $h 2>$null) -join "`n"; [IO.File]::WriteAllText($kh, "$scan`n")
+  if (-not (Get-Content $kh -Raw)) { throw 'ssh-keyscan returned nothing: is the server reachable?' } }
+$so = @('-p', $p, '-o', 'StrictHostKeyChecking=yes', '-o', "UserKnownHostsFile=$kh", '-o', 'ConnectTimeout=20')
+$dk = @('-o', "IdentityFile=$key", '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes')
 
-# 2. known_hosts, then a login with the NEW key only
-$scan = (ssh-keyscan -p $p $h 2>$null) -join "`n"; [IO.File]::WriteAllText($kh, "$scan`n")   # LF only: the Linux runner reads it
-if (-not (Get-Content $kh -Raw)) { throw 'ssh-keyscan returned nothing' }
+# 1. public key on the server (once; skipped when the deploy key already logs in)
+ssh @so @dk "root@$h" 'true' 2>$null
+if ($LASTEXITCODE -eq 0) { Write-Host 'the deploy key is already on the server' } else {
+  $line = (Get-Content $pub -Raw).Trim()
+  if ($line -notmatch '^ssh-ed25519 [A-Za-z0-9+/=]+ [A-Za-z0-9._-]+$') { throw "unexpected content in $pub" }
+  # the key line is passed as text (no stdin: PowerShell would add a CR); it has no quotes, checked above
+  $add = "umask 077; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys; grep -qxF '$line' ~/.ssh/authorized_keys || echo '$line' >> ~/.ssh/authorized_keys; echo key-ok"
+  Write-Host 'adding the deploy key to the server with your own ssh key...'
+  ssh @so -o BatchMode=yes "root@$h" $add
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host 'your ssh key did not log in. The server now asks for the root PASSWORD: type it here (it is not shown).'
+    ssh @so -o NumberOfPasswordPrompts=3 "root@$h" $add
+    if ($LASTEXITCODE -ne 0) { throw 'could not add the key on the server (nothing was put into GitHub)' } } }
+
+# 2. a login with the NEW key only
 ssh -p $p -o "IdentityFile=$key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$kh" "root@$h" 'echo login-with-deploy-key-ok'
 if ($LASTEXITCODE -ne 0) { throw 'login with the deploy key failed: nothing was put into GitHub' }
 
