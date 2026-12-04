@@ -11,7 +11,8 @@
     "leak-check": "node tools/leak-check.mjs",
     "build:check": "node tools/build.mjs --check",
     "modules": "node tools/modules.mjs",
-    "golden:cmp": "node tests/golden/cmp.mjs"
+    "golden:cmp": "node tests/golden/cmp.mjs",
+    "redef": "node tools/redef.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.65.1"
