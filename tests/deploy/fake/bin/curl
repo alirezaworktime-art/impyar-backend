@@ -1,0 +1,4 @@
+#!/bin/bash
+# fake curl: only 127.0.0.1 is reached (the fake services); any other address answers like an unreachable host (no network in tests)
+for a in "$@"; do case "$a" in http://127.0.0.1:*|https://127.0.0.1:*) exec "$REAL_CURL" "$@";; http://*|https://*) printf '000'; exit 7;; esac; done
+exec "$REAL_CURL" "$@"

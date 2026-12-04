@@ -1,0 +1,2 @@
+#!/bin/bash
+echo "fake certbot $*" >> $IMPYAR_ROOT/fake/certbot.log; exit ${FAKE_CERTBOT_FAIL:-0}

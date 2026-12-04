@@ -2,16 +2,17 @@
 
 ## وضعیت فعلی
 - محصول تجاری مستقل (فروش به کلینیک‌ها)؛ هاست Azardata، دامنه impyar.ir. پروفایل hot co: `HOT-CO.md`.
-- سایت دمو: **https://test.impyar.ir** — نسخه‌ی **1.0.1** (md5 `59daf295bbeac66aaf486d79c958bf49`، 2026-12-01 20:07). برگشت: `/opt/clinics/demo/backups/worker.before-1.0.1-20261201-200735.js` + `before-1.0.1-20261201-200735.db`.
-  - سرور: آدرس و پورت ssh در `deploy/server.local.json` (git-ignored؛ نمونه: `deploy/server.local.json.example`)، فقط کلید، key=`demo`، پورت 8806، سرویس `clinic@demo`، nginx `clinic-test`.
+- نمونه‌ها از 2026-12-04 به نام **dev** (dev.impyar.ir، تا قبل `demo`) و **staging** (staging.impyar.ir، تا قبل `demostg`) هستند؛ test.impyar.ir از 2026-12-04 بازنشسته است (DNS و nginx حذف شد).
+- سایت dev: **https://dev.impyar.ir** — نسخه‌ی **1.0.1** (md5 `59daf295bbeac66aaf486d79c958bf49`، 2026-12-01 20:07). برگشت: `/opt/clinics/dev/backups/worker.before-1.0.1-20261201-200735.js` + `before-1.0.1-20261201-200735.db`.
+  - سرور: آدرس و پورت ssh در `deploy/server.local.json` (git-ignored؛ نمونه: `deploy/server.local.json.example`)، فقط کلید، key=`dev`، پورت 8806، سرویس `clinic@dev`، nginx `clinic-dev`.
 - demo.impyar.ir: قرار است دمو برای کلینیک‌ها شود، ولی الان مال `implant-staging` (پورت 8788) است — **دست نزن** تا مالک بگوید.
-- staging دمو: key=`demostg`، پورت 8807، سرویس **روشن** با 1.0.1، `staging.impyar.ir` — DNS بعداً (مالک). nginx با Host staging جواب 404 می‌دهد (بلوک فعال نیست یا نام نمی‌خورد؛ هنگام DNS درست شود).
+- staging: key=`staging`، پورت 8807، سرویس روشن با 1.0.1، https://staging.impyar.ir (DNS و گواهی خودش، nginx `clinic-staging`).
 - سایت‌های دیگر (روشنطلب 8801، باصری 8802، سایر 8805، رازان) و alavi: خارج از این پروژه — **دست نزن**.
 
 ## سورس: سه مخزن در `Desktop\IMPYar\repos\` (از 2026-12-04)
 - impyar-backend (این)، impyar-frontend و impyar-tablet. جداشده از مخزن قدیمی `IMPYar main project` (شاخه‌ی `hotco/restructure`) با تاریخچه.
   bundle با `../impyar-frontend` دقیقاً همان md5 نسخه‌ی 1.0.1 است. هنوز روی GitHub نرفته (public/private: تصمیم مالک).
-- شاخه‌ها: `main`، `dev`، `staging`، `demo`، `production`. محیط test.impyar.ir قرار است dev نام بگیرد (سرور و DNS: بعداً، با اجازه).
+- شاخه‌ها: `main`، `dev`، `staging`، `demo`، `production`. محیط dev = dev.impyar.ir (test.impyar.ir بازنشسته، 2026-12-04).
 - ساختار feature: `backend/src/<feature>/`، `impyar-frontend/src/js/<feature>/` (`docs/STRUCTURE.md`، نقشه `docs/MODULES.md`).
 - `npm test` = ۹ مجموعه (+ امنیت `tests/sec`)؛ آخرین اجرا EVERY SUITE ALL OK. `npm run leak-check` → OK.
 - golden: `tests/golden/snap.mjs` و `cmp.mjs` (دو اجرای پشت‌سرهم یکسان).
@@ -30,7 +31,7 @@
 3. مرحله‌ی لایه (hot co §5.3): ادغام لایه‌های تکراری (wrapperهای پشت‌سرهم) و شکستن `js/core/001-perf1.js` با golden قبل/بعد و ۳ بازبین.
 4. DNS `staging` در آروان → `deploy/server/setup-staging.sh` و `cert-staging.sh` (با اجازه). staging نباید رمزهای production را داشته باشد (C24).
 5. GitHub خصوصی + CI (build --check، npm test، leak-check) + شاخه‌ی production محافظت‌شده (وقتی مالک مخزن بسازد).
-6. تست کاربر روی test.impyar.ir؛ صفحه‌های راهنمای شروع (dm9) منتظر توضیح تغییر.
+6. تست کاربر روی dev.impyar.ir؛ صفحه‌های راهنمای شروع (dm9) منتظر توضیح تغییر.
 
 ## تاریخچه
 - 2026-11-28 · ابزار build/test روی ویندوز (fileURLToPath، مسیر Chrome). md5 بدون تغییر.

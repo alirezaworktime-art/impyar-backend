@@ -1,4 +1,5 @@
 #!/bin/bash
+echo 'setup-staging.sh is history: staging was set up (as demostg) and renamed to staging on 2026-12-04 (rename-to-dev-staging.sh). Not run again.'; exit 1
 # One-time: the staging copy of demo.impyar.ir = its own folder, own database, own service (clinic@demostg), own nginx site file.
 # Creates NEW files only. It does not write to any existing file of the server: not the systemd template, not another site's nginx file,
 # not the shared certificate. Safe to run again (it then changes nothing).

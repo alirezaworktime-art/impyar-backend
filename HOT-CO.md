@@ -6,7 +6,7 @@ Lines not yet confirmed by the owner are marked "(check)".
 ## What it is
 - Commercial product sold to other clinics. Host: Azardata. Domain: impyar.ir.
 - Demo for prospects: planned at **demo.impyar.ir** — that name is today used by another project (`implant-staging`, port 8788):
-  do not touch it until the owner moves it. Current demo runs at **test.impyar.ir**.
+  do not touch it until the owner moves it. Current demo runs at **dev.impyar.ir** (test.impyar.ir retired 2026-12-04).
 - Not related to the Yazd/alavi project (its repos were named impyar-* until 2026-12-04, now `yazd-*`; clones in implant-cowork and
   Documents\Projects\impyar): never change or deploy to them. Yazd is only an example for the deploy and refactor method.
 
@@ -15,8 +15,8 @@ Lines not yet confirmed by the owner are marked "(check)".
   history kept): **impyar-backend** (this: server, bundle build, tests, golden, releases, deploy, docs), **impyar-frontend** (page,
   styles, scripts, public files; `tools/assets.mjs` is imported by this repo's build), **impyar-tablet** (Android WebView shell).
   The build needs `../impyar-frontend` (or `IMPYAR_FRONTEND=<path>`).
-- Branches in every repo: `main` · `dev` · `staging` · `demo` · `production`. **test.impyar.ir = dev** (owner, 2026-12-04; the host
-  name may later change to dev.impyar.ir: DNS + nginx on the server, only with the owner's yes). Work branches are cut from `dev`.
+- Branches in every repo: `main` · `dev` · `staging` · `demo` · `production`. **dev = dev.impyar.ir** (owner, 2026-12-04; the old
+  host test.impyar.ir is retired: no DNS, no nginx). Work branches are cut from `dev`.
 - GitHub: `alirezaworktime-art/impyar-{backend,frontend,tablet}`, **public** (owner: "like yazd"); fixes this needs: `docs/HANDOFF.md` item 0.
   A change is identified by `impyar-backend@<sha> + impyar-frontend@<sha> + impyar-tablet@<sha>` (record all three).
 - State file: `docs/HANDOFF.md` (current state, open items). Project rules: `CLAUDE.md`. Security review: `docs/SECURITY-REPORT.md`.
@@ -59,14 +59,18 @@ Lines not yet confirmed by the owner are marked "(check)".
 - Old patches: `history/patches` (archive only). `tools/import-bundle.mjs` is legacy (writes the old flat layout).
 
 ## Servers
-- Production (demo, 1.0.1 since 2026-12-01): `test.impyar.ir` on Azardata (server address and SSH port: gitignored `deploy/server.local.json`, see `deploy/server.local.json.example`; key only), key `demo`, port 8806, service `clinic@demo`,
-  nginx `clinic-test`. Data: fake only (owner, 2026-11-30); live checks still counts-only.
-- Staging: key `demostg`, port 8807, service `clinic@demostg` (on, 1.0.1), nginx `clinic-demostg`, name `staging.impyar.ir` — DNS not created yet
-  (owner: later).
+- dev (was `demo`, renamed 2026-12-04; 1.0.1 since 2026-12-01): `dev.impyar.ir` on Azardata (server address and SSH port: gitignored `deploy/server.local.json`, see `deploy/server.local.json.example`; key only), key `dev`, port 8806, service `clinic@dev`,
+  nginx `clinic-dev`. Data: fake only (owner, 2026-11-30); live checks still counts-only.
+- Staging (was `demostg`, renamed 2026-12-04): key `staging`, port 8807, service `clinic@staging` (on, 1.0.1), nginx `clinic-staging`,
+  `staging.impyar.ir` (own DNS and certificate).
 - Same server hosts other clinics: isolation between instances matters (own user/port/DB per clinic) (check).
 
 ## Release specifics
-- Today: `deploy\deploy.ps1 staging` → test → `deploy\deploy.ps1 production`; server accepts for production only the md5 that was on staging.
+- Today (manual): the server scripts accept only instances marked with their environment name (`/opt/clinics/<k>/deploy/ENV`); the rename
+  (`deploy/server/rename-to-dev-staging.sh`, done 2026-12-04) marked dev and staging: `deploy\deploy.ps1 dev|staging`.
+- A deploy installs code only and never writes the database (the app adds its own tables/columns); it reads the DB: checked backup
+  before, row-level data check after (yazd design). Failed check → code rolled back, backup kept, BLOCKED; DB restore only by rollback-all.
+- Every change under `deploy/server/`: `bash tests/deploy/run.sh` must give DEPLOY TESTS ALL OK (fake server, no network).
 - Hot co target (not yet): CI, protected production branch, PR staging → production merged by the owner, rollback buttons.
 
 ## Business decisions (short)
@@ -79,10 +83,10 @@ Lines not yet confirmed by the owner are marked "(check)".
 - Branches: main → dev → staging → demo / production ("test" renamed "dev" everywhere).
 - Targets on Azardata (current server); ports proposed, **not confirmed (check)**:
   - main: no site
-  - dev: `dev.impyar.ir` (was test.impyar.ir), 8806, instance demo → dev
-  - staging: `staging.impyar.ir`, 8807, demostg → staging
+  - dev: `dev.impyar.ir` (test.impyar.ir retired 2026-12-04), 8806, instance dev (renamed from demo 2026-12-04)
+  - staging: `staging.impyar.ir`, 8807, instance staging (renamed from demostg 2026-12-04)
   - demo: `demo.impyar.ir`, 8808 — **on hold** (name used by implant-staging)
   - production: `impyar.ir` — **on hold** until the landing site moves to `landing.impyar.ir`
-- Environments dev/staging/demo/production in impyar-backend and impyar-frontend: secret `SSH_KEY`; vars `SSH_HOST`, `SSH_PORT`,
-  `KNOWN_HOSTS`, `URL_HOST`; nothing at repo level. Like yazd for now: root ssh, secrets limited to their branch.
+- Environments dev/staging/demo/production in impyar-backend and impyar-frontend: secrets `SSH_KEY`, `SSH_HOST`, `SSH_PORT`,
+  `KNOWN_HOSTS`; var `URL_HOST` (+ `ENABLED=yes` for demo/production when opened); nothing at repo level. Like yazd for now: root ssh, secrets limited to their branch.
 - Later: private repos, GitHub Pro, non-root deploy user.

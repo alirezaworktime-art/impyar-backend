@@ -1,6 +1,6 @@
-# impyar-backend — سرور IMPYar (محصول تجاری؛ دمو فعلاً test.impyar.ir)
+# impyar-backend — سرور IMPYar (محصول تجاری؛ دمو فعلاً dev.impyar.ir)
 
-این مخزن فقط مال IMPYar (دمو روی **test.impyar.ir**؛ برنامه: demo.impyar.ir) است. هیچ سایت دیگری (یزد، روشن‌طلب، باصری، sayer، hani) از آن ساخته یا منتشر نمی‌شود.
+این مخزن فقط مال IMPYar (دمو روی **dev.impyar.ir**؛ برنامه: demo.impyar.ir؛ test.impyar.ir از 2026-12-04 بازنشسته) است. هیچ سایت دیگری (یزد، روشن‌طلب، باصری، sayer، hani) از آن ساخته یا منتشر نمی‌شود.
 
 ## سه مخزن (کنار هم در `Desktop\IMPYar\repos\`)
 | مخزن | چیست |
@@ -35,13 +35,13 @@
 6. بعد از تأیید مالک، **همان فایل** (همان md5) روی سایت اصلی می‌رود. قبلش بکاپ دیتابیس و worker قبلی روی سرور، بعدش مقایسه‌ی مبالغ (MONEY SAME).
 7. بکاپ کد + دیتابیس دمو روی دسکتاپ.
 
-برگشت: فایل `worker.before-<نسخه>.js` در `backups/` سرور → `app/worker.js` و restart `clinic@demo`.
+برگشت: فایل `worker.before-<نسخه>.js` در `backups/` سرور → `app/worker.js` و restart `clinic@dev` (یا `clinic@staging`). با GitHub Actions: دکمه‌ی rollback-code (`docs/DEPLOY.md`).
 
 ## نیازها
 Node 22 یا بالاتر، `npm install` (برای تست‌ها: playwright-core) و Chrome.
 
 ## staging و انتشار
-- **staging:** `https://staging.impyar.ir` — نسخه‌ی جدا روی همان سرور (پوشه `/opt/clinics/demostg`، سرویس `clinic@demostg`، دیتابیس جدا، گواهی جدا). موتور جست‌وجو آن را نمایه نمی‌کند.
+- **staging:** `https://staging.impyar.ir` — نسخه‌ی جدا روی همان سرور (پوشه `/opt/clinics/staging`، سرویس `clinic@staging`، دیتابیس جدا، گواهی جدا). موتور جست‌وجو آن را نمایه نمی‌کند.
 - `deploy\deploy.ps1 staging` → نسخه‌ی ثبت‌شده روی staging می‌رود.
 - `deploy\deploy.ps1 production` → همان فایل روی demo.impyar.ir می‌رود. سرور قبول نمی‌کند مگر staging همین حالا همان md5 را اجرا کند.
 - اگر سرویس بعد از انتشار بالا نیاید، اسکریپت خودش به worker قبلی برمی‌گردد.

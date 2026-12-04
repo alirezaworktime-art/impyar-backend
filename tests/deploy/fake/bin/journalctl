@@ -1,0 +1,5 @@
+#!/bin/bash
+# fake journalctl -u clinic@<k> --since "YYYY-MM-DD HH:MM:SS" ... : lines of the fake journal at or after --since, without the stamp
+u=""; s=""; while [ $# -gt 0 ]; do case "$1" in -u) u=$2; shift;; --since) s=$2; shift;; esac; shift; done
+k=${u#clinic@}; f=$IMPYAR_ROOT/fake/journal-$k.log; [ -f $f ] || exit 0
+awk -v s="$s" '{ t=$1" "$2; if (t >= s) { $1=""; $2=""; sub(/^  /,""); print } }' $f

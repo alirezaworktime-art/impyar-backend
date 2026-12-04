@@ -1,0 +1,23 @@
+#!/bin/bash
+# fake systemctl for tests/deploy: one node process (../app.mjs) per clinic@<k>; state in $IMPYAR_ROOT/fake
+F=$IMPYAR_ROOT/fake; mkdir -p $F
+c=$1; shift
+[ "$c" = show ] && { u=${@: -1}; k=${u#clinic@}; p=$(cat $F/$k.pid 2>/dev/null); kill -0 "$p" 2>/dev/null && echo $p || echo 0; exit 0; }
+u=${1:-}; k=${u#clinic@}; k=${k%.service}
+alive() { local p; p=$(cat $F/$k.pid 2>/dev/null) && kill -0 "$p" 2>/dev/null; }
+stop() { local p; p=$(cat $F/$k.pid 2>/dev/null) || return 0; kill "$p" 2>/dev/null; for i in $(seq 1 50); do kill -0 "$p" 2>/dev/null || break; sleep 0.1; done; rm -f $F/$k.pid $F/$k.winpid; }
+start() { alive && return 0
+  [ -f "$IMPYAR_ROOT/etc/systemd/system/clinic@$k.service.d/zz-deploy-blocked.conf" ] && { echo "fake: start refused (blocked)" >&2; return 1; }
+  [ -f "$IMPYAR_ROOT/etc/clinics/$k.env" ] || { echo "fake: no env for $k" >&2; return 1; }
+  node "$(dirname "$0")/../app.mjs" $k > $F/$k.out 2>&1 < /dev/null & echo $! > $F/$k.pid
+  cat /proc/$!/winpid > $F/$k.winpid 2>/dev/null || true   # Windows: lets a later run kill it if this run was killed
+  echo "$k" >> $F/starts.log; return 0; }
+case "$c" in
+  is-active) alive && echo active || echo inactive;;
+  start) start;;
+  stop) stop;;
+  restart) stop; start;;
+  enable) touch $F/$k.enabled;; disable) rm -f $F/$k.enabled;;
+  reset-failed|daemon-reload|reload) :;;
+  *) echo "fake systemctl: $c not handled" >&2; exit 1;;
+esac

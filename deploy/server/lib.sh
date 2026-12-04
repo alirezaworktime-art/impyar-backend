@@ -32,14 +32,14 @@ health() { # service active, /health = HTTP 200 with "ok":true, up to 40 s (the 
       b=$(curl -s -f -m 10 http://127.0.0.1:$p/health 2>/dev/null || true)
       case "$b" in *'"ok":true'*) return 0;; esac
     fi
-    sleep 1; done; return 1; }
+    sleep ${HEALTH_STEP:-1}; done; return 1; }   # HEALTH_STEP: shorter only in tests
 restart() { systemctl reset-failed $SVC >/dev/null 2>&1 || true; systemctl restart $SVC || true; }
 # Money tables: every table with a money column, and the cash / fin_* tables (amounts can sit in JSON columns).
 MONEY_COL='^(amount|total|price|cost|fees?|sum|paid|debt|deposit|disc[a-z]*|balance|net|vat)$|_(amount|total|price|cost|fee)$'
 # also compared in a money table: state (soft delete / void), ownership and content columns of the money row
 MONEY_ALSO='^(st|del|deleted|status|void|cancel|plan|kind|part|due|meth|settle|lines|data|parts|dr|cr|rec)$'
 STAMP_COLS='upd updatedAt updated_at mtime'        # the edit stamp the app writes on every edit (first one the table has)
-lq() { local i r; for i in 1 2 3; do r=$(q "$@" 2>>$PRIV) && { printf '%s' "$r"; return 0; }; sleep 2; done; return 1; }
+lq() { local i r; for i in 1 2 3; do r=$(q "$@" 2>>$PRIV) && { printf '%s' "$r"; return 0; }; sleep ${RETRY_WAIT:-2}; done; return 1; }
 data_check() { # $1 = backup taken just before the install (service stopped), $2 = database to compare (a snapshot taken right
   # after the new code is healthy, or the live file). Every row of every table of the backup is compared by primary key.
   # BAD (sets $BAD; public text, no numbers):

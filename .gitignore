@@ -1,5 +1,6 @@
 node_modules
 dist/*.js
+dist/*.mjs
 *.db
 *.db-*
 .env
@@ -9,3 +10,12 @@ dist/*.js
 tests/out/
 tests/golden/out/
 deploy/server.local.json
+# keys and local settings (owner, 2026-12-04: keys live in the repo folder, never in git)
+.env.*
+!.env.example
+deploy/.env
+deploy/keys/
+*.jks
+*.keystore
+keystore.properties
+*.p12

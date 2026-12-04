@@ -1,4 +1,5 @@
 #!/bin/bash
+echo 'cert-staging.sh is history: the staging.impyar.ir certificate exists since 2026-12-04 (clinic-staging keeps it). Not run again.'; exit 1
 # One-time, after the DNS record «staging → this server» exists: a certificate of its OWN for staging.impyar.ir.
 # The shared certificate of the other sites (impyar.ir) is not expanded or changed; certbot edits only the staging site file.
 set -e

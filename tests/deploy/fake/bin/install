@@ -1,0 +1,4 @@
+#!/bin/bash
+# fake install: the clinic user does not exist on the test machine; -o/-g are dropped
+a=(); while [ $# -gt 0 ]; do case "$1" in -o|-g) shift;; *) a+=("$1");; esac; shift; done
+exec /usr/bin/install "${a[@]}"

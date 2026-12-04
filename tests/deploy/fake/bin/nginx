@@ -1,0 +1,2 @@
+#!/bin/bash
+[ "${1:-}" = -t ] && exit ${FAKE_NGINX_FAIL:-0}; exit 0

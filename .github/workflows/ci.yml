@@ -10,16 +10,16 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with: { path: impyar-backend }
+        with: { path: impyar-backend, fetch-depth: 0 }
       - name: Same branch of impyar-frontend
         id: fe
+        env: { B: '${{ github.head_ref || github.ref_name }}' }   # through env, never pasted into the script (branch names are input)
         run: |
-          B="${{ github.head_ref || github.ref_name }}"
-          git ls-remote --exit-code --heads https://github.com/${{ github.repository_owner }}/impyar-frontend "$B" >/dev/null && echo "ref=$B" >> $GITHUB_OUTPUT || echo "ref=main" >> $GITHUB_OUTPUT
+          git ls-remote --exit-code --heads https://github.com/${{ github.repository_owner }}/impyar-frontend "refs/heads/$B" >/dev/null && echo "ref=$B" >> $GITHUB_OUTPUT || echo "ref=main" >> $GITHUB_OUTPUT
       - uses: actions/checkout@v4
         with: { repository: '${{ github.repository_owner }}/impyar-frontend', ref: '${{ steps.fe.outputs.ref }}', path: impyar-frontend }
       - uses: actions/setup-node@v4
-        with: { node-version: '22' }
+        with: { node-version: '26' }
       - name: Build, tests, leak check
         working-directory: impyar-backend
         env: { IMPYAR_FRONTEND: '${{ github.workspace }}/impyar-frontend' }

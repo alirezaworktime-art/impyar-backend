@@ -1,0 +1,5 @@
+#!/bin/bash
+# fake flock: always gets the lock (the tests run one script at a time); "flock -n FILE cmd" runs cmd
+a=(); for x in "$@"; do case "$x" in -n|-w) ;; *) a+=("$x");; esac; done
+[ ${#a[@]} -ge 2 ] && [ ! "${a[0]}" -eq "${a[0]}" ] 2>/dev/null && { "${a[@]:1}"; exit $?; }
+exit 0

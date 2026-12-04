@@ -1,4 +1,4 @@
-# impyar-backend — سرور IMPYar، سایت طرح درمان کلینیک (محصول تجاری؛ دمو: test.impyar.ir)
+# impyar-backend — سرور IMPYar، سایت طرح درمان کلینیک (محصول تجاری؛ دمو: dev.impyar.ir)
 
 ## قوانین (همیشه)
 - اول `HOT-CO.md` (پروفایل hot co این پروژه) و اسکیل hot co را رعایت کن.
@@ -11,7 +11,8 @@
 کد را **مستقیم** در `backend/src/<feature>/` یا `impyar-frontend/src/` ویرایش کن؛ فایل patch ساخته نمی‌شود (`history/patches` فقط آرشیو).
 1. شاخه → ویرایش سورس (+ تست) → 2. `npm run build` → 3. `npm test` (EVERY SUITE ALL OK) → 4. برای تغییرهای بزرگ:
    golden قبل/بعد (`tests/golden`) → 5. `npm run leak-check` → 6. VERSION و CHANGELOG → 7. `npm run release` (md5) →
-8. `deploy\deploy.ps1 staging` → تست → `deploy\deploy.ps1 production` (فقط همان md5 که روی staging است).
+8. انتشار: `docs/DEPLOY.md` (GitHub Actions؛ پشتیبان: `deploy\deploy.ps1 dev|staging|demo`). demo/production فقط همان md5 که روی staging است.
+   هر تغییر در `deploy/server/` → `bash tests/deploy/run.sh` = DEPLOY TESTS ALL OK.
 تغییر ساختاری (جابه‌جایی فایل) باید `node tools/build.mjs --check <مرجع>` = `same` بدهد.
 
 ## ساختار
