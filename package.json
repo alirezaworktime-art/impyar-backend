@@ -1,9 +1,9 @@
 {
-  "name": "impyar-demo",
-  "version": "1.0.0",
+  "name": "impyar-backend",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
-  "description": "IMPYar (commercial clinic treatment-plan product) — backend + frontend source, build, tests, golden, releases",
+  "description": "IMPYar (commercial clinic treatment-plan product) — server, bundle build (with ../impyar-frontend), tests, golden, releases, deploy",
   "scripts": {
     "build": "node tools/build.mjs",
     "test": "node tools/test-all.mjs",

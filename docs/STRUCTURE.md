@@ -4,9 +4,9 @@
 | مسیر | چیست |
 |---|---|
 | `backend/src/<feature>/NNN-name.js` | بخش‌های سرور. ترتیب ادغام و اجرا = `backend/parts.json` (نه نام پوشه). `@ASSETS` جای فایل‌های صفحه در بسته است. |
-| `frontend/src/index.html` | قالب صفحه؛ هر `@@INCLUDE js/<feature>/NNN.js@@` یک `<script>` جدا (یک فضای سراسری). |
-| `frontend/src/js/<feature>/`, `frontend/src/css/` | اسکریپت‌ها و استایل صفحه. `js/core/001-perf1.js` (۱.۴ مگ) هنوز یکپارچه است. |
-| `frontend/public/`, `frontend/assets.json` | فایل‌های ثابت (p.html و f.html = صفحه‌های بیمار، pdf، فونت، sw). |
+| `impyar-frontend/src/index.html` | قالب صفحه؛ هر `@@INCLUDE js/<feature>/NNN.js@@` یک `<script>` جدا (یک فضای سراسری). |
+| `impyar-frontend/src/js/<feature>/`, `impyar-frontend/src/css/` | اسکریپت‌ها و استایل صفحه. `js/core/001-perf1.js` (۱.۴ مگ) هنوز یکپارچه است. |
+| `impyar-frontend/public/`, `impyar-frontend/assets.json` | فایل‌های ثابت (p.html و f.html = صفحه‌های بیمار، pdf، فونت، sw). |
 | `tools/` | `build.mjs` (+`--check`)، `test-all.mjs`، `release.mjs`، `leak-check.mjs`، `modules.mjs`. |
 | `tests/` | مجموعه‌تست‌ها (`npm test`)، `tests/sec` امنیت، `tests/golden` تور ایمنی. |
 

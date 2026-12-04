@@ -1,14 +1,23 @@
-# IMPYar — منبع یکپارچه (محصول تجاری؛ دمو فعلاً test.impyar.ir)
+# impyar-backend — سرور IMPYar (محصول تجاری؛ دمو فعلاً test.impyar.ir)
 
-این پوشه فقط مال IMPYar (دمو روی **test.impyar.ir**؛ برنامه: demo.impyar.ir) است. هیچ سایت دیگری (یزد، روشن‌طلب، باصری، sayer، hani) از این پوشه ساخته یا منتشر نمی‌شود.
+این مخزن فقط مال IMPYar (دمو روی **test.impyar.ir**؛ برنامه: demo.impyar.ir) است. هیچ سایت دیگری (یزد، روشن‌طلب، باصری، sayer، hani) از آن ساخته یا منتشر نمی‌شود.
+
+## سه مخزن (کنار هم در `Desktop\IMPYar\repos\`)
+| مخزن | چیست |
+|---|---|
+| **impyar-backend** (این) | کد سرور، ساخت bundle، تست‌ها، golden، نسخه‌ها، انتشار، مستندات |
+| **impyar-frontend** | صفحه، استایل، اسکریپت، فایل‌های ثابت. `tools/assets.mjs` آن را build این مخزن صدا می‌زند |
+| **impyar-tablet** | اپ اندروید (پوسته‌ی WebView) برای تبلت و گوشی کلینیک |
+
+ساخت به `../impyar-frontend` نیاز دارد (یا `IMPYAR_FRONTEND=<مسیر>`). شاخه‌ها در هر سه: `main`، `dev`، `staging`، `demo`، `production`.
 
 ## ساختار
 | پوشه | چیست |
 |---|---|
 | `backend/src/<feature>/` | کد سرور، هر بخش یک فایل؛ ترتیب اجرا = `backend/parts.json` (جزئیات: `docs/STRUCTURE.md`) |
-| `frontend/src/index.html` | قالب صفحه؛ هر `@@INCLUDE …@@` یک فایل از `css/` یا `js/` است |
-| `frontend/src/css/`, `frontend/src/js/<feature>/` | استایل و اسکریپت‌های صفحه، هر بخش یک فایل |
-| `frontend/public/` | فایل‌های ثابت: آیکن‌ها، فونت، PDFخوان، مانیفست، sw.js |
+| `impyar-frontend/src/index.html` | (مخزن فرانت) قالب صفحه؛ هر `@@INCLUDE …@@` یک فایل از `css/` یا `js/` است |
+| `impyar-frontend/src/css/`, `impyar-frontend/src/js/<feature>/` | (مخزن فرانت) استایل و اسکریپت‌های صفحه |
+| `impyar-frontend/public/` | (مخزن فرانت) فایل‌های ثابت: آیکن‌ها، فونت، PDFخوان، مانیفست، sw.js |
 | `tests/` | همه‌ی تست‌ها (مالی، سناریوی بیمار، صفحه‌ها) |
 | `tools/` | ساخت، تست، ثبت نسخه |
 | `releases/` | هر نسخه: شماره، md5، تاریخ، یادداشت |
@@ -18,7 +27,7 @@
 سرور همچنان یک فایل `worker.js` اجرا می‌کند؛ `build` بک‌اند و فرانت‌اند را در همان یک فایل می‌گذارد. پس زیرساخت سرور که با سایت‌های دیگر مشترک است دست نمی‌خورد.
 
 ## روال هر تغییر
-1. روی یک شاخه، تغییر در `backend/src/<feature>` یا `frontend/src` (نه پچ روی فایل ساخته‌شده) + تست.
+1. روی یک شاخه، تغییر در `backend/src/<feature>` یا `impyar-frontend/src` (نه پچ روی فایل ساخته‌شده) + تست.
 2. `node tools/build.mjs` → `dist/worker.js`
 3. `node tools/test-all.mjs` → باید «EVERY SUITE ALL OK» بدهد. تغییر مالی بدون تست مالی سبز جلو نمی‌رود. `npm run leak-check` → OK.
 4. `VERSION` را بالا ببرید، یک بند در `CHANGELOG.md` بنویسید، `node tools/release.mjs "شرح"`.

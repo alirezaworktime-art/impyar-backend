@@ -1,4 +1,4 @@
-# تحویل کار — IMPYar · به‌روز 2026-12-01
+# تحویل کار — IMPYar (impyar-backend) · به‌روز 2026-12-04
 
 ## وضعیت فعلی
 - محصول تجاری مستقل (فروش به کلینیک‌ها)؛ هاست Azardata، دامنه impyar.ir. پروفایل hot co: `HOT-CO.md`.
@@ -8,8 +8,11 @@
 - staging دمو: key=`demostg`، پورت 8807، سرویس **روشن** با 1.0.1، `staging.impyar.ir` — DNS بعداً (مالک). nginx با Host staging جواب 404 می‌دهد (بلوک فعال نیست یا نام نمی‌خورد؛ هنگام DNS درست شود).
 - سایت‌های دیگر (روشنطلب 8801، باصری 8802، سایر 8805، رازان) و alavi: خارج از این پروژه — **دست نزن**.
 
-## سورس (شاخه‌ی `hotco/restructure`، فقط git محلی؛ master دست نخورده)
-- ساختار feature: `backend/src/<feature>/`، `frontend/src/js/<feature>/` (`docs/STRUCTURE.md`، نقشه `docs/MODULES.md`).
+## سورس: سه مخزن در `Desktop\IMPYar\repos\` (از 2026-12-04)
+- impyar-backend (این)، impyar-frontend و impyar-tablet. جداشده از مخزن قدیمی `IMPYar main project` (شاخه‌ی `hotco/restructure`) با تاریخچه.
+  bundle با `../impyar-frontend` دقیقاً همان md5 نسخه‌ی 1.0.1 است. هنوز روی GitHub نرفته (public/private: تصمیم مالک).
+- شاخه‌ها: `main`، `dev`، `staging`، `demo`، `production`. محیط test.impyar.ir قرار است dev نام بگیرد (سرور و DNS: بعداً، با اجازه).
+- ساختار feature: `backend/src/<feature>/`، `impyar-frontend/src/js/<feature>/` (`docs/STRUCTURE.md`، نقشه `docs/MODULES.md`).
 - `npm test` = ۹ مجموعه (+ امنیت `tests/sec`)؛ آخرین اجرا EVERY SUITE ALL OK. `npm run leak-check` → OK.
 - golden: `tests/golden/snap.mjs` و `cmp.mjs` (دو اجرای پشت‌سرهم یکسان).
 
