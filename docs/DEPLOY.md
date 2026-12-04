@@ -53,7 +53,7 @@ Get-Content $HOME\.ssh\impyar-deploy -Raw | gh secret set SSH_KEY -R alirezawork
    - `demo` → `dev` (test.impyar.ir فعلاً به dev.impyar.ir ری‌دایرکت شود).
    - `demostg` → `staging`.
    - همه با بکاپ و چک MONEY SAME. قبلش یک نگاه فقط‌خواندنی به nginx و گواهی‌ها لازم است.
-   - کار زمان‌بندی‌شده‌ی `ClinicsSync` روی لپ‌تاپ اسم‌های قدیم را می‌کشد و باید هماهنگ شود.
+   - روی لپ‌تاپ فقط `deploy/backup-desktop.ps1` (حلقه‌ی `demo`،`demostg`) و `deploy/server/setup-staging.sh` باید با اسم‌های تازه هماهنگ شوند (`ClinicsSync` از 2026-12-04 دیگر demo/demostg را نمی‌کشد).
 3. **کلید انتشار:** ساختن کلید و گذاشتن کلید عمومی‌اش روی سرور.
 4. **روی GitHub:**
    - ساختن environmentها، هر کدام محدود به شاخه‌ی هم‌نام.
