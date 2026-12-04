@@ -8,3 +8,4 @@ dist/*.js
 .git-old-*/
 tests/out/
 tests/golden/out/
+deploy/server.local.json
