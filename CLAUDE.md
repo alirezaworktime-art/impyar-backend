@@ -8,7 +8,7 @@
 - فقط این پروژه. به روشنطلب، باصری، سایر، implant-staging، alavi و سرور زنده دست نزن مگر با اجازه‌ی صریح.
 
 ## روش کار (بدون پچ، روی شاخه)
-کد را **مستقیم** در `backend/src/<feature>/` یا `impyar-frontend/src/` ویرایش کن؛ فایل patch ساخته نمی‌شود (پچ‌های قدیمی فقط در آرشیو دسکتاپ: `DesktopIMPYarrchive`).
+کد را **مستقیم** در `backend/src/<feature>/` یا `impyar-frontend/src/` ویرایش کن؛ فایل patch ساخته نمی‌شود (پچ‌های قدیمی فقط در آرشیو دسکتاپ: `Desktop/IMPYar/archive`).
 1. شاخه → ویرایش سورس (+ تست) → 2. `npm run build` → 3. `npm test` (EVERY SUITE ALL OK) → 4. برای تغییرهای بزرگ:
    golden قبل/بعد (`tests/golden`) → 5. `npm run leak-check` → 6. VERSION و CHANGELOG → 7. `npm run release` (md5) →
 8. انتشار: `docs/DEPLOY.md` (GitHub Actions؛ پشتیبان: `deploy\deploy.ps1 dev|staging|demo`). demo/production فقط همان md5 که روی staging است.
