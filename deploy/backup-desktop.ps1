@@ -1,7 +1,7 @@
 # backup-desktop.ps1 — after every change: one new dated folder in Desktop\IMPYar\backups\<yyyy-MM-dd_HHmmss>-v<ver> with
-# (1) the source as a zip (all impyar-* repos), (2) the built release file, (3) a copy of the demo and staging databases taken from the server,
+# (1) the source as a zip (all impyar-* repos), (2) the built release file, (3) a copy of the demo, dev and staging databases taken from the server,
 # (4) MD5SUMS.txt of everything in the folder. Nothing is ever overwritten or deleted; every run makes a new folder.
-# -NoServer: skip (3) (no ssh; code-only backup, also used as a dry run).  Only the demo and demostg instances are read.
+# -NoServer: skip (3) (no ssh; code-only backup, also used as a dry run).  Only the demo, dev and staging instances are read.
 param([switch]$NoServer)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot; $ver = (Get-Content "$root\VERSION" -Raw).Trim()
@@ -22,7 +22,9 @@ $branch = (git -C $root rev-parse --abbrev-ref HEAD 2>$null); $commit = (git -C 
 "backup of IMPYar demo, source version $ver, $stamp, branch $branch @ $commit" | Add-Content "$dst\INFO.txt"
 if ($NoServer) { "code-only backup (-NoServer: no server DB)" | Add-Content "$dst\INFO.txt" }
 else {
-  foreach ($k in 'demo','demostg') {
+  # instance keys on the server: demo, dev, staging are separate sites (2026-12-04; old demostg became staging).
+  # a key that does not exist (yet) on the server is skipped ("none")
+  foreach ($k in 'demo','dev','staging') {
     $r = "/root/impyar-up/bk-$k-$stamp.db"
     ssh -n -p $p -o BatchMode=yes -o ConnectTimeout=20 $h "install -d -m 700 /root/impyar-up; if [ -f /opt/clinics/$k/data/clinic.db ]; then echo '.backup $r' | sqlite3 /opt/clinics/$k/data/clinic.db && md5sum /opt/clinics/$k/app/worker.js | cut -d' ' -f1; else echo none; fi" | Tee-Object -Variable live | Out-Null
     if ("$live".Trim() -ne 'none') { scp -P $p -o BatchMode=yes "${h}:$r" "$dst\$k-clinic.db" | Out-Null; ssh -n -p $p -o BatchMode=yes -o ConnectTimeout=20 $h "rm -f $r"; "$k live worker md5: $("$live".Trim())" | Add-Content "$dst\INFO.txt" }
