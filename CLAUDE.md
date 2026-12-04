@@ -8,7 +8,7 @@
 - فقط این پروژه. به روشنطلب، باصری، سایر، implant-staging، alavi و سرور زنده دست نزن مگر با اجازه‌ی صریح.
 
 ## روش کار (بدون پچ، روی شاخه)
-کد را **مستقیم** در `backend/src/<feature>/` یا `impyar-frontend/src/` ویرایش کن؛ فایل patch ساخته نمی‌شود (`history/patches` فقط آرشیو).
+کد را **مستقیم** در `backend/src/<feature>/` یا `impyar-frontend/src/` ویرایش کن؛ فایل patch ساخته نمی‌شود (پچ‌های قدیمی فقط در آرشیو دسکتاپ: `DesktopIMPYarrchive`).
 1. شاخه → ویرایش سورس (+ تست) → 2. `npm run build` → 3. `npm test` (EVERY SUITE ALL OK) → 4. برای تغییرهای بزرگ:
    golden قبل/بعد (`tests/golden`) → 5. `npm run leak-check` → 6. VERSION و CHANGELOG → 7. `npm run release` (md5) →
 8. انتشار: `docs/DEPLOY.md` (GitHub Actions؛ پشتیبان: `deploy\deploy.ps1 dev|staging|demo`). demo/production فقط همان md5 که روی staging است.
@@ -18,7 +18,7 @@
 ## ساختار
 - `backend/src/<feature>/NNN-*.js`: بخش‌های سرور؛ **ترتیب اجرا = `backend/parts.json`** (بعدی می‌تواند تابع قبلی را بپوشاند).
 - (مخزن impyar-frontend کنار این مخزن) `impyar-frontend/src/index.html` + `impyar-frontend/src/{css,js/<feature>}` و `impyar-frontend/public`: صفحه و فایل‌های ثابت.
-- `tools/`: build (`--check`) / test-all / release / leak-check / modules / import-bundle (قدیمی). `tests/`: تست‌ها؛ `tests/golden`: تور ایمنی.
+- `tools/`: build (`--check`) / test-all / release / leak-check / modules. `tests/`: تست‌ها؛ `tests/golden`: تور ایمنی.
 - `deploy/`: انتشار و بکاپ. `docs/`: STRUCTURE، MODULES (ساخته‌ی ابزار)، گزارش امنیتی، HANDOFF. `releases/`: رکورد هر نسخه.
 
 ## پیش‌نیاز

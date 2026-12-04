@@ -14,7 +14,7 @@ Lines not yet confirmed by the owner are marked "(check)".
 - Three repos side by side in `C:\Users\Admin\Desktop\IMPYar\repos\` (split 2026-12-04 from the old single repo `IMPYar main project`,
   history kept): **impyar-backend** (this: server, bundle build, tests, golden, releases, deploy, docs), **impyar-frontend** (page,
   styles, scripts, public files; `tools/assets.mjs` is imported by this repo's build), **impyar-tablet** (Android WebView shell).
-  The build needs `../impyar-frontend` (or `IMPYAR_FRONTEND=<path>`).
+  The build reads the frontend build output: `node tools/build.mjs --site ../impyar-frontend/dist` (after `npm run build` there), or `IMPYAR_SITE=<dist>`; without it, it runs the frontend build in `../impyar-frontend` / `IMPYAR_FRONTEND=<path>`.
 - Branches in every repo: `main` · `dev` · `staging` · `demo` · `production`. **dev = dev.impyar.ir** (owner, 2026-12-04; the old
   host test.impyar.ir is retired: no DNS, no nginx). Work branches are cut from `dev`.
 - GitHub: `alirezaworktime-art/impyar-{backend,frontend,tablet}`, **public** (owner: "like yazd"); fixes this needs: `docs/HANDOFF.md` item 0.
@@ -56,7 +56,7 @@ Lines not yet confirmed by the owner are marked "(check)".
   three repos, a combined golden and md5; a move between repos = a structure step). Only once the exit test "separated" passes (no code
   of one part in another repo, each repo builds and tests on its own, the contract written down, the combined golden clean) does each
   repo get its own refactor session.
-- Old patches: `history/patches` (archive only). `tools/import-bundle.mjs` is legacy (writes the old flat layout).
+- Old patches and the legacy import tool: archived outside git (`Desktop/IMPYar/archive/impyar-backend-refactor-j`, with MD5SUMS).
 
 ## Servers
 - dev (was `demo`, renamed 2026-12-04; 1.0.1 since 2026-12-01): `dev.impyar.ir` on Azardata (server address and SSH port: gitignored `deploy/server.local.json`, see `deploy/server.local.json.example`; key only), key `dev`, port 8806, service `clinic@dev`,

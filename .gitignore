@@ -19,3 +19,5 @@ deploy/keys/
 *.keystore
 keystore.properties
 *.p12
+dist/
+tests/dm7/shots/
