@@ -14,7 +14,8 @@
     "golden:cmp": "node tests/golden/cmp.mjs",
     "redef": "node tools/redef.mjs",
     "contract": "node tools/contract-gen.mjs",
-    "contract:check": "node tools/contract-gen.mjs --check"
+    "contract:check": "node tools/contract-gen.mjs --check",
+    "perm": "node tests/perm/snapshot.mjs --compare"
   },
   "devDependencies": {
     "playwright-core": "^1.65.1"
