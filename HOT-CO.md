@@ -55,7 +55,7 @@ Lines not yet confirmed by the owner are marked "(check)".
 - Old patches: `history/patches` (archive only). `tools/import-bundle.mjs` is legacy (writes the old flat layout).
 
 ## Servers
-- Production (demo, 1.0.1 since 2026-12-01): `test.impyar.ir` on Azardata SERVER_IP (SSH port 2060, key only), key `demo`, port 8806, service `clinic@demo`,
+- Production (demo, 1.0.1 since 2026-12-01): `test.impyar.ir` on Azardata (server address and SSH port: gitignored `deploy/server.local.json`, see `deploy/server.local.json.example`; key only), key `demo`, port 8806, service `clinic@demo`,
   nginx `clinic-test`. Data: fake only (owner, 2026-11-30); live checks still counts-only.
 - Staging: key `demostg`, port 8807, service `clinic@demostg` (on, 1.0.1), nginx `clinic-demostg`, name `staging.impyar.ir` — DNS not created yet
   (owner: later).
@@ -68,3 +68,17 @@ Lines not yet confirmed by the owner are marked "(check)".
 ## Business decisions (short)
 - Sold to many clinics → every clinic is a separate instance; no data crosses clinics.
 - Money amounts must never change or be lost; every money change is checked by the finance test suites.
+
+## Deploy plan (deploy-actions, owner yes 2026-12-04; not yet live — the sections above describe today)
+- Repos: `impyar-backend` (build reads ../impyar-frontend), `impyar-frontend`, `impyar-tablet` (Android WebView, ir.impyar.app);
+  clones `C:\Users\Admin\Desktop\IMPYar\repos\`. Public for now.
+- Branches: main → dev → staging → demo / production ("test" renamed "dev" everywhere).
+- Targets on Azardata (current server); ports proposed, **not confirmed (check)**:
+  - main: no site
+  - dev: `dev.impyar.ir` (was test.impyar.ir), 8806, instance demo → dev
+  - staging: `staging.impyar.ir`, 8807, demostg → staging
+  - demo: `demo.impyar.ir`, 8808 — **on hold** (name used by implant-staging)
+  - production: `impyar.ir` — **on hold** until the landing site moves to `landing.impyar.ir`
+- Environments dev/staging/demo/production in impyar-backend and impyar-frontend: secret `SSH_KEY`; vars `SSH_HOST`, `SSH_PORT`,
+  `KNOWN_HOSTS`, `URL_HOST`; nothing at repo level. Like yazd for now: root ssh, secrets limited to their branch.
+- Later: private repos, GitHub Pro, non-root deploy user.

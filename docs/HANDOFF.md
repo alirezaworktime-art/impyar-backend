@@ -3,7 +3,7 @@
 ## وضعیت فعلی
 - محصول تجاری مستقل (فروش به کلینیک‌ها)؛ هاست Azardata، دامنه impyar.ir. پروفایل hot co: `HOT-CO.md`.
 - سایت دمو: **https://test.impyar.ir** — نسخه‌ی **1.0.1** (md5 `59daf295bbeac66aaf486d79c958bf49`، 2026-12-01 20:07). برگشت: `/opt/clinics/demo/backups/worker.before-1.0.1-20261201-200735.js` + `before-1.0.1-20261201-200735.db`.
-  - سرور SERVER_IP (ssh پورت 2060، فقط کلید)، key=`demo`، پورت 8806، سرویس `clinic@demo`، nginx `clinic-test`.
+  - سرور: آدرس و پورت ssh در `deploy/server.local.json` (git-ignored؛ نمونه: `deploy/server.local.json.example`)، فقط کلید، key=`demo`، پورت 8806، سرویس `clinic@demo`، nginx `clinic-test`.
 - demo.impyar.ir: قرار است دمو برای کلینیک‌ها شود، ولی الان مال `implant-staging` (پورت 8788) است — **دست نزن** تا مالک بگوید.
 - staging دمو: key=`demostg`، پورت 8807، سرویس **روشن** با 1.0.1، `staging.impyar.ir` — DNS بعداً (مالک). nginx با Host staging جواب 404 می‌دهد (بلوک فعال نیست یا نام نمی‌خورد؛ هنگام DNS درست شود).
 - سایت‌های دیگر (روشنطلب 8801، باصری 8802، سایر 8805، رازان) و alavi: خارج از این پروژه — **دست نزن**.
