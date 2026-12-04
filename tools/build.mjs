@@ -4,9 +4,10 @@
 //                                                 recorded release releases/<VERSION>.json md5); prints "same" (exit 0) or "DIFFERENT" (exit 1)
 // The site files: <dir>/site-assets.json, the output of impyar-frontend's build (npm run build there → its dist/). This repo never
 // imports frontend code; the file goes into the bundle byte for byte at the '@ASSETS' slot of parts.json.
-//   --site <dir> or $IMPYAR_SITE  → that folder (preferred; npm run build passes ../impyar-frontend/dist, like the yazd build)
-//   otherwise (older CI)          → runs the frontend's own build command (node tools/build.mjs --out <temp>) in $IMPYAR_FRONTEND
-//                                   or ../impyar-frontend and reads its output
+//   --site <dir> or $IMPYAR_SITE  → that folder (preferred: node tools/build.mjs --site <the frontend's dist>)
+//   otherwise (compat, older CI)  → runs the frontend's own build command (node tools/build.mjs --out <temp>) in $IMPYAR_FRONTEND
+//                                   or ../impyar-frontend and reads its output. Plain "npm run build" (package.json: node
+//                                   tools/build.mjs, no --site) takes this path unless IMPYAR_SITE is set.
 import { fileURLToPath } from 'node:url'; import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 import os from 'node:os'; import { spawnSync } from 'node:child_process';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), R = f => path.join(root, f), NL = '\n';

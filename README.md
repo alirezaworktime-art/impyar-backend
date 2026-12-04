@@ -6,7 +6,7 @@
 | مخزن | چیست |
 |---|---|
 | **impyar-backend** (این) | کد سرور، ساخت bundle، تست‌ها، golden، نسخه‌ها، انتشار، مستندات |
-| **impyar-frontend** | صفحه، استایل، اسکریپت، فایل‌های ثابت. `tools/assets.mjs` آن را build این مخزن صدا می‌زند |
+| **impyar-frontend** | صفحه، استایل، اسکریپت، فایل‌های ثابت. build آن (`node tools/build.mjs`) پوشه‌ی `dist/` می‌سازد؛ build این مخزن فقط `dist/site-assets.json` را می‌خواند |
 | **impyar-tablet** | اپ اندروید (پوسته‌ی WebView) برای تبلت و گوشی کلینیک |
 
 ساخت، خروجی ساخت فرانت را می‌خواند: `node tools/build.mjs --site ../impyar-frontend/dist` (یا `IMPYAR_SITE`؛ بدون آن، ساخت فرانت را در `../impyar-frontend` اجرا می‌کند). شاخه‌ها در هر سه: `main`، `dev`، `staging`، `demo`، `production`.
