@@ -16,8 +16,6 @@ bridge (`window.ImplantApp`) is not part of this contract: the tablet repo owns 
 
 ## Commands
 - `node tools/contract-gen.mjs` — regenerate (after an intended API change; review the diff).
-- `node tools/contract-gen.mjs --frontend <page repo>` — also prints which names that page sends that are not offered here
-  (and which offered actions it never sends). A report only: it never changes api.json or this file.
 - `node tools/contract-gen.mjs --check` — exit 1 if the committed contract differs (exact, incl. file:line).
 - `node tools/contract-gen.mjs --check --semantic` — exit 1 only on a real contract change (ignores locations); use
   during structural refactor steps, where lines move but nothing else may change.

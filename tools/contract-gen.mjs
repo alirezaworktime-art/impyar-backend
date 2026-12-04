@@ -6,13 +6,9 @@
 //        node tools/contract-gen.mjs --check --semantic   same, but ignores file:line locations (for moves/renames in a
 //                                                    refactor: only names, auth, fields, ops, money, handler kind count)
 //        node tools/contract-gen.mjs --stdout        prints api.json instead of writing
-//        node tools/contract-gen.mjs --frontend <dir>   ALSO prints a caller report (which action names the page in <dir>
-//                                                    sends, and which of them this backend does not offer) to stdout.
-//                                                    Report only: it never changes api.json / CONTRACT.md, and it is the
-//                                                    only option that reads anything outside this repo.
 // api.json is what THIS backend offers. It reads only backend/src and backend/parts.json: no sibling repo is read or
-// written. The tablet bridge contract belongs to the tablet repo; the page checks its own calls against a pinned copy
-// of api.json (its tools/contract-check.mjs).
+// written, and there is no option to read another repo. The tablet bridge contract belongs to the tablet repo; the page
+// checks the action names it sends against its pinned copy of api.json (its tools/contract-check.mjs, npm test there).
 //
 // What it reads
 //  - backend/src/<feature>/*.js in backend/parts.json order (one script scope; a later part may re-assign a function).
@@ -29,16 +25,12 @@
 //    stripped by the server and left out)
 //  - money tables (pays, refunds, cash, exp, fin_*, dm6_*, lab_pay, lab_acct, oc_pay) in the SQL of the handler sites and
 //    of every function they call (transitively): write = INSERT/REPLACE/UPDATE/DELETE, read = FROM/JOIN
-//  - only with --frontend <dir> (report, never stored): <dir>/src/js/**/*.js + public/p.html + public/f.html: api('x'..),
-//    the original api inside an api wrapper (_a('x'..), _a.call(this,'x'..)), every literal of a dynamic first argument
-//    (a ? 'x' : 'y'), `action='x'` rewrites inside api wrappers, {action:'x'} bodies of the public pages.
 // Limits: regex/line based (one statement per line as the code is written); ops only through a variable named op/req.op;
 // fields only as req.x. The runtime table of who may call what is tests/perm/snapshot.mjs, not this file.
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), R = (...f) => path.join(root, ...f);
 const argv = process.argv.slice(2), CHECK = argv.includes('--check'), SEMANTIC = argv.includes('--semantic'), STDOUT = argv.includes('--stdout');
-const feArg = (i => i >= 0 ? (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : '') : null)(argv.indexOf('--frontend'));
-if (feArg === '') { console.error('contract-gen: --frontend needs a folder (the page repo to report callers for)'); process.exit(2); }
+{ const bad = argv.filter(x => !['--check', '--semantic', '--stdout'].includes(x)); if (bad.length) { console.error('contract-gen: unknown option(s) ' + bad.join(' ') + ' (it reads this repo only; the page checks its own calls: contract-check in its repo)'); process.exit(2); } }
 const rd = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 const uniq = a => [...new Set(a)].sort(); const byKey = o => Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]]));
 
@@ -180,30 +172,6 @@ for (const F of FILES) for (const l of F.lines) {
 const finCases = new Set((SITES ? Object.keys(SITES) : []).filter(n => SITES[n].some(s => s.phase === 'finHandle' && s.kind === 'dispatch')));
 const NAMES = Object.keys(SITES).filter(n => SITES[n].some(s => s.kind === 'dispatch' || s.kind === 'cond' || s.kind === 'guard') || (finFall && finCases.has(n))).sort();
 
-// ---------------------------------------------------------------- caller report (--frontend <dir> only; never stored)
-function callerReport(feRoot) {
-  const walk = d => fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
-  if (!fs.existsSync(path.join(feRoot, 'src/js'))) { console.error('contract-gen: no src/js in ' + feRoot + ' (--frontend <the page repo>)'); process.exit(2); }
-  const feFiles = walk(path.join(feRoot, 'src/js')).filter(f => f.endsWith('.js'));
-  for (const f of ['public/p.html', 'public/f.html']) if (fs.existsSync(path.join(feRoot, f))) feFiles.push(path.join(feRoot, f));
-  const CALL = {}, feRel = f => path.relative(feRoot, f).split(path.sep).join('/');
-  for (const f of feFiles) { const t = rd(f), hasWrap = /\b_a\s*=\s*api\b/.test(t), L = t.split('\n');
-    L.forEach((l, i) => { const at = feRel(f) + ':' + (i + 1), addC = n => (CALL[n] = CALL[n] || []).push(at);
-      const re = hasWrap ? /(?<![\w.$])(api|_a)\s*(\.call\(\s*this\s*,|\()/g : /(?<![\w.$])(api)\s*(\()/g;
-      for (const m of l.matchAll(re)) { const s = m.index + m[0].length; let d = 0, q = '', e = s;
-        for (; e < l.length; e++) { const ch = l[e]; if (q) { if (ch === '\\') { e++; continue; } if (ch === q) q = ''; continue; }
-          if (ch === "'" || ch === '"' || ch === '`') { q = ch; continue; } if (ch === '(' || ch === '{' || ch === '[') d++; else if (ch === ')' || ch === '}' || ch === ']') { if (!d) break; d--; } else if (ch === ',' && !d) break; }
-        const first = l.slice(s, e); if (/^\s*(?:action\b|body\b|\{)/.test(first)) continue; // {action:..} bodies: see below
-        // every literal that can be the value (a ? 'x' : 'y'); literals only compared against (k === 'consult') are not
-        [...first.replace(/['"]\w+['"]\s*[!=]==?|[!=]==?\s*['"]\w+['"]/g, '').matchAll(/['"]([A-Za-z_]\w*)['"]/g)].forEach(x => addC(x[1])); }
-      for (const m of l.matchAll(/\baction\s*:\s*'(\w+)'/g)) addC(m[1]);
-      if (/\bapi\s*=\s*function|\b_a\.call\(|\b_a\.apply\(/.test(l) || hasWrap) for (const m of l.matchAll(/\baction\s*=\s*'(\w+)'/g)) addC(m[1]); }); }
-  const sent = Object.keys(CALL).sort(), offered = new Set(NAMES);
-  console.log('\ncaller report (' + feRoot + '; report only, nothing written): ' + sent.length + ' action names sent, ' + sent.filter(n => offered.has(n)).length + ' offered here');
-  const miss = sent.filter(n => !offered.has(n)), idle = NAMES.filter(n => !CALL[n]);
-  console.log('  sent but not offered by this backend (' + miss.length + '): ' + (miss.map(n => n + ' [' + uniq(CALL[n]).join(', ') + ']').join('; ') || 'none'));
-  console.log('  offered but never sent by that page (' + idle.length + '): ' + (idle.join(', ') || 'none')); }
-
 // ---------------------------------------------------------------- per action
 const ONCE = /\bonce\(\s*db\s*,/;
 const out = {};
@@ -285,7 +253,6 @@ const J = o => JSON.stringify(o, null, 1) + '\n';
 const strip = o => JSON.parse(JSON.stringify(o, (k, v) => ['at', 'sites', 'hooksElsewhere', 'order'].includes(k) ? undefined : k === 'ops' && v && typeof v === 'object' ? Object.keys(v) : v));
 const mdPath = R('contract/CONTRACT.md'), mdOld = fs.existsSync(mdPath) ? rd(mdPath) : '', mdHead = mdOld.includes(MARK) ? mdOld.slice(0, mdOld.indexOf(MARK)) : (mdOld ? mdOld.replace(/\n*$/, '\n\n') : '# API contract\n\n');
 const files = [[R('contract/api.json'), J(api), J(strip(api))], [mdPath, mdHead + md() + '\n', null]];
-const report = () => { if (feArg) callerReport(path.resolve(feArg)); };
 if (STDOUT) { process.stdout.write(J(api)); process.exit(0); }
 if (CHECK) { let bad = 0;
   for (const [f, txt, sem] of files) { if (SEMANTIC && sem === null) continue; const old = fs.existsSync(f) ? rd(f) : null;
@@ -296,9 +263,7 @@ if (CHECK) { let bad = 0;
         for (const n of bn) if (!an.has(n)) console.log('  + action ' + n); for (const n of an) if (!bn.has(n)) console.log('  - action ' + n);
         for (const n of bn) if (an.has(n) && JSON.stringify(X.actions[n]) !== JSON.stringify(Y.actions[n])) console.log('  ~ action ' + n + ' (' + uniq([...Object.keys(X.actions[n]), ...Object.keys(Y.actions[n])]).filter(k => JSON.stringify(X.actions[n][k]) !== JSON.stringify(Y.actions[n][k])).join(', ') + ')');
         for (const k of Object.keys(Y)) if (k !== 'actions' && JSON.stringify(X[k]) !== JSON.stringify(Y[k])) console.log('  ~ ' + k); } catch (e) { } } } }
-  report();
   console.log(bad ? `contract: ${bad} file(s) differ (run node tools/contract-gen.mjs and review the diff)` : 'same  contract (' + NAMES.length + ' actions' + (SEMANTIC ? ', semantic' : '') + ')');
   process.exit(bad ? 1 : 0); }
 for (const [f, txt] of files) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, txt); }
 console.log(`contract: ${NAMES.length} actions, ${noAuth.length} without login, ${api.counts.moneyWrite} write money, ${api.counts.withOps} with ops, ${api.counts.blocked} blocked, ${api.counts.unhandled} unhandled`);
-report();
