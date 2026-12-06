@@ -13,6 +13,7 @@
 //                  a line pattern, {P} = prefix, {U} = PREFIX) are fallbacks that the older CI workflows still use; those
 //                  workflows belong to the deploy session, so the fallback may stay until they pass the inputs explicitly.
 //                  A compat entry is optional for the repo: the repo builds and tests without the sibling (see (d)).
+//                  Also INFO "deploy-owned CI": any line under .github/, deploy/ or tests/deploy/ (the deploy session's files).
 //   (c) content    backend: no page code in backend/src, no frontend files (bundles in dist/, history/patches/*/cli-*.js|css,
 //                  page patchers patch-*.mjs, *.png under tests/). frontend: no server code (env.DB, SQL prepare) in src/public;
 //                  role-literal checks (role==='x') outside a *contract* file are counted as INFO. tablet: no web code (.js/.css/.html)
@@ -96,12 +97,15 @@ for (const t of targets) {
   const strong = new RegExp('\\.\\.[\\\\/]+' + P + '-|\\b' + U + '_(' + KINDS.map(k => k.toUpperCase()).join('|') + ')\\b');
   const name = new RegExp('\\b' + P + '-(' + oth.join('|') + ')\\b'), comment = /^\s*(\/\/|#|\*|\/\*|<!--|rem\b)/i;
   // compat (deploy CI): a listed file's lines that match its pattern ({P} = prefix, {U} = PREFIX, both regex-escaped) are INFO
-  const hit = [], info = [], cinfo = [];
+  // deploy-owned CI (.github/, deploy/, tests/deploy/): sibling refs there are INFO; those files belong to the deploy session
+  const hit = [], info = [], cinfo = [], dinfo = [], DEPLOY = /^(\.github|deploy|tests\/deploy)\//;
   const cx = f => { const e = compat.get(t.kind + ':' + f); return e && { e, rx: new RegExp(e.match.split('{P}').join(P).split('{U}').join(U)) }; };
   for (const f of t.files) { const c = cx(f); if (/\.md$/i.test(f) || /^history\//.test(f)) continue; const b = read(t, f); if (!isText(b)) continue;
     b.toString('utf8').split(/\r?\n/).forEach((l, i) => { if (!strong.test(l) && !name.test(l)) return; const s = f + ':' + (i + 1) + '  ' + l.trim().slice(0, 160);
       if (c && c.rx.test(l)) { if (!c.said) { c.said = 1; cinfo.push(f + ': ' + c.e.reason); } cinfo.push('  ' + s); return; }
+      if (DEPLOY.test(f)) { dinfo.push(s); return; }
       (strong.test(l) || !comment.test(l) ? hit : info).push(s); }); }
+  if (dinfo.length) put('INFO', t, 'b refs', dinfo.length + ' line(s) in ' + new Set(dinfo.map(s => s.split(':')[0])).size + ' file(s): deploy-owned CI (owner: deploy session)', dinfo);
   if (cinfo.length) { const n = cinfo.filter(s => s.startsWith('  ')).length;
     put('INFO', t, 'b refs', n + ' line(s) in ' + (cinfo.length - n) + ' file(s): compat (deploy CI) fallback, see separated-allow.json', cinfo); }
   if (info.length) put('INFO', t, 'b refs', info.length + ' comment line(s) mention another repo by name', info);
