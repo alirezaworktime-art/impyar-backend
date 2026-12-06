@@ -1,2 +1,8 @@
 #!/bin/bash
-[ "${1:-}" = -t ] && exit ${FAKE_NGINX_FAIL:-0}; exit 0
+# fake nginx: -t passes unless FAKE_NGINX_FAIL (exit code) is set; FAKE_NGINX_FAIL_AFTER=1 fails -t once a clinic-demo written by
+# setup-demo.sh is in sites-enabled (to test the undo of a failed nginx step)
+if [ "${1:-}" = -t ]; then
+  [ "${FAKE_NGINX_FAIL_AFTER:-0}" = 1 ] && grep -qs setup-demo.sh "$IMPYAR_ROOT/etc/nginx/sites-enabled/clinic-demo" && exit 1
+  exit ${FAKE_NGINX_FAIL:-0}
+fi
+exit 0

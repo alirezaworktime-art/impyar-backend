@@ -6,7 +6,7 @@
 | `main` | — (فقط CI) | — | — | — | شاخه‌های کار |
 | `dev` | dev | dev.impyar.ir (test.impyar.ir از 2026-12-04 بازنشسته) | `dev` (تا 2026-12-04: `demo`) | 8806 | `main` |
 | `staging` | staging | staging.impyar.ir | `staging` (تا 2026-12-04: `demostg`) | 8807 | `dev` |
-| `demo` | demo | demo.impyar.ir (الان مال implant-staging؛ تا مالک نگوید ساخته نمی‌شود) | `demo` (تازه) | 8808 | `staging` |
+| `demo` | demo | demo.impyar.ir (نمونه ندارد تا مالک `setup-demo-run` را بزند) | `demo` (تازه) | 8808 | `staging` |
 | `production` | production | **impyar.ir** (روت دامنه؛ الان سایت لندینگ آنجاست). تصمیم مالک 2026-12-04: نمونه **بعد از رفتن لندینگ به landing.impyar.ir** ساخته می‌شود، دیتابیس اول = **کپی staging** | `production` (هنوز نیست) | تعیین می‌شود | `staging` |
 
 `main` هیچ ساب‌دامنه‌ای ندارد (فقط CI). `landing.impyar.ir` و `sayer.impyar.ir` مخزن و انتشار خودشان را دارند (اینجا نیستند).
@@ -36,6 +36,12 @@
      - فقط ۱۰ بکاپ آخر همان نمونه نگه داشته می‌شود. لاگ عمومی GitHub عدد ندارد؛ عددها در `deploy/deploy-<زمان>.private` روی سرورند.
   5. demo و production بسته‌اند تا مالک باز کند: متغیر `ENABLED=yes` در environment آن‌ها، و نمونه‌ی نشان‌دار روی سرور.
 - **دکمه‌ی Run workflow**: `preflight` (چیزی را عوض نمی‌کند) · `rollback-code` · `rollback-all` (دیتابیس هم برمی‌گردد؛ باید `ROLLBACK` تایپ شود، و اول نسخه‌ی نجات گرفته می‌شود).
+- **ساخت demo (یک بار، با بله‌ی مالک)**: روی شاخه‌ی demo، Run workflow → `setup-demo-check` (چیزی عوض نمی‌شود) و بعد `setup-demo-run` با تایپ `SETUP`
+  (`deploy/server/setup-demo.sh`؛ قبل از `ENABLED=yes` هم کار می‌کند). نمونه‌ی `demo` = کپی staging (دیتابیس با بکاپ آنلاین، staging فقط خوانده می‌شود)،
+  پورت 8808، سرویس `clinic@demo`، فایل nginx تازه‌ی `clinic-demo` فقط برای demo.impyar.ir (noindex) با گواهی مشترک impyar.ir (با openssl چک می‌شود
+  که demo را پوشش می‌دهد؛ عوض نمی‌شود). impyar.ir و www دست نمی‌خورند: اگر `impyar-root` اسم demo.impyar.ir را هم دارد فقط همان اسم از
+  server_name برداشته می‌شود (بکاپ، و چک که بقیه‌ی فایل یکسان است). فایل قدیمی و غیرفعال `clinic-demo` کنار گذاشته می‌شود. هر خطا → همه برمی‌گردد.
+  بعد مالک `ENABLED=yes` را در environment demo می‌گذارد؛ از آن به بعد PR از staging به demo منتشر می‌کند (فقط md5ی که روی staging است).
 - **بدون Actions**: `deploy\deploy.ps1 dev|staging|demo` همان اسکریپت سرور را اجرا می‌کند.
 - **اپ اندروید** (`android.yml` در tablet، مثل yazd ولی با کلید امضای ثابت): Run workflow روی main → APK امضاشده در GitHub Release
   (`app-v<نسخه>-<شماره>`)؛ ورودی: نسخه و سایتی که اپ باز می‌کند (پیش‌فرض `https://staging.impyar.ir/`، تصمیم مالک 2026-12-04). چیزی در مخزن commit نمی‌شود.
@@ -98,7 +104,7 @@ keytool -genkeypair -v -keystore $HOME\impyar-android.jks -alias impyar -keyalg 
    - بعد environmentها، هر کدام محدود به شاخه‌ی هم‌نام.
    - آخر rulesetهای dev/staging/demo/production: فقط PR، چک اجباری `source branch`، بدون push مستقیم، force یا حذف.
      اگر ruleset قبل از رسیدن guard.yml به آن شاخه ساخته شود، اولین PR برای همیشه منتظر چک می‌ماند.
-5. **اجرای اول فقط روی staging** و مقایسه با `deploy.ps1` (همان md5، همان چک‌ها). بعد dev، و demo وقتی demo.impyar.ir آزاد شد.
+5. **اجرای اول فقط روی staging** و مقایسه با `deploy.ps1` (همان md5، همان چک‌ها). بعد dev، و demo بعد از `setup-demo-run`.
 
 ## برای بعد (تصمیم مالک: «فعلاً مثل yazd»)
 - مخزن‌ها خصوصی شوند؛ برای protection روی مخزن خصوصی GitHub Pro لازم است.

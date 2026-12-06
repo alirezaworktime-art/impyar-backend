@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/deploy/run.sh — runs deploy/server/{deploy,rollback,preflight,rename-to-dev-staging,setup-production}.sh against a FAKE
+# tests/deploy/run.sh — runs deploy/server/{deploy,rollback,preflight,rename-to-dev-staging,setup-production,setup-demo}.sh against a FAKE
 # server in a temp folder: fake sqlite3 (node:sqlite), fake systemctl/journalctl (one node process per instance,
 # tests/deploy/fake/app.mjs), fake flock, install, chown, nginx, certbot, getent, curl (127.0.0.1 only). Nothing outside the temp
 # folder is touched; no server, no network. The fake database has the shape of the real one where it matters (plans.updatedAt,
@@ -14,7 +14,7 @@
 # was killed is cleaned up (its fake services stopped, its temp folder removed) by the next run.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); B=$(cd "$HERE/../.." && pwd); S=$B/deploy/server
-ALL="deploy data dbmissing demo-rollback rename production"
+ALL="deploy data dbmissing demo-rollback rename production demo-setup"
 STATE=${IMPYAR_TEST_STATE:-${TMPDIR:-/tmp}/impyar-deploy-tests}; mkdir -p "$STATE"; touch "$STATE/failed"
 
 # ---- which sections
@@ -311,6 +311,74 @@ mkinst staging $((PORTBASE+10)) staging; echo '// FAKE_HEALTH500' > $R/staging/a
 run env SKIP_NGINX_CHECK=1 bash $S/setup-production.sh run $((PORTBASE+11)); want_rc 1 "setup production, production not healthy: stop"; want "undone" "setup production failure: undone"
 [ ! -e $R/production ] && [ ! -f $IMPYAR_ROOT/etc/clinics/production.env ] && [ -L $NG/sites-enabled/impyar-root ] && [ ! -e $NG/sites-enabled/clinic-production ] && ok "setup production failure: production removed, root site served as before" || bad "setup production undo"
 ls -d $IMPYAR_ROOT/root/impyar-setup-production-*/production-folder.failed >/dev/null 2>&1 && ok "setup production failure: the folder kept aside, not deleted" || bad "folder kept aside"
+}
+
+mkcert() { # the shared impyar.ir certificate (a real one made here, so the script's openssl check runs): names $@
+  local L=$IMPYAR_ROOT/etc/letsencrypt/live/impyar.ir san; san=$(printf 'DNS:%s,' "$@"); san=${san%,}
+  MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -keyout $L/privkey.pem -out $L/fullchain.pem -days ${CERT_DAYS:-60} -subj /CN=impyar.ir -addext "subjectAltName=$san" >/dev/null 2>&1; }
+mkdemoroot() { # today's server: impyar-root serves impyar.ir + www + demo (shared certificate covers demo); an old clinic-demo file, NOT enabled
+  mkroot; mkcert impyar.ir www.impyar.ir demo.impyar.ir
+  sed -i 's/server_name impyar.ir www.impyar.ir;/server_name impyar.ir www.impyar.ir demo.impyar.ir;/' $NG/sites-available/impyar-root
+  printf 'server {\n  listen 80;\n  server_name demo.impyar.ir;\n  location / { proxy_pass http://127.0.0.1:%s; }\n}\n' "$1" > $NG/sites-available/clinic-demo; }
+s_demo_setup() {
+echo "== setup demo (one time): demo.impyar.ir = a copy of staging, impyar.ir / www untouched"
+export IMPYAR_ROOT=$T/r-demosetup; R=$IMPYAR_ROOT/opt/clinics; NG=$IMPYAR_ROOT/etc/nginx; DP=$((PORTBASE+30)); SP=$((PORTBASE+31))
+mkinst staging $SP staging; mkinst dev $((PORTBASE+32)) dev; waitup staging dev
+dep staging 1.3.1; want_rc 0 "staging on a checked build (demo is a copy of it)"; mkdemoroot $((PORTBASE+32))
+mkdir -p $R/staging/data/files; echo scan > $R/staging/data/files/a.txt
+SM=$(md5 $R/staging/app/worker.js); SSUM=$(sqlite3 $R/staging/data/clinic.db 'select sum(amount), count(*) from pays')
+export SKIP_NGINX_CHECK=1
+dep demo 1.3.1; want_rc 1 "deploy demo before the setup: refused"; want "no instance marked 'demo'" "deploy demo before the setup: reason"
+mkcert impyar.ir www.impyar.ir; run bash $S/setup-demo.sh check $DP; want_rc 1 "setup demo: certificate without demo.impyar.ir → stop"; want "does not cover demo.impyar.ir" "setup demo: certificate reason"
+CERT_DAYS=3 mkcert impyar.ir www.impyar.ir demo.impyar.ir; run bash $S/setup-demo.sh check $DP; want_rc 1 "setup demo: certificate ends within 7 days → stop"
+mkcert impyar.ir www.impyar.ir demo.impyar.ir
+run bash $S/setup-demo.sh check $SP; want_rc 1 "setup demo: port of staging → stop"
+ln -s $NG/sites-available/clinic-demo $NG/sites-enabled/clinic-demo; run bash $S/setup-demo.sh check $DP; want_rc 1 "setup demo: old clinic-demo enabled → stop"; rm -f $NG/sites-enabled/clinic-demo
+printf 'server {\n  server_name x.impyar.ir demo.impyar.ir;\n}\n' > $NG/sites-available/other; ln -s $NG/sites-available/other $NG/sites-enabled/other
+run bash $S/setup-demo.sh check $DP; want_rc 1 "setup demo: another enabled file serves demo → stop"; want "(other) also serves" "setup demo: names that file"; rm -f $NG/sites-enabled/other $NG/sites-available/other
+cp $NG/sites-available/impyar-root $T/root-demo.bak; sed -i 's/^  server_name impyar.ir www.impyar.ir demo.impyar.ir;/  server_name impyar.ir www.impyar.ir;/; 0,/^server {/s//server {\n  server_name demo.impyar.ir;\n}\nserver {/' $NG/sites-available/impyar-root
+run bash $S/setup-demo.sh check $DP; want_rc 1 "setup demo: impyar-root has a block for demo alone → stop"; cp $T/root-demo.bak $NG/sites-available/impyar-root
+RM=$(md5 $NG/sites-available/impyar-root); OM=$(md5 $NG/sites-available/clinic-demo)
+run bash $S/setup-demo.sh check $DP; want_rc 0 "setup demo check"; want "CHECK OK" "setup demo check: nothing changed"; want "only 'demo.impyar.ir' will be taken out" "setup demo check: says what changes in impyar-root"
+[ ! -e $R/demo ] && is "$(md5 $NG/sites-available/impyar-root)/$(md5 $NG/sites-available/clinic-demo)" "$RM/$OM" "setup demo check: nothing created, nginx files the same"
+run bash $S/setup-demo.sh run $DP; want_rc 0 "setup demo run"; want SETUP-DEMO-DONE "setup demo: done"
+is "$(cat $R/demo/deploy/ENV)" demo "setup demo: instance marked demo"
+is "$(systemctl is-active clinic@demo)/$(systemctl is-active clinic@staging)/$(systemctl is-active clinic@dev)" active/active/active "setup demo: demo, staging and dev active"
+is "$(md5 $R/demo/app/worker.js)" "$SM" "setup demo: worker = the one staging runs"
+is "$(sqlite3 $R/demo/data/clinic.db 'select sum(amount), count(*) from pays')" "$SSUM" "setup demo: data = the copy of staging"
+is "$(sqlite3 $R/staging/data/clinic.db 'select sum(amount), count(*) from pays')" "$SSUM" "setup demo: staging data unchanged"
+[ -f $R/demo/data/files/a.txt ] && ok "setup demo: other data files copied" || bad "setup demo: data files"
+grep -qx "PORT=$DP" $IMPYAR_ROOT/etc/clinics/demo.env && ! grep -q /opt/clinics/staging $IMPYAR_ROOT/etc/clinics/demo.env && ok "setup demo: env has its own port and paths" || bad "demo env"
+[ -L $NG/sites-enabled/clinic-demo ] && grep -q setup-demo.sh $NG/sites-available/clinic-demo && ok "setup demo: new clinic-demo enabled" || bad "clinic-demo link"
+grep -q "127.0.0.1:$DP" $NG/sites-available/clinic-demo && grep -q 'live/impyar.ir/fullchain.pem' $NG/sites-available/clinic-demo && grep -q noindex $NG/sites-available/clinic-demo && ok "setup demo: proxies to its port, shared certificate, noindex" || bad "clinic-demo content"
+grep -E 'server_name' $NG/sites-available/clinic-demo | grep -qvE 'server_name demo\.impyar\.ir;' && bad "setup demo: clinic-demo names more than demo" || ok "setup demo: clinic-demo serves demo.impyar.ir only"
+[ -L $NG/sites-enabled/impyar-root ] && ok "setup demo: impyar-root still enabled" || bad "impyar-root link"
+grep -q demo.impyar.ir $NG/sites-available/impyar-root && bad "setup demo: impyar-root still names demo" || ok "setup demo: demo taken out of impyar-root"
+is "$(sed 's/ demo\.impyar\.ir;/;/' $T/root-demo.bak | md5sum | cut -d' ' -f1)" "$(md5 $NG/sites-available/impyar-root)" "setup demo: impyar-root otherwise byte-identical (impyar.ir / www untouched)"
+is "$(md5 $(ls -d $IMPYAR_ROOT/root/impyar-setup-demo-*/ | head -1)clinic-demo.old)" "$OM" "setup demo: old clinic-demo kept aside, not deleted"
+[ -f $IMPYAR_ROOT/fake/demo.enabled ] && ok "setup demo: clinic@demo enabled" || bad "enabled"
+run bash $S/setup-demo.sh run $DP; want_rc 0 "setup demo again: safe"; want "already set up" "setup demo again: nothing to do"
+cp $R/staging/app/worker.js $T/stg3.mjs; run bash $S/deploy.sh demo 1.3.1 "$(md5 $T/stg3.mjs)" "$T/stg3.mjs"; want_rc 0 "deploy demo of staging's build"; want "nothing to do" "deploy demo: same build, nothing to do"
+dep demo 9.9.8; want_rc 1 "deploy demo of a build staging does not run: refused"
+dep staging 1.3.2; want_rc 0 "staging takes a new build"
+cp $R/staging/app/worker.js $T/stg4.mjs; M4=$(md5 $T/stg4.mjs); run bash $S/deploy.sh demo 1.3.2 "$M4" "$T/stg4.mjs"; want_rc 0 "deploy demo of the new staging build"; want "data check: no money entry lost" "deploy demo: data check"
+is "$(md5 $R/demo/app/worker.js)" "$M4" "deploy demo: demo runs staging's new build"
+run bash $S/preflight.sh demo; want_rc 0 "preflight demo after setup"
+run bash $S/setup-production.sh check $((PORTBASE+33)); want_rc 0 "setup production check after setup demo (impyar-root serves only impyar.ir / www now)"
+# a failure after the start undoes everything: demo away, impyar-root and the old clinic-demo as before
+export IMPYAR_ROOT=$T/r-demofail; R=$IMPYAR_ROOT/opt/clinics; NG=$IMPYAR_ROOT/etc/nginx
+mkinst staging $((PORTBASE+34)) staging; echo '// FAKE_HEALTH500' > $R/staging/app/worker.js; waitup staging; mkdemoroot 1
+RM=$(md5 $NG/sites-available/impyar-root); OM=$(md5 $NG/sites-available/clinic-demo)
+run bash $S/setup-demo.sh run $((PORTBASE+35)); want_rc 1 "setup demo, demo not healthy: stop"; want "undone" "setup demo failure: undone"
+[ ! -e $R/demo ] && [ ! -f $IMPYAR_ROOT/etc/clinics/demo.env ] && [ ! -e $NG/sites-enabled/clinic-demo ] && ok "setup demo failure: demo removed" || bad "setup demo undo"
+is "$(md5 $NG/sites-available/impyar-root)/$(md5 $NG/sites-available/clinic-demo)" "$RM/$OM" "setup demo failure: impyar-root and old clinic-demo as before"
+ls -d $IMPYAR_ROOT/root/impyar-setup-demo-*/demo-folder.failed >/dev/null 2>&1 && ok "setup demo failure: the folder kept aside, not deleted" || bad "folder kept aside"
+# a failure at the nginx step (after impyar-root was edited) also puts impyar-root back
+echo '// app ok' > $R/staging/app/worker.js; systemctl restart clinic@staging; waitup staging
+run env FAKE_NGINX_FAIL_AFTER=1 bash $S/setup-demo.sh run $((PORTBASE+35)); want_rc 1 "setup demo, nginx test fails with the new file: stop"
+is "$(md5 $NG/sites-available/impyar-root)/$(md5 $NG/sites-available/clinic-demo)" "$RM/$OM" "setup demo nginx failure: impyar-root and old clinic-demo as before"
+[ ! -e $R/demo ] && [ ! -e $NG/sites-enabled/clinic-demo ] && ok "setup demo nginx failure: demo removed" || bad "setup demo nginx undo"
+unset SKIP_NGINX_CHECK
 }
 
 # ---- run

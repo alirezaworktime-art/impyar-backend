@@ -11,7 +11,8 @@
 # staging runs · database present/not emptied · free space · checked DB backup + code backup · install · /health 200 + live md5 +
 # 0 log errors · every money row of the backup still there and unchanged, otherwise code rolled back, backup kept, BLOCKED.
 # Run-workflow button: deploy | preflight (changes nothing) | rollback-code | rollback-all (DB too; type ROLLBACK) |
-#   setup-production-check / setup-production-run (branch production only, one time: impyar.ir = a copy of staging; type SETUP).
+#   setup-production-check / setup-production-run (branch production only, one time: impyar.ir = a copy of staging; type SETUP) |
+#   setup-demo-check / setup-demo-run (branch demo only, one time: demo.impyar.ir = a copy of staging; type SETUP).
 # preflight and the rollbacks need no build (they work even when the branch does not build).
 # Needs, in the Environment named like the branch (dev / staging / demo / production), in EACH repo that triggers it:
 #   secrets SSH_KEY, SSH_HOST, SSH_PORT, KNOWN_HOSTS (secrets, so they are masked in the public log); variable URL_HOST;
@@ -25,10 +26,10 @@ on:
       action:
         description: 'deploy | preflight (check, change nothing) | rollback-code | rollback-all (code AND database: entries since the last deploy are removed, a safety copy is kept)'
         type: choice
-        options: [deploy, preflight, rollback-code, rollback-all, setup-production-check, setup-production-run]
+        options: [deploy, preflight, rollback-code, rollback-all, setup-production-check, setup-production-run, setup-demo-check, setup-demo-run]
         default: deploy
       confirm:
-        description: 'for rollback-all type ROLLBACK, for setup-production-run type SETUP'
+        description: 'for rollback-all type ROLLBACK, for setup-production-run / setup-demo-run type SETUP'
         type: string
         default: ''
   workflow_call:
@@ -107,7 +108,10 @@ jobs:
       - name: Environment open
         env: { BR: '${{ github.ref_name }}', ENABLED: '${{ vars.ENABLED }}', ACT: '${{ inputs.action }}' }
         run: |
-          case "$ACT" in setup-production-*) [ "$BR" = production ] || { echo "setup-production runs only on the production branch"; exit 1; }; echo "$BR: one-time setup"; exit 0;; esac
+          case "$ACT" in
+            setup-production-*) [ "$BR" = production ] || { echo "setup-production runs only on the production branch"; exit 1; }; echo "$BR: one-time setup"; exit 0;;
+            setup-demo-*) [ "$BR" = demo ] || { echo "setup-demo runs only on the demo branch"; exit 1; }; echo "$BR: one-time setup"; exit 0;;
+          esac
           case "$BR" in demo|production) [ "$ENABLED" = yes ] || { echo "$BR is closed (Environment variable ENABLED is not 'yes'): the owner opens it when its site is set up"; exit 1; };; esac
           echo "$BR open"
       - name: SSH setup
@@ -149,13 +153,16 @@ jobs:
             setup-production-check) CMD="setup-production.sh check";;
             setup-production-run) [ "$CONFIRM" = SETUP ] || { echo "setup-production-run makes impyar.ir a copy of staging (one time): type SETUP in 'confirm'"; exit 1; }
               CMD="setup-production.sh run";;
+            setup-demo-check) CMD="setup-demo.sh check";;
+            setup-demo-run) [ "$CONFIRM" = SETUP ] || { echo "setup-demo-run makes demo.impyar.ir a copy of staging (one time): type SETUP in 'confirm'"; exit 1; }
+              CMD="setup-demo.sh run";;
             *) echo "unknown action"; exit 1;;
           esac
           echo "action: $ACT on $E"
           # errors of ssh/scp go to a file that is never printed (they could name the server)
           s() { ssh srv "$@" 2>>ssh.err; }
           s "install -d -m 700 /root/impyar-up $U" || { echo "FAILED: cannot reach the server"; exit 1; }   # private upload folder (never /tmp)
-          tar -C impyar-backend/deploy/server -cf - lib.sh deploy.sh rollback.sh preflight.sh setup-production.sh | s "tar -C $U -xf - && sed --in-place 's/\r$//' $U/*.sh" || { echo "FAILED: upload of the scripts"; exit 1; }
+          tar -C impyar-backend/deploy/server -cf - lib.sh deploy.sh rollback.sh preflight.sh setup-production.sh setup-demo.sh | s "tar -C $U -xf - && sed --in-place 's/\r$//' $U/*.sh" || { echo "FAILED: upload of the scripts"; exit 1; }
           if [ "$ACT" = deploy ]; then scp -q "worker-$VER-$MD5.mjs" "srv:$U/" 2>>ssh.err || { echo "FAILED: upload of the build"; exit 1; }; fi
           # detached on the server: a dropped link or a cancelled run never leaves a half-done deploy.
           # run.log = the script's stdout (steps and OK/FAILED only); its stderr goes to run.err, which stays on the server.
@@ -167,7 +174,7 @@ jobs:
           s "rm -f $U/*.mjs" || true
           exit "$r"
       - name: Check from outside
-        if: ${{ (inputs.action || 'deploy') == 'deploy' || inputs.action == 'setup-production-run' }}
+        if: ${{ (inputs.action || 'deploy') == 'deploy' || inputs.action == 'setup-production-run' || inputs.action == 'setup-demo-run' }}
         env: { URL_HOST: '${{ vars.URL_HOST }}' }
         run: |
           code=$(curl -s -o /dev/null -m 30 -w '%{http_code}' "https://$URL_HOST/health"); echo "https://$URL_HOST/health → $code"
