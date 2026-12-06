@@ -21,3 +21,5 @@ keystore.properties
 *.p12
 dist/
 tests/**/shots/
+tests/replay/streams/
+tests/replay/out/

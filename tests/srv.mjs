@@ -5,6 +5,8 @@ const { APP_DIR, DB_FILE, PORT, HOST = '127.0.0.1', FAKE_NOW } = process.env;
 if (FAKE_NOW) { const RD = Date, t0 = RD.now(), base = Number(FAKE_NOW), now = () => base + (RD.now() - t0);
   globalThis.Date = class extends RD { constructor(...a) { super(...(a.length ? a : [now()])) } static now() { return now() } }; }
 const sdb = new DatabaseSync(DB_FILE); sdb.exec('PRAGMA journal_mode=WAL');
+// replay proof: RECORD=<file.jsonl> appends every request + response (and the tests' direct DB writes) — tests/replay/record.mjs. Unset → not loaded.
+const rec = process.env.RECORD ? await (await import('./replay/record.mjs')).recorder(process.env.RECORD, sdb) : null;
 const norm = a => a.map(v => v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v);
 const mk = (sql, args = []) => ({ sql, args,
   bind(...a) { return mk(sql, norm(a)) },
@@ -18,5 +20,5 @@ const DB = { prepare: sql => mk(sql), async exec(sql) { sdb.exec(sql); return { 
 const worker = (await import(pathToFileURL(APP_DIR + '/worker.js').href)).default;
 http.createServer(async (q, s) => { try { const chunks = []; for await (const c of q) chunks.push(c); const body = Buffer.concat(chunks);
   const req = new Request('http://' + (q.headers.host || 'x') + q.url, { method: q.method, headers: q.headers, body: ['GET', 'HEAD'].includes(q.method) ? undefined : body });
-  const r = await worker.fetch(req, { DB }); const h = {}; r.headers.forEach((v, k) => { if (k !== 'strict-transport-security') h[k] = v }); s.writeHead(r.status, h); s.end(Buffer.from(await r.arrayBuffer()))
+  const go = () => worker.fetch(req, { DB }); const r = rec ? await rec.wrap(q.method, req.url, q.headers, body, go) : await go(); const h = {}; r.headers.forEach((v, k) => { if (k !== 'strict-transport-security') h[k] = v }); s.writeHead(r.status, h); s.end(Buffer.from(await r.arrayBuffer()))
 } catch (e) { console.error('srv', e); s.writeHead(500); s.end('err') } }).listen(Number(PORT), HOST, () => console.log('listening ' + PORT));
