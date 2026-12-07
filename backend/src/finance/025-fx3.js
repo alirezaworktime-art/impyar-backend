@@ -2,7 +2,19 @@
 const FX3_G = { toSurgery: 1, discharge: 1, prosSet: 1, prosSess: 1, apptSet: 1 };
 const FX3_SL = { surg: 'ارجاع به جراحی', dis: 'ترخیص', deliv: 'تحویل پروتز' };
 const FX3_OPEN = pr => pr && pr.stage && !['done', 'tmpd', 'heal', 'tmpx', 'fail', 'pause'].includes(pr.stage);
+/* fx3Step — folded (step2 batch 6): fx3StepCore (the fx3 base: which payment-gated step this request is) → fix7a A12 → fix7b A5 / W1 */
 async function fx3Step(db, req) {
+  const n = await fx3StepCore(db, req);
+  /* fix7a A12: the payment question is not asked when the referral itself is impossible (lost, prosthesis-only, not confirmed, still in a cartable) */
+  if (n && n.step === 'surg') { const o = n.o || await getRow(db, n.id);
+    if (!o || o.queue === 'lost' || fx7aPOnly(o) || !fx7aConf(o) || FX7A_CART.includes(o.queue || '') || o.queue === 'undecided') return null; }
+  /* fix7b A5 / W1: the payment gate asks only for a step that can happen */
+  if (!n) return n;
+  try { if (n.step === 'surg' || n.step === 'dis') { const o = n.o || await getRow(db, n.id); if (!o) return null; if (n.step === 'surg' ? fx7bRefBad(o) : await fx7bDisBad(db, o)) return null; } } catch (e) { console.error('fix7b step', e && e.message); }
+  return n;
+}
+/* the fx3 base step (only fx3Step calls it) */
+async function fx3StepCore(db, req) {
   const a = req.action, id = String(req.id || '');
   if (a === 'toSurgery' || (a === 'sendDoc' && req.kind === 'surg' && id)) return { id, step: 'surg' }; /* fx5 */
   if (a === 'discharge') return { id, step: 'dis' };

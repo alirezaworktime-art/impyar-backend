@@ -1,15 +1,5 @@
 /* ---- m18 (owner, 2026-11-12, from the flow audit of m17): (1) booking-type tasks are no longer closed by a bare «انجام شد»: the task closes with an appointment, or with «بیمار نمی‌آید» + reason (then the patient is listed in «بازگشت بیماران» at once), or is moved to a later day (suture / uncover can also be closed as «بیمار آمد؛ انجام شد»); (2) a confirmed plan the doctor changes before surgery goes to the consultant's inbox by itself; (3) «بازگشت بیماران» is not limited to one year and 600 rows; (4) the «وصول مانده» task closes by itself when the balance is paid ---- */
 const M18_BOOK = ['book', 'reno', 'impr', 'uncover', 'suture', 'labready', 'pfail', 'repair'], M18_NO = 'بیمار نمی‌آید: ';
-{ const _t = taskDone; taskDone = async function (db, req) {
-  const t = await db.prepare('SELECT id, plan, kind, done, due FROM tasks WHERE id=?').bind(String((req && req.id) || '')).first();
-  if (t && !t.done && M18_BOOK.includes(t.kind)) {
-    if (req.how === 'later') { const n = Math.round(Number(req.days)); if (!(n >= 1 && n <= 90)) return { ok: false, error: 'روز پیگیری را انتخاب کنید (۱ تا ۹۰ روز بعد).' };
-      const due = addDays(n); await db.batch([db.prepare('UPDATE tasks SET due=? WHERE id=? AND done=0').bind(due, t.id), bump(db)]); return { ok: true, later: due }; }
-    if (req.how === 'no') { const why = tcut(req.why, 150).trim(); if (why.length < 3) return { ok: false, error: 'دلیل نیامدن بیمار را بنویسید.' }; return _t.call(this, db, Object.assign({}, req, { note: M18_NO + why })); }
-    if (req.how === 'did' && (t.kind === 'suture' || t.kind === 'uncover')) return _t.apply(this, arguments); /* the visit really happened */
-    return { ok: false, error: 'این کار با «انجام شد» بسته نمی‌شود تا بیمار گم نشود: نوبت بدهید، یا «بیمار نمی‌آید» را با دلیل ثبت کنید، یا روز پیگیری را عوض کنید. (اگر این پیام را می‌بینید صفحه را تازه کنید.)' };
-  }
-  return _t.apply(this, arguments); }; }
 /* (2) the doctor (or anyone) changes the treatments or the total of a confirmed plan before surgery → the consultant confirms it again */
 { const _s = save; save = async function (db, rec, extra) { const r = await _s.apply(this, arguments);
   try { if (r && r.ok && !r.stale && !extra && r.status === 'modified') { const o = await getRow(db, r.id), d = o ? (parse(o.data, {}) || {}) : {};

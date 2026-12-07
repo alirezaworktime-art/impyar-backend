@@ -3,8 +3,41 @@ FX3_G.sendDoc = 1;
 STAFF_ACTIONS.fx5SurgCancel = 1; SURG_ACTIONS.fx5SurgCancel = 1;
 const fx5PonlyNew = pros => { const p = parse(pros, null); return !!(p && p.pOnly && p.stage === 'impr' && (p.log || []).length <= 1); };
 const FX5_LV = { suture: 1, uncover: 2, impr: 3 };
-/* automatic suture / uncover / impression tasks close when that step (or a later one) is done by any path */
+/* fx5Tidy — folded (step2 batch 6): fix7c pre-read → fix7b B2 pre-read → fx5TidyCore (the fx5 base) → fix7b B2 post → fix7c post */
 async function fx5Tidy(db, planId) {
+  /* fix7c A1 / A6: suture, uncover and impression reminders are not closed by the prosthesis stage before an impression really happened
+     (tmpx / tmpd are «after surgery», not «after impression»); the suture reminder closes only by a done visit — open tasks and their appointments read before */
+  const o = await getRow(db, String(planId || ''));
+  const T = o ? (await db.prepare(`SELECT id, kind, created FROM tasks WHERE plan=? AND done=0 AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results : null;
+  const AP = o && T.length ? (await db.prepare(`SELECT id, task FROM appts WHERE plan=? AND st='set' AND task IS NOT NULL`).bind(o.id).all()).results : null;
+  /* fix7b B2: an uncovering of earlier implants does not close the suture visit of a later session that is not due yet — open later suture tasks read before */
+  const pid = String(planId || ''), today = tehranDay();
+  const sutKeep = pid ? (await db.prepare("SELECT id, created FROM tasks WHERE plan=? AND done=0 AND kind='suture' AND due>?").bind(pid, today).all()).results : [];
+  const r = await fx5TidyCore(db, planId);
+  /* fix7b B2 (post) */
+  for (const t of sutKeep) {
+    const cur = await db.prepare('SELECT done, note FROM tasks WHERE id=?').bind(t.id).first(); if (!cur || !Number(cur.done) || cur.note !== 'انجام شد (مرحله‌ی بعد ثبت شد)') continue;
+    if (await db.prepare("SELECT id FROM appts WHERE plan=? AND kind='suture' AND st='done' AND day>=?").bind(pid, tehranDay(t.created) || '0000-00-00').first()) continue;
+    await db.batch([db.prepare("UPDATE tasks SET done=0, doneAt='', note='' WHERE id=?").bind(t.id), db.prepare("UPDATE appts SET st='set' WHERE task=? AND st='cancel'").bind(t.id)]);
+  }
+  /* fix7c (post) */
+  if (!o || !T.length) return r;
+  const after = new Map((await db.prepare(`SELECT id, done, note FROM tasks WHERE plan=? AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results.map(x => [x.id, x]));
+  const A = (await db.prepare(`SELECT kind, day FROM appts WHERE plan=? AND st='done' AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results;
+  const pr = parse(o.pros, null) || {}, st = pr.stage || '', lv = st === 'impr' ? 2 : (st && !['heal', 'impr', 'fail', 'pause', 'tmpx', 'tmpd'].includes(st)) ? 3 : 0, ops = [];
+  for (const t of T) {
+    const x = after.get(t.id); if (!x || !Number(x.done) || x.note !== 'انجام شد (مرحله‌ی بعد ثبت شد)') continue;
+    const tl = FX5_LV[t.kind], td = tehranDay(t.created) || '0000-00-00';
+    const keep = A.some(a => FX5_LV[a.kind] >= tl && a.day >= td) || (t.kind !== 'suture' && lv >= tl && String(pr.at || '') >= String(t.created || ''));
+    if (keep) continue;
+    ops.push(db.prepare(`UPDATE tasks SET done=0, doneAt='', note='' WHERE id=?`).bind(t.id));
+    AP.filter(a => a.task === t.id).forEach(a => ops.push(db.prepare(`UPDATE appts SET st='set' WHERE id=? AND st='cancel'`).bind(a.id)));
+  }
+  if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
+  return r;
+}
+/* the fx5 base (only fx5Tidy calls it): automatic suture / uncover / impression tasks close when that step (or a later one) is done by any path */
+async function fx5TidyCore(db, planId) {
   const o = await getRow(db, String(planId || '')); if (!o) return;
   const T = (await db.prepare(`SELECT id, kind, created FROM tasks WHERE plan=? AND done=0 AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results; if (!T.length) return;
   const A = (await db.prepare(`SELECT id, kind, day FROM appts WHERE plan=? AND st='done' AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results;

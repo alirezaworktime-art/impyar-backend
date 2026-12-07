@@ -1,6 +1,7 @@
 /* ---- fix7c: prosthesis and lab flow (journey review 2026-11-04: rv3 A1–A9, B1–B4; walker W7–W9; owner R6, R7) ----
-   wraps: fx5Tidy, labNew, labSet, apptSave, apptSet, fx4Gate, handle. lab6 and l5AutoInv were folded into lab/016 and lab/015 in step2 batch 4;
-   prosSess, prosAct0, prosMap, prosSet, p5AfterSurg, pr2ApptDone, patientView and prosList into their base definitions in step2 batch 5. Adds the lab order purpose «tmp» (temporary) to PR2_FOR. */
+   wraps: labNew, labSet, fx4Gate, handle. lab6 and l5AutoInv were folded into lab/016 and lab/015 in step2 batch 4;
+   prosSess, prosAct0, prosMap, prosSet, p5AfterSurg, pr2ApptDone, patientView and prosList into their base definitions in step2 batch 5;
+   fx5Tidy (tasks/027), apptSave (core/003) and apptSet (surgery/007) in step2 batch 6. Adds the lab order purpose «tmp» (temporary) to PR2_FOR. */
 if (!PR2_FOR.includes('tmp')) PR2_FOR.push('tmp'); /* fix7c: A2 */
 const F7C_EARLY = ['tmpx', 'tmpd'];
 const F7C_FOR = { fix: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], tmp1: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], aox: ['jig', 'frame', 'tryin', 'deliv'], ovd: ['bite', 'tryin', 'deliv'] };
@@ -45,53 +46,6 @@ async function f7cTmpClose(db, plan, by) {
   ops.push(db.prepare(`UPDATE tasks SET done=1, doneAt=?, note=? WHERE plan=? AND done=0 AND kind='labready' AND info LIKE '%|tmpx'`).bind(now, 'پروتز موقت تحویل شد', plan));
   if (L.length) ops.push(lbump(db)); ops.push(bump(db)); await db.batch(ops);
 }
-
-/* A1 / A6: suture, uncover and impression reminders are not closed by the prosthesis stage before an impression really happened
-   (tmpx / tmpd are «after surgery», not «after impression»); the suture reminder closes only by a done visit */
-fx5Tidy = (orig => async function (db, planId) {
-  const o = await getRow(db, String(planId || '')); if (!o) return orig.apply(this, arguments);
-  const T = (await db.prepare(`SELECT id, kind, created FROM tasks WHERE plan=? AND done=0 AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results;
-  if (!T.length) return orig.apply(this, arguments);
-  const AP = (await db.prepare(`SELECT id, task FROM appts WHERE plan=? AND st='set' AND task IS NOT NULL`).bind(o.id).all()).results;
-  const r = await orig.apply(this, arguments);
-  const after = new Map((await db.prepare(`SELECT id, done, note FROM tasks WHERE plan=? AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results.map(x => [x.id, x]));
-  const A = (await db.prepare(`SELECT kind, day FROM appts WHERE plan=? AND st='done' AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results;
-  const pr = parse(o.pros, null) || {}, st = pr.stage || '', lv = st === 'impr' ? 2 : (st && !['heal', 'impr', 'fail', 'pause', 'tmpx', 'tmpd'].includes(st)) ? 3 : 0, ops = [];
-  for (const t of T) {
-    const x = after.get(t.id); if (!x || !Number(x.done) || x.note !== 'انجام شد (مرحله‌ی بعد ثبت شد)') continue;
-    const tl = FX5_LV[t.kind], td = tehranDay(t.created) || '0000-00-00';
-    const keep = A.some(a => FX5_LV[a.kind] >= tl && a.day >= td) || (t.kind !== 'suture' && lv >= tl && String(pr.at || '') >= String(t.created || ''));
-    if (keep) continue;
-    ops.push(db.prepare(`UPDATE tasks SET done=0, doneAt='', note='' WHERE id=?`).bind(t.id));
-    AP.filter(a => a.task === t.id).forEach(a => ops.push(db.prepare(`UPDATE appts SET st='set' WHERE id=? AND st='cancel'`).bind(a.id)));
-  }
-  if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
-  return r;
-})(fx5Tidy);
-
-/* A7 the next checkup is planned when this one is done (not when it is booked); A8 a test / delivery visit booked from the calendar closes «ready» */
-apptSave = (orig => async function (db, req) {
-  const t0 = nowIso(), tid = req.task ? tcut(req.task, 60) : '', tk = tid ? await db.prepare('SELECT kind, plan FROM tasks WHERE id=?').bind(tid).first() : null;
-  const r = await orig.apply(this, arguments);
-  if (!r || r.ok === false) return r;
-  const a = req.appt || {}, plan = tcut(a.plan, 60), ops = [];
-  if (tk && tk.kind === 'recall') ops.push(db.prepare(`DELETE FROM tasks WHERE plan=? AND kind='recall' AND done=0 AND created>=? AND id<>?`).bind(tk.plan, t0, tid));
-  if (plan && ['tryin', 'rscr', 'rabt', 'deliv'].includes(a.kind) && isDay(a.day) && a.day >= tehranDay()) ops.push(closeTasks(db, plan, ['labready'], 'نوبت داده شد: ' + a.day + ' ' + (a.time || '')));
-  if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
-  return r;
-})(apptSave);
-apptSet = (orig => async function (db, req) {
-  const r = await orig.apply(this, arguments);
-  try {
-    if (r && r.ok !== false && req.st === 'done' && req.aid) {
-      const a = await db.prepare('SELECT plan, name, phone, day, task FROM appts WHERE id=?').bind(String(req.aid)).first();
-      const t = a && a.task ? await db.prepare('SELECT kind FROM tasks WHERE id=?').bind(a.task).first() : null;
-      if (t && t.kind === 'recall' && !(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='recall' AND done=0`).bind(a.plan).first()))
-        await db.batch([db.prepare('INSERT INTO tasks (id,plan,name,phone,kind,due,done,doneAt,note,by,created,info) VALUES (?,?,?,?,?,?,0,\'\',\'\',\'\',?,?)').bind(uuid(), a.plan, a.name || '', a.phone || '', 'recall', addMonths(12, isDay(a.day) ? a.day : undefined), nowIso(), 'چکاپ سالانه'), bump(db)]);
-    }
-  } catch (e) { console.error('fix7c recall', e && e.message); }
-  return r;
-})(apptSet);
 
 /* R7: delivery when no lab order was ever placed asks first («F7NOLAB|…»; «noLabAck» continues) */
 async function f7cNoLabAsk(db, req) {

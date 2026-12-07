@@ -419,7 +419,29 @@ function cleanAppt(a) {
   return { plan: tcut(a.plan, 60), name: tcut(a.name, 200), phone: tcut(a.phone, 30), day: isDay(a.day) ? a.day : '', time: /^\d{2}:\d{2}$/.test(String(a.time || '')) ? a.time : '',
     dur: Math.max(10, Math.min(480, parseInt(a.dur, 10) || 60)), kind: APPT_KINDS.includes(a.kind) ? a.kind : 'other', doc: tcut(a.doc, 80), note: tcut(a.note, 500), by: tcut(a.by, 60), onl: ['1', '0'].includes(String(a.onl)) ? String(a.onl) : '' };
 }
+/* apptSave — folded (step2 batch 6): fix7c pre-read → fix7a checks → base → fix7c post */
 async function apptSave(db, req) {
+  /* fix7c A7: the recall task booked from (read before the booking) */
+  const t0 = nowIso(), tid = req.task ? tcut(req.task, 60) : '', tk0 = tid ? await db.prepare('SELECT kind, plan FROM tasks WHERE id=?').bind(tid).first() : null;
+  /* fix7a: nameless (name required, way to add it), A3 (two receptionists on one booking task), R5 (warning before a surgery booking that makes no sense) — own block: its names are local */
+  { const a = (req && req.appt && typeof req.appt === 'object') ? req.appt : {};
+  const plan = tcut(a.plan, 60), o = plan ? await getRow(db, plan) : null;
+  if (!tcut(a.name, 200)) {
+    if (o && !o.name) return { ok: false, error: 'NONAME|' + o.id + '|این بیمار نام ندارد. برای گرفتن نوبت، نام بیمار لازم است؛ نام را بنویسید تا در پرونده ثبت شود.' };
+    if (o && o.name) a.name = o.name;
+  }
+  const kind = String(a.kind || ''), aid = tcut(req.aid, 60), task = tcut(req.task, 60);
+  if (task && !aid) {
+    const ex = await db.prepare(`SELECT id, day, time FROM appts WHERE task=? AND st='set'`).bind(task).first();
+    if (ex && (ex.day !== String(a.day || '') || ex.time !== String(a.time || ''))) return { ok: false, error: 'همکارتان همین حالا برای این بیمار نوبت داده است: ' + ex.day + (ex.time ? ' ساعت ' + ex.time : '') + '. اگر باید جابه‌جا شود، از تقویم همان نوبت را ویرایش کنید.', aid: ex.id };
+    if (!ex) { const tk = await db.prepare('SELECT kind, done, plan FROM tasks WHERE id=?').bind(task).first();
+      if (tk && Number(tk.done) && tk.kind === 'book') { const fu = await db.prepare(`SELECT id, day, time FROM appts WHERE plan=? AND st='set' AND day>=? AND kind IN ('surg','tooth','soft') ORDER BY day LIMIT 1`).bind(tk.plan, tehranDay()).first();
+        if (fu) return { ok: false, error: 'برای این بیمار نوبت جراحی داده شده است: ' + fu.day + (fu.time ? ' ساعت ' + fu.time : '') + '. اگر باید جابه‌جا شود، از تقویم همان نوبت را ویرایش کنید.', aid: fu.id }; } }
+  }
+  if (o && FX7A_BK.includes(kind) && !req.force) {
+    let why = fx7aNoBook(o); if (why === 'surgery' && o.queue === 'surgdone') why = '';
+    if (why && why !== 'gone') return { ok: false, needForce: 1, error: 'FORCE|' + FX7A_WHY[why] + ' با وجود این نوبت جراحی ثبت شود؟' };
+  } }
   const a = cleanAppt(req.appt);
   if (!a.name) return { ok: false, error: 'بیمار را انتخاب کنید.' };
   if (!a.day) return { ok: false, error: 'تاریخ نوبت را درست وارد کنید.' };
@@ -441,9 +463,20 @@ async function apptSave(db, req) {
   if (a.plan) { if (['surg', 'tooth', 'soft'].includes(a.kind)) await db.prepare(`UPDATE tasks SET done=1, doneAt=?, note=? WHERE plan=? AND done=0 AND kind='book'`).bind(nowIso(), 'نوبت داده شد: ' + a.day + ' ' + a.time, a.plan).run();
     else await db.prepare(`UPDATE tasks SET done=1, doneAt=?, note=? WHERE plan=? AND done=0 AND kind='reno' AND info=?`).bind(nowIso(), 'نوبت داده شد: ' + a.day + ' ' + a.time, a.plan, a.kind).run(); }
   const day = await db.prepare(`SELECT COUNT(*) AS n FROM appts WHERE day=? AND kind='surg' AND st<>'cancel'`).bind(a.day).first();
-  return { ok: true, surgCount: day ? day.n : 0 };
+  const r = { ok: true, surgCount: day ? day.n : 0 };
+  /* fix7c: A7 the next checkup is planned when this one is done (not when it is booked); A8 a test / delivery visit booked from the calendar closes «ready» */
+  { const ra = req.appt || {}, rplan = tcut(ra.plan, 60), ops = [];
+  if (tk0 && tk0.kind === 'recall') ops.push(db.prepare(`DELETE FROM tasks WHERE plan=? AND kind='recall' AND done=0 AND created>=? AND id<>?`).bind(tk0.plan, t0, tid));
+  if (rplan && ['tryin', 'rscr', 'rabt', 'deliv'].includes(ra.kind) && isDay(ra.day) && ra.day >= tehranDay()) ops.push(closeTasks(db, rplan, ['labready'], 'نوبت داده شد: ' + ra.day + ' ' + (ra.time || '')));
+  if (ops.length) { ops.push(bump(db)); await db.batch(ops); } }
+  return r;
 }
+/* apptSet0 — folded (step2 batch 6): fix7a pre-read → base → fix7a post → m38 post */
 async function apptSet0(db, req) {
+  /* fix7a: R5 / A4 / A5 / W3b / W3c — noshow, cancel or «set again» of an appointment never creates or reopens a booking task for a patient who does not need one (open tasks read before) */
+  const preAid = String((req && req.aid) || '');
+  const preAp = !req || req.sms || !preAid ? null : await db.prepare('SELECT plan, kind FROM appts WHERE id=?').bind(preAid).first();
+  const before = preAp && preAp.plan ? new Set((await db.prepare(`SELECT id FROM tasks WHERE plan=? AND done=0 AND kind IN ('book','reno')`).bind(preAp.plan).all()).results.map(x => x.id)) : null;
   const id = String(req.aid || '');
   if (req.sms) { const r = await db.prepare('UPDATE appts SET sms=? WHERE id=?').bind(nowIso(), id).run(); if (!r.meta.changes) return { ok: false, error: 'این نوبت پیدا نشد.' }; await bump(db).run(); return { ok: true }; }
   const st = ['set', 'done', 'cancel', 'noshow'].includes(req.st) ? req.st : '';
@@ -467,7 +500,26 @@ async function apptSet0(db, req) {
   }
   if (a && a.plan && st === 'done') await pr2ApptDone(db, a, id, doc);
   await bump(db).run();
-  return { ok: true };
+  const out = { ok: true };
+  /* fix7a (post) */
+  if (preAp && preAp.plan) {
+    try { const o = await getRow(db, preAp.plan); let why = fx7aNoBook(o); if (why === 'ponly') why = ''; /* prosthesis-only: reno for its prosthesis visits stays */
+      if (why) { const kinds = why === 'lost' ? ['book', 'reno'] : ['book'];
+        const nw = (await db.prepare(`SELECT id, kind FROM tasks WHERE plan=? AND done=0 AND kind IN (${kinds.map(() => '?').join(',')})`).bind(preAp.plan, ...kinds).all()).results.filter(x => !before.has(x.id) || ['lost', 'undecided'].includes(why) && x.kind === 'book');
+        if (nw.length) await db.batch([...nw.map(x => db.prepare(`UPDATE tasks SET done=1, doneAt=?, note=? WHERE id=? AND done=0`).bind(nowIso(), 'نوبت‌دهی لازم نیست: ' + (FX7A_WHY[why] || ''), x.id)), bump(db)]); }
+    } catch (e) { console.error('fx7a apptSet', e && e.message); }
+  }
+  /* m38 (owner, 2026-11-17): a surgery appointment marked «نیامد» / «لغو» while its patient still waits in the surgery cartable (referred, no
+     session recorded) takes the patient back to booking, exactly like «امروز جراحی نشد». Only for the appointment(s) that this referral itself closed. */
+  try { if (req && !req.sms && (req.st === 'noshow' || req.st === 'cancel')) {
+    const aid = String(req.aid || ''), ap = aid ? await db.prepare('SELECT plan, kind FROM appts WHERE id=?').bind(aid).first() : null;
+    if (ap && ap.plan && ['surg', 'tooth', 'soft'].includes(ap.kind)) { const o = await getRow(db, ap.plan);
+      if (o && o.queue === 'surgery') { const back = (parse(o.surg, null) || {}).fx7back;
+        if (back && Array.isArray(back.ap) && back.ap.map(String).includes(aid)) {
+          const sc = await fx5SurgCancel(db, { id: o.id, reason: req.st === 'noshow' ? 'بیمار نیامد (نوبت جراحی «نیامد» ثبت شد)' : 'نوبت جراحی لغو شد', by: req.by, _user: req._user }, 'staff');
+          if (sc && sc.ok) out.m38back = sc.back; else console.error('m38 apptSet back', sc && sc.error); } } } } }
+  catch (e) { console.error('m38 apptSet', e && e.message); }
+  return out;
 }
 async function apptList(db, req) {
   const from = isDay(req.from) ? req.from : addDays(-7), to = isDay(req.to) ? req.to : addDays(60);
@@ -476,32 +528,60 @@ async function apptList(db, req) {
 }
 
 /* ---- consultant: patient did not decide yet ---- */
-async function undecided(db, req) {
+async function undecided(db, req) { /* folded (step2 batch 6): base → fix7a post */
   const r0 = await save(db, req.record);
-  if (!r0.ok) return r0;
-  const o = await getRow(db, r0.id);
-  const reason = tcut(req.reason, 40), note = tcut(req.note, 500), now = nowIso();
-  const lost = Object.assign(parse(o.lost, {}) || {}, { r: reason, note, at: now, by: tcut(req.by, 60) });
-  const ops = [db.prepare(`UPDATE plans SET queue='undecided', lost=? WHERE id=?`).bind(JSON.stringify(lost), o.id), closeTasks(db, o.id, ['fol1', 'fol4', 'fol3'], 'جایگزین شد'),
-    taskIns(db, o, 'fol1', addDays(7), reason), taskIns(db, o, 'fol4', addDays(28), reason), bump(db)];
-  await db.batch(ops);
-  return { ok: true, id: o.id };
+  let out;
+  if (!r0.ok) out = r0;
+  else {
+    const o = await getRow(db, r0.id);
+    const reason = tcut(req.reason, 40), note = tcut(req.note, 500), now = nowIso();
+    const lost = Object.assign(parse(o.lost, {}) || {}, { r: reason, note, at: now, by: tcut(req.by, 60) });
+    const ops = [db.prepare(`UPDATE plans SET queue='undecided', lost=? WHERE id=?`).bind(JSON.stringify(lost), o.id), closeTasks(db, o.id, ['fol1', 'fol4', 'fol3'], 'جایگزین شد'),
+      taskIns(db, o, 'fol1', addDays(7), reason), taskIns(db, o, 'fol4', addDays(28), reason), bump(db)];
+    await db.batch(ops);
+    out = { ok: true, id: o.id };
+  }
+  /* fix7a W10: undecided (consultant) — no surgery booking stays open */
+  if (out && out.ok !== false && out.id) { try { await fx7aUndTidy(db, out.id); } catch (e) { console.error('fx7a undecided', e && e.message); } }
+  return out;
 }
-async function bookLost(db, req) {
+async function bookLost(db, req) { /* folded (step2 batch 6): base → fix7a post */
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   if (!['', 'done'].includes(o.queue || '')) return { ok: false, error: 'این بیمار در کارتابل است؛ از آنجا تعیین تکلیف کنید.' };
   const lost = parse(o.lost, {}) || {}; lost.closed = nowIso(); lost.cr = 'نوبت جراحی نگرفت'; lost.by = tcut(req.by, 60);
   lost.ca = (await db.prepare(`SELECT id FROM appts WHERE plan=? AND st='set' AND day>=? AND kind IN ('surg','tooth','soft')`).bind(o.id, tehranDay()).all()).results.map(x => x.id);
   await db.batch([db.prepare(`UPDATE plans SET queue='lost', lost=? WHERE id=? AND (queue IS NULL OR queue IN ('','done'))`).bind(JSON.stringify(lost), o.id), closeTasks(db, o.id, ['book'], 'انصراف؛ نوبت نگرفت'), db.prepare(`UPDATE appts SET st='cancel' WHERE plan=? AND st='set' AND day>=? AND kind IN ('surg','tooth','soft')`).bind(o.id, tehranDay()), bump(db)]);
-  return { ok: true };
+  const out = { ok: true };
+  /* fix7a: A4/A11 past surgery appointments too; A7b prosthesis-only patient: impression task and prosthesis row closed (bookUndo brings them back) — row read again */
+  try { const o = await getRow(db, req.id); if (!o || o.queue !== 'lost') return out;
+    const lost = parse(o.lost, {}) || {}; const past = await fx7aCancelSurg(db, o.id, tehranDay());
+    if (past.length) lost.ca = (Array.isArray(lost.ca) ? lost.ca : []).concat(past).slice(0, 20);
+    const tk = (await db.prepare(`SELECT id FROM tasks WHERE plan=? AND done=0 AND kind IN ('impr','reno','labready','uncover')`).bind(o.id).all()).results.map(x => x.id);
+    const ops = tk.map(x => db.prepare(`UPDATE tasks SET done=1, doneAt=?, note='انصراف؛ نوبت نگرفت' WHERE id=?`).bind(nowIso(), x));
+    if (tk.length) lost.f7t = tk.slice(0, 40);
+    const pr = parse(o.pros, null);
+    if (pr && fx7aPOnly(o) && !['done', 'pause'].includes(pr.stage)) { lost.f7p = o.pros; const now = nowIso(); pr.prev = pr.stage; pr.pause = { at: now, by: tcut(req.by, 60), stop: now, stopBy: tcut(req.by, 60), note: 'انصراف بیمار «فقط پروتز»' }; pr.stage = 'pause'; pr.at = now; (pr.log = pr.log || []).push({ k: 'pause', at: now, by: tcut(req.by, 60) || 'منشی', note: 'بیمار «فقط پروتز» انصراف داد؛ درمان پروتز ادامه نمی‌یابد' }); ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id)); }
+    ops.push(db.prepare('UPDATE plans SET lost=? WHERE id=?').bind(JSON.stringify(lost), o.id), bump(db));
+    await db.batch(ops);
+  } catch (e) { console.error('fx7a bookLost', e && e.message); }
+  return out;
 }
-async function bookUndo(db, req) {
+async function bookUndo(db, req) { /* folded (step2 batch 6): fix7a pre-read → base → fix7a post */
+  const o0 = await getRow(db, req.id), l0 = o0 ? (parse(o0.lost, {}) || {}) : {}; /* fix7a: the row before the undo (its f7t / f7p) */
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const lost = parse(o.lost, {}) || {};
   if (o.queue !== 'lost' || lost.cr !== 'نوبت جراحی نگرفت' || !lost.closed || Date.now() - Date.parse(lost.closed) > 864e5) return { ok: false, error: 'این انصراف دیگر قابل برگرداندن نیست.' };
   const ca = Array.isArray(lost.ca) ? lost.ca.slice(0, 20) : []; delete lost.closed; delete lost.cr; delete lost.ca;
   await db.batch([...ca.map(x => db.prepare(`UPDATE appts SET st='set' WHERE id=? AND st='cancel'`).bind(String(x))), db.prepare(`UPDATE plans SET queue='done', lost=? WHERE id=? AND queue='lost'`).bind(Object.keys(lost).length ? JSON.stringify(lost) : null, o.id), db.prepare(`UPDATE tasks SET done=0, doneAt='', note='' WHERE plan=? AND kind='book' AND note='انصراف؛ نوبت نگرفت'`).bind(o.id), bump(db)]);
-  return { ok: true };
+  const out = { ok: true };
+  /* fix7a: the tasks and the prosthesis row bookLost closed come back */
+  if (o0) { try { const ops = [];
+      (Array.isArray(l0.f7t) ? l0.f7t : []).slice(0, 40).forEach(x => ops.push(db.prepare(`UPDATE tasks SET done=0, doneAt='', note='' WHERE id=? AND plan=? AND note='انصراف؛ نوبت نگرفت'`).bind(String(x), o0.id)));
+      if (l0.f7p) ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(String(l0.f7p), o0.id));
+      const o1 = await getRow(db, o0.id), l1 = o1 ? (parse(o1.lost, {}) || {}) : {}; delete l1.f7t; delete l1.f7p;
+      ops.push(db.prepare('UPDATE plans SET lost=? WHERE id=?').bind(Object.keys(l1).length ? JSON.stringify(l1) : null, o0.id), bump(db)); await db.batch(ops);
+    } catch (e) { console.error('fx7a bookUndo', e && e.message); } }
+  return out;
 }
 async function undecidedSet0(db, req) {
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
@@ -652,7 +732,9 @@ async function surgSave0(db, req) {
   await db.batch(ops);
   return { ok: true, n: sg.sessions.length, finished: !!req.finish, settle };
 }
-function cov_ready(ses, brand) { const ko = Object.keys(ses.imp || {}).some(k => (ses.imp[k] || {}).g === 'ko' || (!(ses.imp[k] || {}).g && brand === 'ko')); return addMonths(ko ? 4 : 3); }
+function cov_ready(ses, brand) {
+  { const m = Number(ses && ses.unc); if (m >= 2 && m <= 7) return addMonths(Math.round(m)); } /* fix7b A7: the approximate uncovering date follows the surgeon's 3 / 4 months */
+  const ko = Object.keys(ses.imp || {}).some(k => (ses.imp[k] || {}).g === 'ko' || (!(ses.imp[k] || {}).g && brand === 'ko')); return addMonths(ko ? 4 : 3); }
 /* ---- inventory ---- */
 const toEnD = v => String(v == null ? '' : v).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 const nrm = v => toEnD(v).trim().replace(/\s+/g, ' ').toLowerCase();

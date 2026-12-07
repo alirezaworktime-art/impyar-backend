@@ -35,8 +35,6 @@ fx5SurgCancel = async function (db, req, role) {
   await db.batch(ops);
   return { ok: true, back: to };
 };
-/* A7: the approximate uncovering date follows the surgeon's 3 / 4 months */
-cov_ready = (orig => function (ses, brand) { const m = Number(ses && ses.unc); return (m >= 2 && m <= 7) ? addMonths(Math.round(m)) : orig.apply(this, arguments); })(cov_ready);
 /* A3: a prosthesis record without a stage (uncovering recorded before the last session) does not stop the prosthesis start */
 async function fx7bStash(db, o) { const p = o && o.pros ? parse(o.pros, null) : null; if (!o || !o.pros || (p && p.stage)) return null; await db.prepare('UPDATE plans SET pros=NULL WHERE id=?').bind(o.id).run(); return p || {}; }
 async function fx7bUnstash(db, id, stash, ok) {
@@ -111,11 +109,6 @@ async function fx7bDisBad(db, o) {
   if (!rx || tehranDay(Date.parse(rx.at)) < sg.lastDay) return true;
   return !!(await fx7bRxErr(db, o));
 }
-fx3Step = (orig => async function (db, req) {
-  const n = await orig.apply(this, arguments); if (!n) return n;
-  try { if (n.step === 'surg' || n.step === 'dis') { const o = n.o || await getRow(db, n.id); if (!o) return null; if (n.step === 'surg' ? fx7bRefBad(o) : await fx7bDisBad(db, o)) return null; } } catch (e) { console.error('fix7b step', e && e.message); }
-  return n;
-})(fx3Step);
 fx4Gate = (orig => async function (db, req, role) { req._fx7defer = 1; try { return await orig.apply(this, arguments); } finally { req._fx7defer = 0; } })(fx4Gate);
 fx4AckLog = (orig => async function (db, o, step, short, why, req, role) {
   if (req && req._fx7defer) { (req._fx7acks = req._fx7acks || []).push([o, step, short, why, role]); return; }
@@ -127,42 +120,9 @@ handle = (orig => async function (req, env) {
     if (out && typeof out === 'object' && out.ok !== false) for (const a of A) { try { await fx4AckLog(env.DB, a[0], a[1], a[2], a[3], req, a[4]); } catch (e) { console.error('fix7b ack', e && e.message); } } }
   return out;
 })(handle);
-/* W4 (follow-up): «undo» of a closed follow-up does not create a second open one of the same kind */
-taskDone = (orig => async function (db, req) {
-  if (req && req.undo) { const t = await db.prepare('SELECT plan, kind, due FROM tasks WHERE id=?').bind(String(req.id || '')).first();
-    if (t && t.plan && ['numb', 'week', 'suture', 'uncover', 'impr'].includes(t.kind)) { const sameDay = t.kind === 'numb' || t.kind === 'week';
-      const ex = await db.prepare('SELECT id FROM tasks WHERE plan=? AND kind=? AND done=0 AND id<>?' + (sameDay ? ' AND due=?' : '')).bind(...[t.plan, t.kind, String(req.id || '')].concat(sameDay ? [t.due] : [])).first();
-      if (ex) return { ok: false, error: 'برای این بیمار همین کار یک مورد باز دیگر دارد؛ برگرداندن لازم نیست.' }; } }
-  return orig.apply(this, arguments);
-})(taskDone);
-/* an appointment set back to «تعیین‌شده» reopens its follow-up task; another open task of the same kind is merged, not doubled */
-apptSet = (orig => async function (db, req) {
-  const r = await orig.apply(this, arguments);
-  try { if (r && r.ok !== false && req && req.st === 'set' && req.aid) { const a = await db.prepare('SELECT plan, task FROM appts WHERE id=?').bind(String(req.aid)).first();
-    const t = a && a.task ? await db.prepare('SELECT id, plan, kind, done FROM tasks WHERE id=?').bind(a.task).first() : null;
-    if (t && !Number(t.done) && ['suture', 'uncover', 'impr'].includes(t.kind)) {
-      const others = (await db.prepare('SELECT id FROM tasks WHERE plan=? AND kind=? AND done=0 AND id<>?').bind(t.plan, t.kind, t.id).all()).results, now = nowIso(), ops = [];
-      for (const x of others) { const booked = await db.prepare("SELECT id FROM appts WHERE task=? AND st='set' AND COALESCE(time,'')<>''").bind(x.id).first();
-        if (booked) { ops.push(db.prepare("UPDATE tasks SET done=1, doneAt=?, note='نوبت دیگری برای همین کار تعیین شده' WHERE id=?").bind(now, t.id)); break; }
-        ops.push(db.prepare("UPDATE tasks SET done=1, doneAt=?, note='ادغام با نوبت برگردانده‌شده' WHERE id=?").bind(now, x.id), db.prepare("UPDATE appts SET st='cancel' WHERE task=? AND st='set'").bind(x.id)); }
-      if (ops.length) { ops.push(bump(db)); await db.batch(ops); } } } } catch (e) { console.error('fix7b apptSet', e && e.message); }
-  return r;
-})(apptSet);
 /* R10: automatic appointments without an hour whose day passed are listed with the unresolved past visits */
 queue0 = (orig => async function (db, v, sv, role, td) {
   const r = await orig.apply(this, arguments);
   if (role === 'staff' && r && Array.isArray(r.past)) { try { const add = (await db.prepare("SELECT * FROM appts WHERE st='set' AND day<? AND day>=? AND COALESCE(time,'')='' ORDER BY day LIMIT 300").bind(td, addDays(-30)).all()).results; const have = new Set(r.past.map(a => a.id)); r.past = r.past.concat(add.filter(a => !have.has(a.id))); } catch (e) { console.error('fix7b past', e && e.message); } }
   return r;
 })(queue0);
-/* B2: an uncovering of earlier implants does not close the suture visit of a later session that is not due yet */
-fx5Tidy = (orig => async function (db, planId) {
-  const pid = String(planId || ''), td = tehranDay();
-  const keep = pid ? (await db.prepare("SELECT id, created FROM tasks WHERE plan=? AND done=0 AND kind='suture' AND due>?").bind(pid, td).all()).results : [];
-  const r = await orig.apply(this, arguments);
-  for (const t of keep) {
-    const cur = await db.prepare('SELECT done, note FROM tasks WHERE id=?').bind(t.id).first(); if (!cur || !Number(cur.done) || cur.note !== 'انجام شد (مرحله‌ی بعد ثبت شد)') continue;
-    if (await db.prepare("SELECT id FROM appts WHERE plan=? AND kind='suture' AND st='done' AND day>=?").bind(pid, tehranDay(t.created) || '0000-00-00').first()) continue;
-    await db.batch([db.prepare("UPDATE tasks SET done=0, doneAt='', note='' WHERE id=?").bind(t.id), db.prepare("UPDATE appts SET st='set' WHERE task=? AND st='cancel'").bind(t.id)]);
-  }
-  return r;
-})(fx5Tidy);

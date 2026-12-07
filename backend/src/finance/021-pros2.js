@@ -298,7 +298,11 @@ async function queueUpdate(db, id, p) {
   await bump(db).run();
   return { ok: true };
 }
-async function queueReopen(db, id, p) {
+async function queueReopen(db, id, p) { /* folded (step2 batch 6): fix7e → base → fix7a post */
+  /* fix7e: «ارسال به پزشک» keeps «فقط پروتز» for a patient whose prosthesis case started without surgery here (the reception form does not re-tick it) */
+  try { const o = await getRow(db, tcut(id, 60));
+    if (o && fx7aPOnly(o) && !(p && p.pOnly)) { const sg = parse(o.surg, null) || {}; const pr = parse(o.pros, null);
+      if (pr && pr.stage && !(sg.sessions || []).some(s => Object.keys(s.imp || {}).length)) p = Object.assign({}, p || {}, { pOnly: 1 }); } } catch (e) { console.error('fix7e reopen', e && e.message); }
   p = cleanPatient(p);
   { const e = patErr(p); if (e) return { ok: false, error: e }; }
   const o = await getRow(db, tcut(id, 60));
@@ -313,7 +317,10 @@ async function queueReopen(db, id, p) {
   if (!r.meta.changes) return { ok: false, error: 'وضعیت این بیمار همین حالا عوض شد؛ دوباره امتحان کنید.' };
   await db.batch([closeTasks(db, o.id, ['book', 'fol1', 'fol4', 'fol3', 'reno'], 'طرح بازنگری شد'), db.prepare(`UPDATE appts SET st='cancel' WHERE plan=? AND st='set' AND day>=? AND kind IN ('surg','tooth','soft')`).bind(o.id, tehranDay())]);
   await bump(db).run();
-  return { ok: true, id: o.id };
+  const out = { ok: true, id: o.id };
+  /* fix7a A11: reopening for the plan doctor also closes past still-open surgery appointments */
+  if (out.id) { try { const ca = await fx7aCancelSurg(db, out.id, tehranDay()); if (ca.length) await bump(db).run(); } catch (e) { console.error('fx7a reopen', e && e.message); } }
+  return out;
 }
 async function queueDelete(db, id) {
   const o = await getRow(db, id);

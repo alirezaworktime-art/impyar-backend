@@ -33,7 +33,3 @@ async function m50PayMode(db, req, role) {
 }
 STAFF_ACTIONS.m50PayMode = 1;
 { const _ar50 = arc6Route; arc6Route = async function (db, req, role) { if (req && req.action === 'm50PayMode') return m50PayMode(db, req, role); return _ar50.apply(this, arguments); }; }
-/* «ارجاع به پزشک دیگر» (h.rdoc, h.rdocN): reception gets the same task as for the general-dentist visit; the text says what it is */
-{ const _g50 = m50Gen; m50Gen = async function (db, id, h, name) { const h2 = Object.assign({}, h || {});
-  if (h2.rdoc) { const rd = 'ارجاع به پزشک دیگر' + (h2.rdocN ? ': ' + tcut(h2.rdocN, 80) : ''); h2.genN = [h2.gen ? 'ویزیت دندانپزشک عمومی' + (h2.genN ? ' (' + tcut(h2.genN, 80) + ')' : '') : '', rd].filter(Boolean).join(' · '); h2.gen = 1; }
-  return _g50.call(this, db, id, h2, name); }; }
