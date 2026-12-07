@@ -148,15 +148,5 @@ async function lfPw(db, req) {
   PW_CACHE.clear(); return { ok: true };
 }
 /* backups: the export carries both tables; the import (nightly copy to Cloudflare) stores them */
-{ const _b = backupAll; backupAll = async function (db) { const r = await _b.apply(this, arguments); try { await lfInit(db); if (r && r.tables) { r.tables.lf_case = (await db.prepare('SELECT * FROM lf_case').all()).results; r.tables.lf_img = (await db.prepare('SELECT * FROM lf_img').all()).results; } } catch (e) { } return r; }; }
-{ const _i = importAll; importAll = async function (db, req) {
-  if (Array.isArray(req.count)) return _i.apply(this, arguments);
-  const T = req.tables || {}, W = Array.isArray(req.wipe) ? req.wipe : [], C = { lf_case: ['id', 'no', 'st', 'at', 'upd', 'data'], lf_img: ['id', 'cs', 'at', 'd'] };
-  const mine = Object.keys(C).filter(t => Array.isArray(T[t]) || W.includes(t));
-  if (mine.length) { await lfInit(db); const ops = [];
-    for (const t of mine) { if (W.includes(t)) ops.push(db.prepare('DELETE FROM ' + t)); for (const o of (Array.isArray(T[t]) ? T[t] : [])) if (o && o.id) ops.push(db.prepare(`INSERT OR REPLACE INTO ${t} (${C[t].join(',')}) VALUES (${C[t].map(() => '?').join(',')})`).bind(...C[t].map(k => o[k] === undefined ? null : o[k]))); }
-    for (let i = 0; i < ops.length; i += 50) await db.batch(ops.slice(i, i + 50)); }
-  const rest = Object.assign({}, req, { tables: Object.fromEntries(Object.entries(T).filter(([t]) => !C[t])), wipe: W.filter(t => !C[t]) });
-  if (mine.length && !Object.keys(rest.tables).length && !rest.wipe.length && !Array.isArray(req.items) && !req.settings) return { ok: true, n: 0 };
-  return _i.call(this, db, rest);
-}; }
+/* backupAll: lf_case / lf_img folded into finance/021-pros2.js */
+/* importAll: lf_case / lf_img folded into finance/021-pros2.js */

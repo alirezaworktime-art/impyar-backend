@@ -33,3 +33,26 @@
 /* ---------- m38 (owner, 2026-11-17): a surgery appointment marked «نیامد» / «لغو» while its patient still waits in the surgery cartable (referred, no
    session recorded) takes the patient back to booking, exactly like «امروز جراحی نشد». Only for the appointment(s) that this referral itself closed. ---------- */
 (step2 batch 6: its only code, the apptSet0 wrapper, was folded into apptSet0 in core/003-fix5.js)
+
+## manager/061-pf1.js
+
+/* ---- pf1 (owner, 2026-11-06): speed for 10,000 files without changing results —
+   (1) the file-number check uses its index (SQLite does not pick the partial JSON index by itself: 220 ms → 0 ms);
+   (2) the manager dashboard gets compact data: payments summed per day, only waiting cheques that are late (plus one total),
+   only open lab orders, plan rows as arrays with a string table; appointments / tasks (unused by the dashboard) are dropped.
+   The client rebuilds the old shape, so the dashboard code and its numbers stay exactly the same. ---- */
+(step2 batch 7: its only code, the stats replacement, became the body of stats in core/003-fix5.js)
+
+## manager/121-m49a.js
+
+/* ---------- m49a (owner, 2026-11-18): manager report «ایمپلنت‌های مصرفی» — each row carries the file id and the kind of the fixture
+   (rs: new = placed, redo = re-implant, fail = early failure), read from the surgery session of that tooth (plans.surg; paper files have sessions too).
+   The second fixture placed in the same session after an early failure counts as placed. ---------- */
+(step2 batch 7: its only code, the m1Rep wrapper, was folded into m1Rep in finance/084-m5.js)
+
+## tasks/130-m53b.js
+
+/* ---------- m53b (owner, 2026-11-18): tidy-up of m53a after the second audit:
+   the «nodis» task also closes by itself 60 days after the last surgery day (when no cost difference is open) — nobody discharges that late;
+   «pweek» (call one week after delivery) closes when it is 30 days overdue, like «numb» and «week». ---------- */
+(step2 batch 7: its only code, the m53Tick wrapper, was folded into m53Tick in tasks/129-m53a.js)

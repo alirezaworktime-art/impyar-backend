@@ -62,4 +62,4 @@ async function oc3Plan(db, req, by, now) {
   if (r && r.ok && op === 'load') { r.secs = OC3_SECS; r.pros = OC3_PROS; }
   return r; }; }
 /* the new table goes with the backup (data.json for the Cloudflare restore) */
-{ const _b = backupAll; backupAll = async function (db) { const r = await _b.apply(this, arguments); try { await oc3Init(db); r.tables.oc_plan = (await db.prepare('SELECT * FROM oc_plan').all()).results; } catch (e) { r.tables.oc_plan = []; } return r; }; }
+/* backupAll: oc_plan folded into finance/021-pros2.js */

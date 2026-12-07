@@ -107,7 +107,10 @@ async function setSettings(db, s, role) {
   await kvSet(db, 'sver', String(Date.now())).run();
   for (const [r, pw] of NEWPW) await kvSet(db, 'pw:' + r, await p7Hash(pw)).run();
   PW_CACHE.clear(); /* sec8 AR3 */
-  return { ok: true, settings: await settings(db) };
+  const r14 = { ok: true, settings: await settings(db) };
+  /* m14: names in the settings lists become finance payees; settings tariffs → fin_svc */
+  try { r14.m14 = await m14Sync(db); } catch (e) { console.error('m14 sync', e && e.message); }
+  return r14;
 }
 function cleanCatalog(c) {
   const t = (v, n) => String(v == null ? '' : v).trim().slice(0, n);

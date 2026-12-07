@@ -80,13 +80,7 @@ async function fx7aUndTidy(db, id, lost) {
   return out; }; }
 /* history titles */
 Object.assign(EV_CAT, { fx7aLeft: 'plan', fx7aBack: 'plan', fx7aName: 'plan' });
-{ const _et7 = evTitle; evTitle = async function (db, req, out) {
-  const a = req && req.action;
-  if (a === 'queueOpen' && (req._role === 'consultant')) return ['مشاور پرونده را باز کرد', ''];
-  if (a === 'fx7aLeft') return ['بیمار رفت؛ به پیگیری مردد رفت', [out && out.from ? 'از ' + (out.from === 'waiting' || out.from === 'reviewing' ? 'کارتابل پزشک طرح درمان' : 'کارتابل مشاور') : '', tcut(req.note, 300)].filter(Boolean).join(' · ')];
-  if (a === 'fx7aBack') return ['مشاور طرح را به پزشک طرح درمان برگرداند', tcut(req.note, 400)];
-  if (a === 'fx7aName') return ['نام بیمار ثبت شد', tcut(req.name, 200)];
-  return _et7.apply(this, arguments); }; }
+/* evTitle: folded into tasks/018-flow4.js */
 /* R4: reception «بیمار رفت» — a patient in the plan doctor's or the consultant's cartable becomes undecided with a phone follow-up tomorrow */
 async function fx7aLeft(db, req, role) {
   if (role !== 'staff' && role !== 'consultant') return { ok: false, error: 'این کار با ورود منشی است.' };

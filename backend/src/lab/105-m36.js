@@ -90,9 +90,4 @@ async function m36Assign(db, req, s) {
   return { ok: true };
 }
 /* an employee who is switched off no longer holds waiting steps */
-{ const _u = userSave; userSave = async function (db, req) {
-  const r = await _u.apply(this, arguments);
-  try { const u = (req && req.u) || {}; if (r && r.ok && u.id && u.role === 'lab' && (u.active === false || u.active === 0)) {
-    const x = await db.prepare(`UPDATE lab_step SET asg=NULL, asg_name=NULL WHERE asg=? AND st='pend' AND lab IN (SELECT id FROM labs WHERE st IN ('new','recv','making','redo'))`).bind(String(u.id)).run();
-    if (x.meta && x.meta.changes) await db.batch([lbump(db), bump(db)]); } } catch (e) { console.error('m36 userSave', e && e.message); }
-  return r; }; }
+/* userSave: folded into core/003-fix5.js */

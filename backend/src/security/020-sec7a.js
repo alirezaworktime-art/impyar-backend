@@ -30,6 +30,17 @@ async function p7Kv(db) {
 }
 /* login: hardcoded hash (only while the manager has not set that role's password), then kv role passwords, then personal accounts by tag */
 async function p7Login(db, pw) {
+  /* m42 */ await m42Init(db);
+  let r = await p7LoginCore.apply(this, arguments);
+  /* m20: observer «Nazer» (role lfnazer) — until the manager sets its password, the first password of user «doctor» of the lab-feedback section opens it */
+  if (!(r && r.role)) { try { const s = String(pw || ''); if (s.startsWith('lf|nazer|')) { const K = await p7Kv(db); if (!K.lfnazer) { const alt = 'lf|doctor|' + s.slice(9); if (await p7Check(alt, LF_DEF.lfdoc, await sha('ipk|' + alt))) r = { role: 'lfnazer', user: null }; } } } catch (e) { } }
+  /* m42: a shared password that is switched off no longer opens its cartable; a personal account carries all its roles */
+  if (r && r.role && !r.user) { if (M42_SHARED.includes(r.role) && (await m42Off(db))[r.role]) return { role: '', user: null }; return r; }
+  if (r && r.user) { const u = await db.prepare('SELECT role, roles FROM users WHERE id=?').bind(r.user.id).first(); const R = u ? m42Roles(u) : [r.role]; r.user.roles = R.length ? R : [r.role]; if (!r.user.roles.includes(r.role)) r.role = r.user.roles[0]; }
+  return r;
+}
+/* the original p7Login body (only called by p7Login above) */
+async function p7LoginCore(db, pw) {
   const h = await sha('ipk|' + pw), K = await p7Kv(db);
   let role = PW_HASH[h] || '';
   if (role && K[role]) role = '';

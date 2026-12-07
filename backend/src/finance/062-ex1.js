@@ -28,14 +28,6 @@ async function ex1Apply(db, o, req, ctx) {
 async function ex1Hol(db) { try { const s = parse(await kvGet(db, 'settings'), {}) || {}; return Array.isArray(s.holidays) ? s.holidays.filter(isDay) : []; } catch (e) { return []; } }
 function ex1Shift(due, HOL) { if (!isDay(due)) return due; let n = 0; while (n++ < 12 && (new Date(due + 'T12:00:00Z').getUTCDay() === 5 || (HOL || []).includes(due))) due = tehranDay(Date.parse(due + 'T12:00:00Z') + 864e5); return due; }
 /* d) backup copy check: the nightly job asks the Cloudflare copy for its row counts (same import key, nothing written) */
-{ const _i = importAll; importAll = async function (db, req) {
-  if (Array.isArray(req.count)) { const out = {}; for (const t of req.count.slice(0, 120)) { if (!/^[a-z_]{2,40}$/.test(String(t))) continue; try { const r = await db.prepare(`SELECT count(*) AS n FROM ${t}`).first(); out[t] = Number(r && r.n) || 0; } catch (e) { out[t] = null; } } return { ok: true, counts: out }; }
-  return _i.apply(this, arguments); }; }
+/* importAll: the row-count check folded into finance/021-pros2.js */
 /* d2) the nightly copy sends oc_plan (other clinics' treatment plans) but the import never stored it — found by the new count check */
-{ const _i2 = importAll; importAll = async function (db, req) {
-  const T = req.tables || {}; const rows = Array.isArray(T.oc_plan) ? T.oc_plan : null; const wipe = Array.isArray(req.wipe) && req.wipe.includes('oc_plan');
-  const r = await _i2.apply(this, arguments);
-  if (r && r.ok && (rows || wipe)) { try { const C = ['id', 'clinic', 'pat', 's', 'note', 'at', 'by', 'upd', 'st']; const ops = []; if (wipe) ops.push(db.prepare('DELETE FROM oc_plan'));
-    (rows || []).filter(x => x && x.id).forEach(x => ops.push(db.prepare(`INSERT OR REPLACE INTO oc_plan (${C.join(',')}) VALUES (${C.map(() => '?').join(',')})`).bind(...C.map(c => x[c] === undefined ? null : x[c]))));
-    if (ops.length) await db.batch(ops); } catch (e) { console.error('ex1 oc_plan import', e && e.message); } }
-  return r; }; }
+/* importAll: oc_plan import folded into finance/021-pros2.js */

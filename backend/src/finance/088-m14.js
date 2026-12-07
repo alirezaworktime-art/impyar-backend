@@ -16,10 +16,7 @@ async function m14Sync(db) {
   for (let i = 0; i < ops.length; i += 80) await db.batch(ops.slice(i, i + 80));
   return { payees: add.length, prices: np };
 }
-setSettings = (orig => async function (db, s, role) {
-  const r = await orig.apply(this, arguments);
-  if (r && r.ok) { try { r.m14 = await m14Sync(db); } catch (e) { console.error('m14 sync', e && e.message); } }
-  return r; })(setSettings);
+/* setSettings: m14Sync after a saved settings change folded into core/001-core2.js */
 async function m14Cat(db, req, role) {
   if (role !== 'manager') return { ok: false, error: 'این بخش با ورود مدیر است.' };
   await finInit(db); const [sv, pe, fe] = await db.batch([db.prepare('SELECT * FROM fin_svc ORDER BY ord, name'), db.prepare('SELECT * FROM fin_payee ORDER BY ord, name'), db.prepare('SELECT * FROM fin_fee')]);

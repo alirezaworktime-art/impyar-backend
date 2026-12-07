@@ -1,5 +1,23 @@
 /* ---- m5 (owner 2026-11-10): «مالی» — implants used in the period: date, patient, file number, tooth, brand, system, diameter, length (fixtures that went back to the store are taken off) */
-async function m1Rep(db,req,role) {
+async function m1Rep(db, req, role) {
+  const r = await m1RepCore(db, req, role);
+  /* m49a: each implant row carries the kind of the fixture (rs: new / redo / fail), read from the surgery session of that tooth */
+  try { if (r && r.ok && r.imp && Array.isArray(r.imp.rows) && r.imp.rows.length) {
+    const ids = [...new Set(r.imp.rows.map(x => x.id).filter(Boolean))], M = {};
+    for (let i = 0; i < ids.length; i += 80) { const part = ids.slice(i, i + 80);
+      const q = await db.prepare('SELECT id, surg FROM plans WHERE id IN (' + part.map(() => '?').join(',') + ')').bind(...part).all();
+      for (const p of (q.results || [])) { const sg = parse(p.surg, null), T = M[p.id] = {};
+        ((sg && sg.sessions) || []).forEach(ss => { const d = String((ss && ss.at) || '').slice(0, 10); Object.keys((ss && ss.imp) || {}).forEach(k => { const m = ss.imp[k] || {}, kk = String(k).replace(/b+$/, ''); (T[kk] = T[kk] || []).push({ d, rs: m.rs === 'fail' ? 'fail' : (m.rs === 'redo' || Number(m.ri) > 0) ? 'redo' : 'new' }); }); }); } }
+    r.imp.rows.forEach(x => { let rs = x.fail && !x.second ? 'fail' : 'new'; const L = (M[x.id] || {})[x.tooth];
+      if (L && L.length) { let best = L[0], bd = Infinity; const t0 = Date.parse(x.day); L.forEach(c => { const dd = Math.abs(Date.parse(c.d) - t0); if (dd < bd) { bd = dd; best = c; } }); rs = best.rs; }
+      if (x.second) rs = 'new'; x.rs = rs; });
+  } } catch (e) { console.error('m49a imp', e && e.message); }
+  return r;
+}
+/* the ops of m1Rep (m35, m33) and the original m1Rep body (only called by m1Rep above) */
+async function m1RepCore(db,req,role) {
+  /* m35: doctor-share report */ if (req && req.op === 'drRxc') return m35RxcSet(db, req, role); if (req && /^dr(Rep|Map|MapSave)$/.test(String(req.op || ''))) return m35Op(db, req, role);
+  /* m33: patient info / delete / trash / restore */ if (req && /^pt(Info|Del|Trash|Rest)$/.test(String(req.op || ''))) return m33Op(db, req, role);
   const r = await m1Rep0(db, req, role); if (!r || !r.ok) return r;
   try {
     const q = await db.prepare(`SELECT m.id, m.day, m.at, m.type, m.delta, m.note, m.ref, m.refName, m.item, i.b, i.sys, i.d, i.l, CASE WHEN json_valid(p.data) THEN COALESCE(json_extract(p.data,'$.h.file'), json_extract(p.data,'$.h.pfile')) END fno, p.name pname FROM inv_moves m JOIN inv_items i ON i.id=m.item LEFT JOIN plans p ON p.id=m.ref WHERE i.kind='fix' AND m.type IN ('use','ret') AND COALESCE(m.ref,'')<>'' AND m.day>=? AND m.day<=? ORDER BY m.day, m.at`).bind(r.from, r.to).all();

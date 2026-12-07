@@ -143,10 +143,30 @@ async function fileDel(db, req) {
 /* ---- personal accounts (manager) and the change log ---- */
 const USER_ROLES = ['doctor', 'consultant', 'staff', 'surgery', 'lab', 'inventory', 'manager', 'accountant'];
 async function userList(db) {
+  /* m42 */ await m42Init(db);
   const { results } = await db.prepare('SELECT id, name, role, active, created, upd, by, lab, CASE WHEN ph IS NOT NULL AND ph<>\'\' THEN 1 ELSE 0 END hp FROM users ORDER BY active DESC, role, name').all();
-  return { ok: true, items: results };
+  const r = { ok: true, items: results };
+  /* m42: each row carries all its roles */
+  try { const m = new Map((await db.prepare('SELECT id, role, roles FROM users').all()).results.map(u => [u.id, m42Roles(u)])); (r.items || []).forEach(x => { x.roles = m.get(x.id) || [x.role]; }); } catch (e) { console.error('m42 list', e && e.message); }
+  return r;
 }
 async function userSave(db, req) {
+  /* m42: one person may hold several roles (u.roles); the main role is lab when lab is among them */
+  await m42Init(db); const u = (req && req.u) || {}; let roles = null;
+  if (Array.isArray(u.roles)) { roles = [...new Set(u.roles.filter(x => USER_ROLES.includes(x)))]; if (!roles.length) return { ok: false, error: 'دست‌کم یک نقش انتخاب کنید.' };
+    u.role = roles.includes('lab') ? 'lab' : roles[0]; }
+  const r = await userSaveCore(db, req);
+  /* m36: an employee who is switched off no longer holds waiting steps */
+  try { const u = (req && req.u) || {}; if (r && r.ok && u.id && u.role === 'lab' && (u.active === false || u.active === 0)) {
+    const x = await db.prepare(`UPDATE lab_step SET asg=NULL, asg_name=NULL WHERE asg=? AND st='pend' AND lab IN (SELECT id FROM labs WHERE st IN ('new','recv','making','redo'))`).bind(String(u.id)).run();
+    if (x.meta && x.meta.changes) await db.batch([lbump(db), bump(db)]); } } catch (e) { console.error('m36 userSave', e && e.message); }
+  /* m42: store the roles */
+  try { if (r && r.ok && roles) { const row = u.id ? { id: String(u.id) } : await db.prepare('SELECT id FROM users WHERE name=? AND role=? ORDER BY created DESC LIMIT 1').bind(tcut(String(u.name || '').trim(), 60), u.role).first();
+    if (row) { await db.prepare('UPDATE users SET roles=? WHERE id=?').bind(JSON.stringify(roles), row.id).run(); PW_CACHE.clear(); } } } catch (e) { console.error('m42 save', e && e.message); return { ok: false, error: 'نقش‌ها ذخیره نشد. دوباره تلاش کنید.' }; }
+  return r;
+}
+/* the original userSave body (only called by userSave above) */
+async function userSaveCore(db, req) {
   const u = req.u || {}, name = tcut(String(u.name || '').trim(), 60), role = USER_ROLES.includes(u.role) ? u.role : '', pw = String(u.pw || ''), now = nowIso();
   if (name.length < 2) return { ok: false, error: 'نام را کامل بنویسید.' };
   if (!role) return { ok: false, error: 'نقش را انتخاب کنید.' };
@@ -170,6 +190,22 @@ async function userSave(db, req) {
 }
 const AUDIT_SKIP = { labOrder: 1, labRet: 1, mgrReport: 1, invReport: 1, finCatalog: 1, finInvList: 1, finSuggest: 1, finJournal: 1, finTrial: 1, finLedger: 1, finParties: 1, finPayee: 1, finStatements: 1, finDash: 1, finProfit: 1, finTax: 1, finPayroll: 1, finChqoList: 1, finSync: 1, intakeGet: 1, intakeSubmit: 1, rxGet: 1, winback: 1, attMe: 1, attReport: 1, perf: 1, cashDay: 1, accReport: 1, ping: 1, list: 1, get: 1, queue: 1, apptList: 1, prosList: 1, labList: 1, invGet: 1, stats: 1, fileGet: 1, userList: 1, auditList: 1, backup: 1, patient: 1, import: 1 };
 async function auditLog(db, req, out) {
+  /* lab8: lab rows carry the person and the step (shared password = «رمز مشترک لاب»); reads are not logged */
+  if (req && req._role) {
+    const a = req.action, lab = req._role === 'lab' || req._role === 'manager';
+    if (a === 'lab5' && L8_RO[String(req.op || '')]) return;
+    if (lab && (a === 'lab5' || a === 'labStep' || a === 'labStart' || a === 'lab4New' || a === 'labSet' || (a === 'labFile' && ['begin', 'del'].includes(req.op)) || (a === 'labDefs' && (req.op || 'get') !== 'get'))) {
+      if (!out || out.ok === false || out.same || out.stale) return;
+      const w = await l8Who(db, req), s = {}, put = (k, v) => { if (v !== undefined && v !== null && v !== '') s[k] = v; };
+      put('op', tcut(req.op, 20)); put('st', tcut(req.st, 20));
+      if (req.sid) { const st = await db.prepare('SELECT dname, idx FROM lab_step WHERE id=?').bind(String(req.sid)).first(); put('step', st ? st.dname : ''); put('stepNo', st ? st.idx + 1 : ''); }
+      put('note', tcut(req.text || req.note || req.reason, 80)); put('uid', tcut(req.uid, 40)); put('dept', tcut(req.dept, 10)); put('box', tcut(req.box, 10)); put('file', a === 'labFile' ? tcut(req.name, 60) : '');
+      if (req.x && req.x.name) put('name', tcut(req.x.name, 60)); if (req.order && typeof req.order === 'object') put('teeth', (req.order.teeth || []).length); if (req.wt) put('wt', tcut(req.wt, 10)); if (req.from !== undefined && req.from !== '') put('from', tcut(req.from, 4));
+      const target = tcut(req.lid || req.id || req.fid || (out && out.id) || '', 60);
+      await db.prepare('INSERT INTO audit (at,user,role,action,target,info,ip) VALUES (?,?,?,?,?,?,?)').bind(nowIso(), tcut(w.name, 60), req._role, tcut(a, 30), target, JSON.stringify(s).slice(0, 700), tcut(req._ip, 60)).run();
+      return;
+    }
+  }
   if (!req || !req._role || AUDIT_SKIP[req.action] || (req.action === 'invPo' && !['new', 'cancel'].includes(req.op)) || (req.action === 'invFin' && req.op !== 'costSave') || (req.action === 'labFile' && !['begin', 'del'].includes(req.op)) || (req.action === 'labDefs' && (req.op || 'get') === 'get') || (req.action === 'settings' && !(req.settings && typeof req.settings === 'object'))) return;
   if (!out || out.ok === false || out.same || out.stale) return;
   const s = {}, put = (k, v) => { if (v !== undefined && v !== null && v !== '') s[k] = v; };
@@ -631,20 +667,22 @@ async function patientView(db, req) {
 }
 
 /* ---- manager dashboard ---- */
+/* pf1: compact dashboard data — payments summed per day, only late waiting cheques (plus one total), only open lab orders, plan rows as arrays with a string table; the client rebuilds the old shape */
 async function stats(db) {
-  const [pl, py, lb, ap, tk] = await db.batch([
+  const td = tehranDay();
+  const [pl, ok, cq, lb] = await db.batch([
     db.prepare('SELECT id, status, createdAt, doneAt, total, queue, surgN, settle, data, surg, pros, lost FROM plans'),
-    db.prepare('SELECT plan, kind, amount, due, st, at FROM pays'),
-    db.prepare('SELECT plan, st, due, created, upd, name FROM labs'),
-    db.prepare(`SELECT day, kind, st FROM appts WHERE day>=?`).bind(addDays(-400)),
-    db.prepare(`SELECT kind, due, done FROM tasks WHERE done=0`)]);
+    db.prepare("SELECT (kind='chq') c, CASE WHEN kind='chq' THEN due ELSE substr(at,1,10) END d, SUM(amount) s FROM pays WHERE st='ok' GROUP BY 1, 2"),
+    db.prepare("SELECT due, amount, plan FROM pays WHERE kind='chq' AND st='wait' ORDER BY rowid"),
+    db.prepare("SELECT st, due, name, plan FROM labs WHERE st IS NULL OR st NOT IN ('done','cancel') ORDER BY rowid")]);
+  const S = [], SI = new Map(), si = v => { if (v === undefined) return -1; const k = v === null ? '\u0000null' : String(v); let i = SI.get(k); if (i === undefined) { i = S.length; S.push(v); SI.set(k, i); } return i; };
   const plans = pl.results.map(o => {
     const d = parse(o.data, {}), h = d.h || {}, sg = parse(o.surg, null) || {}, pr = parse(o.pros, null) || {}, lost = parse(o.lost, null);
     const imp = (sg.sessions || []).reduce((a, s) => a + Object.keys(s.imp || {}).length, 0);
-    return { id: o.id, st: o.status, c: o.createdAt || '', d: o.doneAt || '', t: Number(o.total) || 0, q: o.queue || '', b: d.brand || '', doc: h.doc || '', asst: h.asst || '', city: h.city || '', ref: h.ref || '',
-      sn: Number(o.surgN) || 0, sf: sg.finishedAt || '', s1: ((sg.sessions || [])[0] || {}).savedAt || '', diff: Number(sg.diff) || 0, imp, ps: pr.stage || '', pa: pr.at || '', lr: lost ? (lost.cr || lost.r || '') : '', la: lost ? lost.at : '' };
+    return [si(o.status), si(o.createdAt || ''), si(o.doneAt || ''), Number(o.total) || 0, si(d.brand || ''), si(h.doc || ''), si(h.ref || ''), si(h.city || ''), Number(o.surgN) || 0, si(pr.stage || ''), si(((sg.sessions || [])[0] || {}).savedAt || ''), imp, Number(sg.diff) || 0, si(lost ? (lost.cr || lost.r || '') : ''), si(lost ? lost.at : '')];
   });
-  return { ok: true, at: nowIso(), today: tehranDay(), plans, pays: py.results, labs: lb.results, appts: ap.results, tasks: tk.results };
+  let wait = 0; const late = []; for (const p of cq.results) { if (p.due < td) late.push([p.due, p.amount, p.plan]); else wait += Number(p.amount) || 0; }
+  return { ok: true, v: 2, at: nowIso(), today: td, S, plans, okd: ok.results.map(r => [r.c ? 1 : 0, r.d, r.s]), late, wait, labs: lb.results.map(l => [l.st, l.due, l.name, l.plan]) };
 }
 
 /* ---------- surgery day ---------- */

@@ -51,6 +51,12 @@ async function evPlanOf(db, req, out) {
   return '';
 }
 async function evTitle(db, req, out) {
+  /* fix7a: history titles (consultant opens; fx7aLeft / fx7aBack / fx7aName) */
+  const a7 = req && req.action;
+  if (a7 === 'queueOpen' && (req._role === 'consultant')) return ['مشاور پرونده را باز کرد', ''];
+  if (a7 === 'fx7aLeft') return ['بیمار رفت؛ به پیگیری مردد رفت', [out && out.from ? 'از ' + (out.from === 'waiting' || out.from === 'reviewing' ? 'کارتابل پزشک طرح درمان' : 'کارتابل مشاور') : '', tcut(req.note, 300)].filter(Boolean).join(' · ')];
+  if (a7 === 'fx7aBack') return ['مشاور طرح را به پزشک طرح درمان برگرداند', tcut(req.note, 400)];
+  if (a7 === 'fx7aName') return ['نام بیمار ثبت شد', tcut(req.name, 200)];
   const a = req.action, d = (req.record && req.record.data) || {};
   switch (a) {
     case 'queueAdd': return ['پذیرش شد', [req.patient && req.patient.city ? 'شهر ' + req.patient.city : '', req.patient && req.patient.ref ? 'معرف: ' + req.patient.ref : ''].filter(Boolean).join(' · ')];
@@ -116,6 +122,8 @@ async function events(db, req, role) {
   let items = r.results.map(e => Object.assign(e, { who: e.user || EV_RL[e.role] || e.role, canUndo: e.canUndo && !e.undone && Date.now() - Date.parse(e.at) < 864e5 ? 1 : 0 }));
   if (role === 'doctor' || role === 'surgery') items = items.filter(e => e.cat !== 'fin').map(e => Object.assign(e, { title: sec6Money(e.title), detail: sec6Money(e.detail) }));
   if (!['staff', 'consultant', 'doctor'].includes(role)) items.forEach(e => { e.canUndo = 0; });
+  /* fix6a: only the newest change of a patient can be undone */
+  { const nw = await f6Newest(db, String(req.id || '')); items.forEach(x => { if (!nw || x.id !== nw.id) x.canUndo = 0; }); }
   return { ok: true, items };
 }
 /* snapshot around a mutation, so it can be undone as a whole */
@@ -141,6 +149,9 @@ async function apptSet2(db, req) {
   return out;
 }
 async function evUndo(db, req) {
+  /* fix6a: only the newest change of a patient can be undone */
+  { const e6 = await db.prepare('SELECT id, plan, undone FROM events WHERE id=?').bind(String(req.eid || '')).first();
+    if (e6 && e6.plan && !e6.undone) { const nw = await f6Newest(db, e6.plan); if (nw && nw.id !== e6.id) return { ok: false, error: 'بعد از این مورد تغییر دیگری برای همین بیمار ثبت شده است؛ فقط آخرین تغییر را می‌شود برگرداند.' }; } }
   const e = await db.prepare('SELECT * FROM events WHERE id=?').bind(String(req.eid || '')).first();
   if (!e || !e.undo) return { ok: false, error: 'این مورد قابل برگرداندن نیست.' };
   if (e.undone) return { ok: false, error: 'قبلاً برگردانده شده است.' };

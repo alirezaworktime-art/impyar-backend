@@ -18,16 +18,7 @@ queue = (orig => async function (db, ver, role) {
 })(queue);
 /* history: only the newest change of a patient can be undone */
 async function f6Newest(db, plan) { return db.prepare(`SELECT id FROM events WHERE plan=? AND undone=0 AND kind<>'evUndo' ORDER BY at DESC, rowid DESC LIMIT 1`).bind(plan).first(); }
-evUndo = (orig => async function (db, req) {
-  const e = await db.prepare('SELECT id, plan, undone FROM events WHERE id=?').bind(String(req.eid || '')).first();
-  if (e && e.plan && !e.undone) { const nw = await f6Newest(db, e.plan); if (nw && nw.id !== e.id) return { ok: false, error: 'بعد از این مورد تغییر دیگری برای همین بیمار ثبت شده است؛ فقط آخرین تغییر را می‌شود برگرداند.' }; }
-  return orig(db, req);
-})(evUndo);
-events = (orig => async function (db, req, role) {
-  const out = await orig.apply(this, arguments);
-  if (out && out.ok && Array.isArray(out.items)) { const nw = await f6Newest(db, String(req.id || '')); out.items.forEach(x => { if (!nw || x.id !== nw.id) x.canUndo = 0; }); }
-  return out;
-})(events);
+/* evUndo, events: newest-only undo folded into tasks/018-flow4.js */
 /* delivery while the lab is still making an order: ask first (the reply «F6LAB|n|…» opens a confirmation; «labAck» continues) */
 async function f6DelivAsk(db, req) {
   const a = req.action; let plan = '';
