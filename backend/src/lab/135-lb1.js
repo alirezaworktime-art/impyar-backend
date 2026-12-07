@@ -13,9 +13,6 @@ async function lbEnsure(db, id, by, redo) {
   if (r && r.ok) await dm3Book(db, o, pr, addDays(7));
   return r && r.ok ? r.id : '';
 }
-{ const _a = prosSess; prosSess = async function (db, req) { const r = await _a.apply(this, arguments); try { if (r && r.ok && req && req.id) { const lid = await lbEnsure(db, req.id, tcut(req.by, 60) || 'پزشک', req.result === 'redo'); if (lid) r.lb = lid; } } catch (e) { } return r; }; }
-{ const _a = prosSet; prosSet = async function (db, req) { const r = await _a.apply(this, arguments); try { if (r && r.ok && req && req.id) await lbEnsure(db, req.id, tcut(req.by, 60) || 'پزشک', false); } catch (e) { } return r; }; }
-{ const _a = prosAct; prosAct = async function (db, req) { const r = await _a.apply(this, arguments); try { if (r && r.ok && req && req.id) await lbEnsure(db, req.id, tcut(req.by, 60) || 'پزشک', req.op === 'redo'); } catch (e) { } return r; }; }
 async function lb(db, req, role) {
   if (role !== 'staff' && role !== 'manager') return { ok: false, error: 'پیگیری لابراتوار با منشی و مدیر است.' };
   const op = String(req.op || ''), td = tehranDay(), now = nowIso(), by = req._user ? req._user.name : (role === 'manager' ? 'مدیر' : 'منشی');

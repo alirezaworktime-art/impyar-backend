@@ -17,8 +17,22 @@ async function surgSave(db, req) {
   if (r && r.ok !== false) await p5AfterSurg(db, req).catch(e => console.error('p5AfterSurg', e && e.message));
   return r;
 }
-/* a new surgery session re-places failed abutments: close the pending partial failure and its re-implant task */
+/* p5AfterSurg: fix7c around p5AfterSurgCore = the pa5 base. A3: re-implant after a partial failure — the tooth is back on the chart; a delivered case reopens at «ترمیم و جوش خوردن» */
 async function p5AfterSurg(db, req) {
+  const o0 = await getRow(db, req.id), p0 = o0 ? parse(o0.pros, null) : null;
+  await p5AfterSurgCore(db, req);
+  if (!p0 || !Array.isArray(p0.fails)) return;
+  const o = await getRow(db, req.id), pr = parse(o.pros, null); if (!pr || !Array.isArray(pr.fails)) return;
+  const ended = pr.fails.filter((f, i) => f.res === 'reimp' && f.end && !(p0.fails[i] && p0.fails[i].end)); if (!ended.length) return;
+  pr.map = pr.map || {}; const teeth = [];
+  ended.forEach(f => { (f.teeth || []).forEach(k => { teeth.push(k); if (!pr.map[k]) pr.map[k] = (f.map && f.map[k]) || 'a'; }); });
+  const now = nowIso();
+  if (pr.stage === 'done') { pr.stage = 'heal'; pr.at = now; delete pr.after; delete pr.wait; pr.reimp = teeth; const tk = await db.prepare(`SELECT due FROM tasks WHERE plan=? AND done=0 AND kind IN ('uncover','impr') ORDER BY due LIMIT 1`).bind(o.id).first(); pr.ready = tk ? tk.due : addMonths(4); }
+  pr.log = (pr.log || []).concat([{ k: pr.stage, at: now, by: tcut((req.session || {}).by, 60), note: 'کاشت دوباره — دندان ' + teeth.join('، ') + (pr.stage === 'heal' ? '؛ پروتز این دندان‌ها از اول' : '؛ این دندان‌ها دوباره در «پایه و پونتیک»') }]).slice(-80);
+  await db.batch([db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id), bump(db)]);
+}
+/* a new surgery session re-places failed abutments: close the pending partial failure and its re-implant task */
+async function p5AfterSurgCore(db, req) {
   const o = await getRow(db, req.id); if (!o || !o.pros) return;
   const pr = parse(o.pros, null); if (!pr || !Array.isArray(pr.fails)) return;
   const placed = new Set(Object.keys((req.session || {}).imp || {})); if (!placed.size) return;
@@ -28,8 +42,38 @@ async function p5AfterSurg(db, req) {
   await db.batch([db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id), db.prepare(`UPDATE tasks SET done=1, doneAt=?, note=? WHERE plan=? AND done=0 AND kind='book' AND info='reimp'`).bind(now, 'کاشت دوباره انجام شد', o.id), bump(db)]);
 }
 const p5Months = v => { const n = parseInt(toEnD(v), 10); return n >= 1 && n <= 24 ? n : 3; };
-/* failure of some abutments while the rest of the prosthesis goes on (cont), and the re-implant date months ahead */
+/* prosAct0: fix7c around prosAct0Core = the pa5 base. R6 clinical decision by reception / consultant needs the doctor's name; W9 an in-flight case off its path; B2 the piece made meanwhile */
 async function prosAct0(db, req) {
+  const op = String(req.op || '');
+  if (['staff', 'consultant'].includes(req._role) && F7C_CLIN.includes(op)) {
+    const doc = tcut(String(req.doc || '').trim(), 50); if (doc.length < 2) return { ok: false, error: 'نام پزشکی را که این تصمیم را گرفت انتخاب کنید.' };
+    const who = tcut(req.by, 40); req.by = doc + (who && who !== doc ? ' (ثبت: ' + who + ')' : '');
+  }
+  let p0 = null;
+  if (['ok', 'redo', 'skip'].includes(op)) {
+    const o = await getRow(db, req.id); p0 = o ? parse(o.pros, null) : null;
+    if (p0 && PR2_TEST.includes(p0.stage) && !pr2Path(pr2Type(p0)).includes(p0.stage)) {
+      const was = p0.stage; p0.stage = 'tryin'; p0.log = (p0.log || []).concat([{ k: 'tryin', at: nowIso(), by: tcut(req.by, 60), note: 'مرحله‌ی «' + pr2L(was) + '» در مسیر «' + PR2_TL[pr2Type(p0)] + '» نیست؛ تست رزین' }]).slice(-80);
+      await db.batch([db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(p0), o.id), bump(db)]);
+    }
+  }
+  const r = await prosAct0Core(db, req);
+  if (r && r.ok && op === 'ok' && p0 && p0.pend) {
+    const o = await getRow(db, req.id), p = parse(o.pros, null) || {}, pd = p.pend || p0.pend, now = nowIso();
+    const l = await db.prepare('SELECT id, st, log FROM labs WHERE id=?').bind(String(pd.lid || '')).first();
+    if (p.stage === 'lab' && l && ['ready', 'done'].includes(l.st) && pr2Path(pr2Type(p)).includes(pd.to)) {
+      const ops = [];
+      if (l.st === 'done') { const lg = (parse(l.log, []) || []).filter(g => !(g.st === 'done' && g.at >= now.slice(0, 16))); ops.push(db.prepare(`UPDATE labs SET st='ready', log=? WHERE id=?`).bind(JSON.stringify(lg.slice(-80)), l.id), lbump(db)); }
+      p.stage = pd.to; p.at = now; delete p.after; delete p.pend; p.log = (p.log || []).concat([{ k: pd.to, at: now, by: tcut(req.by, 60), note: 'کار بعدی از قبل آماده بود' }]).slice(-80);
+      ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(p), o.id));
+      if (!(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='labready' AND done=0`).bind(o.id).first())) ops.push(taskIns(db, o, 'labready', tehranDay(), 'کار لابراتوار آماده است|' + (PR2_AK[pd.to] || 'tryin') + '|' + pd.to));
+      ops.push(bump(db)); await db.batch(ops); r.pros = p;
+    } else if (p.pend) { delete p.pend; await db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(p), o.id).run(); }
+  }
+  return r;
+}
+/* failure of some abutments while the rest of the prosthesis goes on (cont), and the re-implant date months ahead */
+async function prosAct0Core(db, req) {
   const op = String(req.op || '');
   if (op === 'fail' && req.cont) return p5FailCont(db, req);
   if (op === 'reimp') { const o = await getRow(db, req.id); const pr = o ? parse(o.pros, null) : null; if (pr && pr.stage !== 'fail' && Array.isArray(pr.fails) && pr.fails.some(f => f.cont && !f.end && !f.removed)) return p5ReimpCont(db, o, pr, req); }
@@ -79,7 +123,51 @@ async function p5FixReimpDue(db, id) {
   const m = pr.fail.months || 3, due = addMonths(m, tehranDay(pr.fail.removed)); pr.fail.due = due;
   await db.batch([db.prepare(`UPDATE tasks SET due=?, note=? WHERE plan=? AND done=0 AND kind='book' AND info='reimp'`).bind(due, 'کاشت دوباره · ' + pr2N(m) + ' ماه بعد از برداشتن', o.id), db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id), bump(db)]);
 }
-async function prosAct(db, req) { const r = await prosAct1(db, req); if (r && r.ok && (req.op === 'reimp' || (req.op === 'fail' && req.removed))) await p5FixReimpDue(db, String(req.id || '')).catch(e => console.error('p5 due', e && e.message)); return r; }
+/* prosAct: prosthesis actions. Layers folded in run order, outer first: lb1, m23 (1), m22 (5) resume, m22 (3) doc, ex1 stop, pl11; then the pa5 base
+   (prosAct1, then the re-implant due date). */
+async function prosAct(db, req) {
+  let r;
+  if (req && req.op === 'doc') {
+    /* m22, owner 2026-11-13: (3) hand the prosthesis over to another doctor */
+    const o = await getRow(db, String(req.id || '')); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+    const pr = parse(o.pros, null); if (!pr || !pr.stage) return { ok: false, error: 'برای این بیمار پرونده‌ی پروتز باز نشده است.' };
+    const doc = tcut(String(req.doc || '').trim(), 80), why = tcut(String(req.note || '').trim(), 200), by = tcut(req.by, 60) || '';
+    if (doc.length < 2) return { ok: false, error: 'پزشک تازه را انتخاب کنید.' };
+    const h = (parse(o.data, {}) || {}).h || {}, from = (pr.pdoc && pr.pdoc.name) || h.doc || '';
+    if (from === doc) return { ok: false, error: 'پروتز این بیمار همین حالا با «' + doc + '» است.' };
+    if (why.length < 3) return { ok: false, error: 'دلیل واگذاری را بنویسید.' };
+    const now = nowIso(); pr.pdoc = { name: doc, from, at: now, by, note: why };
+    pr.pdocs = (Array.isArray(pr.pdocs) ? pr.pdocs : []).concat([pr.pdoc]).slice(-20);
+    pr.log = (pr.log || []).concat([{ k: pr.stage, at: now, by, note: 'واگذاری ادامه‌ی پروتز' + (from ? ' از «' + from + '»' : '') + ' به «' + doc + '» — ' + why }]).slice(-80);
+    await db.batch([db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id), bump(db)]);
+    r = { ok: true, pros: pr, evt: ['واگذاری پروتز به پزشک دیگر', (from ? from + ' ← ' : '') + doc + ' · ' + why] };
+  } else {
+    /* ex1, owner decisions of 16 Aban 1405: «ادامه نمی‌دهد» (op stop) with money still owed asks first (EX1|…); the owed amount is waived or a collect task is made after */
+    const stop = String(req.op || '') === 'stop'; let o;
+    if (stop) {
+      o = await getRow(db, req.id);
+      if (o) { const pr = parse(o.pros, null); if (pr && pr.stage === 'pause' && !(pr.pause && pr.pause.stop)) { const owe = await ex1Owe(db, o); if (owe > 0) { if (!ex1Valid(req.ex1)) return { ok: false, error: 'EX1|' + owe + '|' + (o.name || '') }; req._ex1owe = owe; } } }
+    }
+    /* pl11, owner 2026-11-05: a patient «فقط ایمپلنت» has no prosthesis here */
+    try { const o = await getRow(db, String((req && req.id) || '')); if (o && pl11IO(o)) return { ok: false, error: 'این بیمار «فقط ایمپلنت» است؛ پروتز در جای دیگر انجام می‌شود.' }; } catch (e) { }
+    /* pa5: the legacy full failure — the re-implant task lands months ahead */
+    r = await prosAct1(db, req); if (r && r.ok && (req.op === 'reimp' || (req.op === 'fail' && req.removed))) await p5FixReimpDue(db, String(req.id || '')).catch(e => console.error('p5 due', e && e.message));
+    if (stop && r && r.ok && req._ex1owe) await ex1Apply(db, o, req, 'ادامه ندادن درمان پروتز').catch(e => console.error('ex1 apply', e && e.message));
+  }
+  /* m22, owner 2026-11-13: (5) lab ↔ prosthesis — resumed at a test / delivery with a ready lab order → the «کار لابراتوار آماده» task */
+  try { if (r && r.ok && req && req.op === 'resume') { const o = await getRow(db, String(req.id || '')), pr = o ? parse(o.pros, null) : null;
+    if (o && pr && (PR2_TEST.includes(pr.stage) || pr.stage === 'deliv') && (await m22OpenLabs(db, o.id)).some(l => l.st === 'ready') && !(await db.prepare("SELECT id FROM tasks WHERE plan=? AND kind='labready' AND done=0").bind(o.id).first()))
+      await db.batch([taskIns(db, o, 'labready', tehranDay(), 'کار لابراتوار آماده است|' + (PR2_AK[pr.stage] || 'tryin') + '|' + pr.stage), bump(db)]); } } catch (e) { console.error('m22 resume', e && e.message); }
+  /* m23, owner 2026-11-13: (1) pause / resume / stop of the prosthesis is noted on the open lab orders */
+  try { const op = req && req.op; if (r && r.ok && (op === 'pause' || op === 'resume' || op === 'stop')) { const plan = String(req.id || ''), now = nowIso(), by = tcut(req.by, 60) || '', ops = [];
+    const o = await getRow(db, plan), ps = o ? ((parse(o.pros, null) || {}).pause || {}) : {};
+    const txt = op === 'pause' ? 'پروتز بیمار متوقف شد' + (ps.until ? '؛ تماس دوباره ' + pr2J(ps.until) : '') + (ps.note ? ' — ' + ps.note : '') + ' (ساخت به تشخیص لابراتوار)' : op === 'stop' ? 'بیمار درمان پروتز را ادامه نمی‌دهد' : 'درمان پروتز بیمار ادامه پیدا کرد';
+    for (const l of (await db.prepare("SELECT id, st, log FROM labs WHERE plan=?").bind(plan).all()).results) { if (!M23_OPEN.includes(l.st)) continue; const log = parse(l.log, []) || []; log.push({ st: '', at: now, by, note: txt, lab: 0 }); ops.push(db.prepare('UPDATE labs SET log=? WHERE id=?').bind(JSON.stringify(log.slice(-80)), l.id)); }
+    ops.push(lbump(db)); await db.batch(ops); } } catch (e) { console.error('m23 pause', e && e.message); }
+  /* lb1, owner 2026-11-23: the step put the case at the lab and nothing is open there → an automatic lab item */
+  try { if (r && r.ok && req && req.id) await lbEnsure(db, req.id, tcut(req.by, 60) || 'پزشک', req.op === 'redo'); } catch (e) { }
+  return r;
+}
 async function apptSet(db, req) { const r = await apptSet2(db, req); if (r && r.ok !== false && req.st === 'done' && req.aid) { try { const a = await db.prepare('SELECT plan, kind, doc FROM appts WHERE id=?').bind(String(req.aid)).first(); if (a && a.kind === 'rmv' && a.plan) { const o2 = await getRow(db, a.plan), pr2 = o2 ? parse(o2.pros, null) : null; if (pr2 && pr2.stage !== 'fail' && Array.isArray(pr2.fails) && pr2.fails.some(f => f.cont && !f.end && !f.removed)) await p5ReimpCont(db, o2, pr2, { by: a.doc || req.doc, note: 'نوبت برداشتن ایمپلنت انجام شد' }); else await p5FixReimpDue(db, a.plan); } if (a && a.kind === 'uncover' && a.plan && Array.isArray(req.unc)) await p5Unc(db, a.plan, req.unc, a.doc || req.doc); } catch (e) { console.error('p5 appt', e && e.message); } } return r; }
 /* which abutments were uncovered, and by whom */
 async function p5Unc(db, id, teeth, by) {

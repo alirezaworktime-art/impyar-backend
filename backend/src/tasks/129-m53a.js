@@ -56,6 +56,3 @@ async function m53Pros(db, id) {
     if ((pend || nd) && !(await db.prepare("SELECT id FROM tasks WHERE plan=? AND kind='nodis' AND done=0").bind(id).first())) ops.push(taskIns(db, o, 'nodis', tehranDay(), pend ? 'اختلاف هزینه‌ی جراحی تسویه نشده' + (nd ? ' و ترخیص ثبت نشده' : '') : 'ترخیص ثبت نشده')); }
   if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
 }
-{ const _p53 = prosSess; prosSess = async function (db, req) { const r = await _p53.apply(this, arguments);
-  try { if (r && r.ok !== false && req && req.id) await m53Pros(db, String(req.id)); } catch (e) { console.error('m53a pros', e && e.message); }
-  return r; }; }

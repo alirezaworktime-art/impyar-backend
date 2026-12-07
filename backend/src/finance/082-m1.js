@@ -5,6 +5,8 @@ const M1_ARC = { gbr1: 'GBR 1', gbr2: 'GBR 2', gbr3: 'GBR 2', sino1: 'سینوس
 const M1_ARC_NM = { ext: 'EXT IMPLANT', aox: 'All on X', ovd: 'اوردنچر', ram: 'پیوند استخوان بلاک راموس', cbct: 'CT scan', anes: 'زمان بیهوشی', tmp: 'روکش موقت', sgd: 'سرجیکال گاید' };
 const M1_BR = { ko: 'هزینه جراحی کره ای', ir: 'هزینه جراحی کره ای', it: 'هزینه جراحی ایتالیایی', sw: 'هزینه جراحی سویسی' };
 function m1ArcSvcs(l) { // → [[service name, qty], …]
+  /* m22, owner 2026-11-13: (2) «تحویل مجدد روکش نهایی» (deliv2) counts as a delivery «مجدد» */
+  if (l && l.k === 'pros' && l.ty === 'deliv2') l = Object.assign({}, l, { ty: 'deliv', redo: 1 });
   const n = Math.max(1, Number(l.n) || (Array.isArray(l.teeth) ? l.teeth.length : 0) || 1);
   if (l.k === 'imp') { if (+l.ri > 0) return [['کاشت مجدد', n]]; const g = {}; (Array.isArray(l.teeth) ? l.teeth : []).forEach(t => { const m = (l.imp || {})[t] || {}; const k = M1_BR[a6G(m.b)] || M1_BR.ko; g[k] = (g[k] || 0) + 1; }); return Object.keys(g).length ? Object.entries(g) : [[M1_BR.ko, n]]; }
   if (l.k === 'reimp') return [['کاشت مجدد', n]];

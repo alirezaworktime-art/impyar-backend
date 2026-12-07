@@ -78,7 +78,24 @@ async function paySet(db, req, role) {
 }
 
 /* ---- prosthesis stages + lab orders ---- */
+/* prosSet: set the prosthesis stage. Layers folded in run order, outer first: lb1, pl11, fix7c W8, fix6a; then prosSetCore = the base. */
 async function prosSet(db, req) {
+  let r;
+  /* pl11, owner 2026-11-05: a patient «فقط ایمپلنت» → skipped (the lb1 step below still runs, as before) */
+  try { const o = await getRow(db, String((req && req.id) || '')); if (o && pl11IO(o)) r = { ok: true, skipped: 'iOnly' }; } catch (e) { }
+  if (!r) {
+    /* fix7c W8: no prosthesis case for a patient without surgery (prosthesis-only and paper files excepted) */
+    if (!req._auto) { const o = await getRow(db, req.id); if (o && !o.pros && !f7cCanPros(o)) return { ok: false, error: F7C_NOSURG }; }
+    r = await prosSetCore(db, req);
+    /* fix6a: delivered by any path → the «کار لابراتوار آماده» task is closed */
+    if (r && r.ok && r.pros && r.pros.stage === 'done') { const id = String(req.id || ''); const c = await closeTasks(db, id, ['labready'], 'پروتز تحویل شد').run(); if (c && c.meta && c.meta.changes) await bump(db).run(); }
+  }
+  /* lb1, owner 2026-11-23: the step put the case at the lab and nothing is open there → an automatic lab item */
+  try { if (r && r.ok && req && req.id) await lbEnsure(db, req.id, tcut(req.by, 60) || 'پزشک', false); } catch (e) { }
+  return r;
+}
+/* the base (used only by prosSet) */
+async function prosSetCore(db, req) {
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const st = PROS_ST.includes(req.stage) && !['fail', 'pause'].includes(req.stage) ? req.stage : '';
   if (!st) return { ok: false, error: 'مرحله نامعتبر است.' };
@@ -188,6 +205,8 @@ async function auditList(db, req) {
   return { ok: true, items: results };
 }
 async function prosMap(db, req) {
+  /* fix7c W8: no prosthesis case for a patient without surgery (prosthesis-only and paper files excepted) */
+  { const o = await getRow(db, req.id); if (o && !o.pros && !f7cCanPros(o)) return { ok: false, error: F7C_NOSURG }; }
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const src = req.map && typeof req.map === 'object' && !Array.isArray(req.map) ? req.map : {}, m = {};
   Object.keys(src).slice(0, 40).forEach(k => { if (/^[UL][RL][1-8]$/.test(k) && (src[k] === 'a' || src[k] === 'p')) m[k] = src[k]; });
@@ -386,7 +405,12 @@ async function prosList(db) {
     return { id: r.id, name: r.name, phone: h.phone || '', doc: h.doc || '', stage: pr.stage || 'heal', at: pr.at || '', ready: pr.ready || '', lab: lab[r.id] || null, fin: sg.finishedAt || '', map: pr.map || null,
       type: pr2Type(pr), redo: pr.redo || null, after: pr.after || '', wait: pr.wait ? 1 : 0, fail: pr.fail ? 1 : 0, repair: pr.repair ? pr.repair.kind : '', pause: pr.pause ? { until: pr.pause.until || '', stop: pr.pause.stop || '' } : null }; })
     .filter(x => x.stage !== 'done' || x.repair || (x.at && x.at >= new Date(Date.now() - 14 * 864e5).toISOString()));
-  return { ok: true, items };
+  const r = { ok: true, items };
+  /* fix7c W7: a lost prosthesis-only patient (not delivered) leaves the prosthesis list */
+  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) { const D = new Set((await db.prepare(`SELECT id FROM plans WHERE ${F7C_DEAD}`).all()).results.map(x => x.id)); if (D.size) r.items = r.items.filter(x => !D.has(x.id)); } } catch (e) { }
+  /* m22, owner 2026-11-13: (3) the list shows the doctor the prosthesis was handed over to */
+  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) { const { results } = await db.prepare("SELECT id, json_extract(pros,'$.pdoc.name') pd FROM plans WHERE pros IS NOT NULL AND json_valid(pros) AND json_extract(pros,'$.pdoc.name') IS NOT NULL").all(); const M = {}; results.forEach(x => { M[x.id] = x.pd; }); r.items.forEach(x => { if (M[x.id]) { x.pdoc = M[x.id]; x.doc0 = x.doc; x.doc = M[x.id]; } }); } } catch (e) { console.error('m22 prosList', e && e.message); }
+  return r;
 }
 
 /* ---- appointments ---- */
@@ -517,10 +541,13 @@ async function patientView(db, req) {
     db.prepare(`SELECT kind, part, amount, due, st, at FROM pays WHERE plan=? AND st<>'del' ORDER BY COALESCE(NULLIF(due,''), at)`).bind(o.id),
     db.prepare(`SELECT kind, due FROM tasks WHERE plan=? AND done=0 AND kind IN ('recall') ORDER BY due`).bind(o.id)]);
   const pr = parse(o.pros, null), sg = parse(o.surg, null) || {}, rxr = await db.prepare('SELECT at, items FROM rxlog WHERE plan=? ORDER BY at DESC LIMIT 1').bind(o.id).first();
-  return { ok: true, rx: rxr ? { at: rxr.at, items: parse(rxr.items, []) } : null, clinic: s.clinic || '', phone: s.phone || '', doctor: s.doctor || '', name: o.name || '', snap: parse(o.snap, {}), status: o.status, jalali: o.jalali || '',
+  const r = { ok: true, rx: rxr ? { at: rxr.at, items: parse(rxr.items, []) } : null, clinic: s.clinic || '', phone: s.phone || '', doctor: s.doctor || '', name: o.name || '', snap: parse(o.snap, {}), status: o.status, jalali: o.jalali || '',
     appts: ap.results, pays: py.results.map(p => ({ kind: p.kind, part: p.part, amount: p.amount, due: p.due, st: p.st, at: (p.at || '').slice(0, 10) })),
     pros: pr ? pr.stage : '', prosType: pr ? pr2Type(pr) : '', surgDone: !!sg.finished, recall: tk.results.length ? tk.results[0].due : '',
     total: (await fx4Bal(db, o)).total, refunded: Number(((await db.prepare(`SELECT COALESCE(SUM(amount),0) s FROM refunds WHERE plan=? AND st='paid'`).bind(o.id).first()) || {}).s) || 0 };
+  /* fix7c B1: the patient page shows what the lab is making instead of going back a step (the earlier returns are ok:false, where this step did nothing) */
+  try { if (r && r.ok && r.pros === 'lab') { const o = await db.prepare('SELECT pros FROM plans WHERE tok=?').bind(String(req.tok || '')).first(); const pr = o ? parse(o.pros, null) : null; if (pr && pr.after) r.prosAfter = pr.after; } } catch (e) { }
+  return r;
 }
 
 /* ---- manager dashboard ---- */

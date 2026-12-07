@@ -6,5 +6,3 @@ async function pl11Clean(db, id) {
 }
 surgSave = (orig => async function (db, req) { const r = await orig.apply(this, arguments); try { if (r && r.ok !== false) await pl11Clean(db, req.id); } catch (e) { console.error('pl11 surg', e && e.message); } return r; })(surgSave);
 apptSet = (orig => async function (db, req) { const r = await orig.apply(this, arguments); try { if (r && r.ok !== false && req.aid) { const a = await db.prepare('SELECT plan FROM appts WHERE id=?').bind(String(req.aid)).first(); if (a && a.plan) await pl11Clean(db, a.plan); } } catch (e) { console.error('pl11 appt', e && e.message); } return r; })(apptSet);
-prosSet = (orig => async function (db, req) { try { const o = await getRow(db, String((req && req.id) || '')); if (o && pl11IO(o)) return { ok: true, skipped: 'iOnly' }; } catch (e) { } return orig.apply(this, arguments); })(prosSet);
-prosAct = (orig => async function (db, req) { try { const o = await getRow(db, String((req && req.id) || '')); if (o && pl11IO(o)) return { ok: false, error: 'این بیمار «فقط ایمپلنت» است؛ پروتز در جای دیگر انجام می‌شود.' }; } catch (e) { } return orig.apply(this, arguments); })(prosAct);

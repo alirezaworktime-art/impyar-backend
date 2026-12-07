@@ -1,6 +1,6 @@
 /* ---- fix7c: prosthesis and lab flow (journey review 2026-11-04: rv3 A1–A9, B1–B4; walker W7–W9; owner R6, R7) ----
-   wraps: fx5Tidy, labNew, labSet, prosSess, prosAct0, prosMap, prosSet, p5AfterSurg, pr2ApptDone, apptSave, apptSet, fx4Gate,
-   patientView, prosList, handle. lab6 and l5AutoInv were folded into lab/016 and lab/015 in step2 batch 4. Adds the lab order purpose «tmp» (temporary) to PR2_FOR. */
+   wraps: fx5Tidy, labNew, labSet, apptSave, apptSet, fx4Gate, handle. lab6 and l5AutoInv were folded into lab/016 and lab/015 in step2 batch 4;
+   prosSess, prosAct0, prosMap, prosSet, p5AfterSurg, pr2ApptDone, patientView and prosList into their base definitions in step2 batch 5. Adds the lab order purpose «tmp» (temporary) to PR2_FOR. */
 if (!PR2_FOR.includes('tmp')) PR2_FOR.push('tmp'); /* fix7c: A2 */
 const F7C_EARLY = ['tmpx', 'tmpd'];
 const F7C_FOR = { fix: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], tmp1: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], aox: ['jig', 'frame', 'tryin', 'deliv'], ovd: ['bite', 'tryin', 'deliv'] };
@@ -69,85 +69,6 @@ fx5Tidy = (orig => async function (db, planId) {
   return r;
 })(fx5Tidy);
 
-/* B4 order checked first; impression on heal / tmpd moves to «قالب‌گیری» before the order; temporary delivery → heal */
-prosSess = (orig => async function (db, req) {
-  const o = await getRow(db, req.id), pr = o ? parse(o.pros, null) : null;
-  if (!o || !pr || !pr.stage || ['pause', 'fail'].includes(pr.stage)) return orig.apply(this, arguments);
-  const work = String(req.work || ''), ord = req.order && typeof req.order === 'object' ? req.order : null, by = tcut(req.by, 60) || 'پزشک';
-  if (ord) {
-    const joins = work !== 'impr' && req.result === 'redo' && await db.prepare(`SELECT id FROM labs WHERE plan=? AND st NOT IN ('done','cancel') LIMIT 1`).bind(o.id).first();
-    if (!joins) { const e = f7cOrderErr(pr, ord, work === 'impr'); if (e) return { ok: false, error: e }; }
-  }
-  if (work === 'impr' && ['heal', 'tmpd'].includes(pr.stage) && !(ord && ord.for === 'tmp')) await prosSet(db, { id: o.id, stage: 'impr', by, note: 'قالب‌گیری در جلسه‌ی پروتز', _auto: 1 });
-  const r = await orig.apply(this, arguments);
-  if (r && r.ok && work === 'deliv' && F7C_EARLY.includes(pr.stage)) {
-    if (pr.stage === 'tmpd') { await prosSet(db, { id: o.id, stage: 'heal', by, note: 'پروتز موقت تحویل شد؛ دوره‌ی جوش خوردن ایمپلنت', _auto: 1 }); r.stage = 'heal'; }
-    await f7cTmpClose(db, o.id, by);
-  }
-  return r;
-})(prosSess);
-
-/* R6 clinical decision by reception / consultant needs the doctor's name; W9 an in-flight case off its path; B2 the piece made meanwhile */
-prosAct0 = (orig => async function (db, req) {
-  const op = String(req.op || '');
-  if (['staff', 'consultant'].includes(req._role) && F7C_CLIN.includes(op)) {
-    const doc = tcut(String(req.doc || '').trim(), 50); if (doc.length < 2) return { ok: false, error: 'نام پزشکی را که این تصمیم را گرفت انتخاب کنید.' };
-    const who = tcut(req.by, 40); req.by = doc + (who && who !== doc ? ' (ثبت: ' + who + ')' : '');
-  }
-  let p0 = null;
-  if (['ok', 'redo', 'skip'].includes(op)) {
-    const o = await getRow(db, req.id); p0 = o ? parse(o.pros, null) : null;
-    if (p0 && PR2_TEST.includes(p0.stage) && !pr2Path(pr2Type(p0)).includes(p0.stage)) {
-      const was = p0.stage; p0.stage = 'tryin'; p0.log = (p0.log || []).concat([{ k: 'tryin', at: nowIso(), by: tcut(req.by, 60), note: 'مرحله‌ی «' + pr2L(was) + '» در مسیر «' + PR2_TL[pr2Type(p0)] + '» نیست؛ تست رزین' }]).slice(-80);
-      await db.batch([db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(p0), o.id), bump(db)]);
-    }
-  }
-  const r = await orig.apply(this, arguments);
-  if (r && r.ok && op === 'ok' && p0 && p0.pend) {
-    const o = await getRow(db, req.id), p = parse(o.pros, null) || {}, pd = p.pend || p0.pend, now = nowIso();
-    const l = await db.prepare('SELECT id, st, log FROM labs WHERE id=?').bind(String(pd.lid || '')).first();
-    if (p.stage === 'lab' && l && ['ready', 'done'].includes(l.st) && pr2Path(pr2Type(p)).includes(pd.to)) {
-      const ops = [];
-      if (l.st === 'done') { const lg = (parse(l.log, []) || []).filter(g => !(g.st === 'done' && g.at >= now.slice(0, 16))); ops.push(db.prepare(`UPDATE labs SET st='ready', log=? WHERE id=?`).bind(JSON.stringify(lg.slice(-80)), l.id), lbump(db)); }
-      p.stage = pd.to; p.at = now; delete p.after; delete p.pend; p.log = (p.log || []).concat([{ k: pd.to, at: now, by: tcut(req.by, 60), note: 'کار بعدی از قبل آماده بود' }]).slice(-80);
-      ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(p), o.id));
-      if (!(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='labready' AND done=0`).bind(o.id).first())) ops.push(taskIns(db, o, 'labready', tehranDay(), 'کار لابراتوار آماده است|' + (PR2_AK[pd.to] || 'tryin') + '|' + pd.to));
-      ops.push(bump(db)); await db.batch(ops); r.pros = p;
-    } else if (p.pend) { delete p.pend; await db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(p), o.id).run(); }
-  }
-  return r;
-})(prosAct0);
-
-/* W8: no prosthesis case for a patient without surgery (prosthesis-only and paper files excepted) */
-prosMap = (orig => async function (db, req) { const o = await getRow(db, req.id); if (o && !o.pros && !f7cCanPros(o)) return { ok: false, error: F7C_NOSURG }; return orig.apply(this, arguments); })(prosMap);
-prosSet = (orig => async function (db, req) { if (!req._auto) { const o = await getRow(db, req.id); if (o && !o.pros && !f7cCanPros(o)) return { ok: false, error: F7C_NOSURG }; } return orig.apply(this, arguments); })(prosSet);
-
-/* A3: re-implant after a partial failure — the tooth is back on the chart; a delivered case reopens at «ترمیم و جوش خوردن» */
-p5AfterSurg = (orig => async function (db, req) {
-  const o0 = await getRow(db, req.id), p0 = o0 ? parse(o0.pros, null) : null;
-  await orig.apply(this, arguments);
-  if (!p0 || !Array.isArray(p0.fails)) return;
-  const o = await getRow(db, req.id), pr = parse(o.pros, null); if (!pr || !Array.isArray(pr.fails)) return;
-  const ended = pr.fails.filter((f, i) => f.res === 'reimp' && f.end && !(p0.fails[i] && p0.fails[i].end)); if (!ended.length) return;
-  pr.map = pr.map || {}; const teeth = [];
-  ended.forEach(f => { (f.teeth || []).forEach(k => { teeth.push(k); if (!pr.map[k]) pr.map[k] = (f.map && f.map[k]) || 'a'; }); });
-  const now = nowIso();
-  if (pr.stage === 'done') { pr.stage = 'heal'; pr.at = now; delete pr.after; delete pr.wait; pr.reimp = teeth; const tk = await db.prepare(`SELECT due FROM tasks WHERE plan=? AND done=0 AND kind IN ('uncover','impr') ORDER BY due LIMIT 1`).bind(o.id).first(); pr.ready = tk ? tk.due : addMonths(4); }
-  pr.log = (pr.log || []).concat([{ k: pr.stage, at: now, by: tcut((req.session || {}).by, 60), note: 'کاشت دوباره — دندان ' + teeth.join('، ') + (pr.stage === 'heal' ? '؛ پروتز این دندان‌ها از اول' : '؛ این دندان‌ها دوباره در «پایه و پونتیک»') }]).slice(-80);
-  await db.batch([db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id), bump(db)]);
-})(p5AfterSurg);
-
-/* A2: a delivery visit at tmpd (lab-made temporary) → heal; the temporary order closes */
-pr2ApptDone = (orig => async function (db, a, aid, doc) {
-  const o = a && a.plan ? await getRow(db, a.plan) : null, pr = o ? parse(o.pros, null) : null, st0 = pr && pr.stage;
-  const r = await orig.apply(this, arguments);
-  if (a && a.kind === 'deliv' && F7C_EARLY.includes(st0)) {
-    if (st0 === 'tmpd') { try { await prosSet(db, { id: a.plan, stage: 'heal', by: doc || a.doc || 'ثبت نوبت', note: 'پروتز موقت تحویل شد؛ دوره‌ی جوش خوردن ایمپلنت', _auto: 1 }); } catch (e) { } }
-    await f7cTmpClose(db, a.plan, doc || a.doc || '');
-  }
-  return r;
-})(pr2ApptDone);
-
 /* A7 the next checkup is planned when this one is done (not when it is booked); A8 a test / delivery visit booked from the calendar closes «ready» */
 apptSave = (orig => async function (db, req) {
   const t0 = nowIso(), tid = req.task ? tcut(req.task, 60) : '', tk = tid ? await db.prepare('SELECT kind, plan FROM tasks WHERE id=?').bind(tid).first() : null;
@@ -190,13 +111,6 @@ fx4Gate = (orig => async function (db, req, role) {
   return orig.apply(this, arguments);
 })(fx4Gate);
 
-/* B1: the patient page shows what the lab is making instead of going back a step */
-patientView = (orig => async function (db, req) {
-  const r = await orig.apply(this, arguments);
-  try { if (r && r.ok && r.pros === 'lab') { const o = await db.prepare('SELECT pros FROM plans WHERE tok=?').bind(String(req.tok || '')).first(); const pr = o ? parse(o.pros, null) : null; if (pr && pr.after) r.prosAfter = pr.after; } } catch (e) { }
-  return r;
-})(patientView);
-
 /* W7: a prosthesis-only patient who left before any prosthesis work — tasks close, the case leaves the prosthesis lists; back again → reopened */
 /* a lost prosthesis-only patient (not delivered) — also when fix7a has paused the case on «انصراف» */
 const F7C_DEAD = `queue='lost' AND pros IS NOT NULL AND json_valid(pros) AND (json_extract(pros,'$.pOnly')=1 OR (json_valid(data) AND json_extract(data,'$.h.pOnly')=1)) AND COALESCE(json_extract(pros,'$.stage'),'')<>'done'`;
@@ -220,11 +134,6 @@ async function f7cLostSync(db, id) {
   }
   if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
 }
-prosList = (orig => async function (db) {
-  const r = await orig.apply(this, arguments);
-  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) { const D = new Set((await db.prepare(`SELECT id FROM plans WHERE ${F7C_DEAD}`).all()).results.map(x => x.id)); if (D.size) r.items = r.items.filter(x => !D.has(x.id)); } } catch (e) { }
-  return r;
-})(prosList);
 handle = (orig => async function (req, env) {
   const out = await orig.apply(this, arguments);
   try { if (out && out.ok !== false && req && ['bookLost', 'undecidedSet', 'undecided', 'bookUndo', 'queueReopen', 'confirm'].includes(req.action)) { const id = String(req.id || (req.record && req.record.id) || (out && out.id) || ''); if (id) await f7cLostSync(env.DB, id); } } catch (e) { console.error('fix7c lost', e && e.message); }
