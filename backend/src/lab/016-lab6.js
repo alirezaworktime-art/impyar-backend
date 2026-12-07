@@ -64,11 +64,6 @@ async function l6StartParts(db, req) {
   try { await l2AutoScan(db, l.id); } catch (e) { }
   return { ok: true };
 }
-{ const _ls = labStart; labStart = async function (db, req) { await l6Init(db);
-  if (Array.isArray(req.parts) && req.parts.length) return l6StartParts(db, req);
-  const all = !(req.from !== '' && req.from !== null && req.from !== undefined && Number(req.from) >= 0), r = await _ls(db, req);
-  if (r && r.ok && all) { const l = await db.prepare('SELECT id, data FROM labs WHERE id=?').bind(String(req.lid || '')).first(); const d = l ? parse(l.data, {}) || {} : {}; if (d.parts) { d.partsOld = (d.partsOld || []).concat(d.parts).slice(-16); delete d.parts; await db.prepare('UPDATE labs SET data=? WHERE id=?').bind(JSON.stringify(d), l.id).run(); } }
-  return r; }; }
 /* orders list with Hani filters */
 const L6_STAT = { wait: "l.st IN ('new','recv')", doing: "l.st='making' AND COALESCE(json_extract(l.data,'$.cur.all'),0)=0", staffdone: "l.st='making' AND json_extract(l.data,'$.cur.all')=1", done: "l.st='ready'", deliv: "l.st='done'", redo: "l.st='redo'",
   cancelInv: "l.st='cancel' AND EXISTS (SELECT 1 FROM lab_inv i WHERE i.lab=l.id AND i.st<>'void')", cancelNo: "l.st='cancel' AND NOT EXISTS (SELECT 1 FROM lab_inv i WHERE i.lab=l.id AND i.st<>'void')" };

@@ -89,26 +89,6 @@ async function m36Assign(db, req, s) {
   await l8Ev(db, req, l.id, 'assign', { step: s.dname, dept: String(s.dept), detail: id ? 'ارجاع به ' + name : 'برداشتن ارجاع' });
   return { ok: true };
 }
-{ const _s = labStep; labStep = async function (db, req) {
-  await m36Mig(db);
-  const op = String((req && req.op) || ''), s0 = await db.prepare('SELECT * FROM lab_step WHERE id=? AND lab=?').bind(String((req && req.sid) || ''), String((req && req.lid) || '')).first();
-  if (op === 'back') return m36Back(db, req, s0);
-  if (op === 'assign') return m36Assign(db, req, s0);
-  if (s0 && (op === 'accept' || op === 'done' || op === 'quick')) {
-    if (m36Fin(s0)) return { ok: false, error: 'مرحله‌ی «' + s0.dname + '» پذیرش ندارد؛ سفارش خودکار به «آماده‌ی خروج» می‌رود.' };
-    if (!s0.asg) {
-      const me = await l2Me(db, req);
-      if (s0.st === 'acc' && m36Real(s0.acc_by)) await db.prepare('UPDATE lab_step SET asg=?, asg_name=? WHERE id=?').bind(s0.acc_by, s0.acc_name || '', s0.id).run();
-      else if (s0.st === 'pend' && m36Real(me.id) && (me.recep || me.sup)) await db.prepare('UPDATE lab_step SET asg=?, asg_name=? WHERE id=?').bind(me.id, me.name || '', s0.id).run();
-      else return { ok: false, error: 'این مرحله هنوز به کسی ارجاع نشده است؛ اول انجام‌دهنده را تعیین کنید.', needAsg: 1 };
-    }
-  }
-  const r = await _s.apply(this, arguments);
-  if (r && r.ok && req && req.lid) {
-    try { const cur = await m36After(db, req.lid, { next: (op === 'done' || op === 'quick' || op === 'accept') ? req.next : '' });
-      if (cur && (op === 'done' || op === 'quick' || op === 'accept')) { if (cur.all && !r.all) await l8Ev(db, req, req.lid, 'alldone', { detail: 'همه‌ی مراحل انجام شد؛ آماده‌ی خروج' }); r.all = cur.all; } } catch (e) { console.error('m36 after step', e && e.message); }
-  }
-  return r; }; }
 { const _l = lab5; lab5 = async function (db, req, role) {
   const op = String((req && req.op) || '');
   if (role === 'lab' && req && req.lid && !L8_RO[op]) {
@@ -128,34 +108,6 @@ async function m36Assign(db, req, s) {
     try { const cur = await m36After(db, req.lid, { next: op === 'perf' ? req.next : '' }); if (cur && (op === 'perf' || op === 'finishAll') && r.all !== undefined || (cur && op === 'perf')) r.all = cur.all; } catch (e) { console.error('m36 after lab5', e && e.message); }
   }
   return r; }; }
-{ const _s = lab4Start; lab4Start = async function (db, req) {
-  try { const fromSet = req.from !== undefined && req.from !== '' && req.from !== null;
-    if (!req.wt && !req.proc && !fromSet && !(Array.isArray(req.parts) && req.parts.length)) { const l = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String(req.lid || '')).first(), f = l ? (parse(l.data, {}) || {}).for : '', m = parse(await kvGet(db, 'm36:stwt'), {}) || {};
-      if (f && m[f]) { await l2Init(db); const w = (await l2Defs(db)).wts.find(x => x.id === Number(m[f]) && x.active); if (w) req = Object.assign({}, req, { wt: w.id }); } } } catch (e) { }
-  return _s.call(this, db, req); }; }
-{ const _s = labStart; labStart = async function (db, req) {
-  await m36Mig(db);
-  const l0 = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String((req && req.lid) || '')).first();
-  const r = await _s.apply(this, arguments);
-  if (r && r.ok) {
-    try { const from = req.from !== undefined && req.from !== '' && req.from !== null && Number(req.from) >= 0, f = l0 ? (parse(l0.data, {}) || {}).for : '';
-      if (!from && req.wt && f && !(Array.isArray(req.parts) && req.parts.length)) { const m = parse(await kvGet(db, 'm36:stwt'), {}) || {}; if (String(m[f]) !== String(Number(req.wt))) { m[f] = Number(req.wt); await db.batch([kvSet(db, 'm36:stwt', JSON.stringify(m))]); } }
-      await m36After(db, req.lid, { next: req.asg }); } catch (e) { console.error('m36 after start', e && e.message); }
-  }
-  return r; }; }
-{ const _s = labSet; labSet = async function (db, req, role) {
-  const r = await _s.apply(this, arguments);
-  if (r && r.ok && role === 'lab' && req && req.st === 'ready') { try { const me = await l2Me(db, req); await db.prepare(`UPDATE lab_step SET done_by=?, done_name=?, done_at=? WHERE lab=? AND done_by='system' AND st='done' AND note='بدون پذیرش'`).bind(me.id || 'shared', me.name || 'لابراتوار', nowIso(), String(req.lid || '')).run(); } catch (e) { } }
-  return r; }; }
-/* new work for another clinic: nothing is required */
-{ const _n = lab4New; lab4New = async function (db, req) {
-  if (req && !req.id) {
-    const o = Object.assign({}, req.order || {}, { _m36free: 1 });
-    if (!L4_FOR.includes(String(o.for || ''))) o.for = 'tryin';
-    if (!(Array.isArray(o.teeth) && o.teeth.length) && !String(o.note || '').trim()) o.note = 'بدون توضیح';
-    req = Object.assign({}, req, { order: o, name: tcut(req.name, 80) || 'بدون نام', clinic: tcut(req.clinic, 80) || 'نامشخص' });
-  }
-  return _n.call(this, db, req); }; }
 /* an employee who is switched off no longer holds waiting steps */
 { const _u = userSave; userSave = async function (db, req) {
   const r = await _u.apply(this, arguments);

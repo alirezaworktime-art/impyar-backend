@@ -17,4 +17,3 @@
     }
   } catch (e) { console.error('m47a prosSess', e && e.message); }
   return _p47.apply(this, arguments); }; }
-{ const _n47 = labNew; labNew = async function (db, req) { try { if (req && req.action && req.order && typeof req.order === 'object') delete req.order.m47; } catch (e) { } return _n47.apply(this, arguments); }; }

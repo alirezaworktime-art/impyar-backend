@@ -69,51 +69,6 @@ fx5Tidy = (orig => async function (db, planId) {
   return r;
 })(fx5Tidy);
 
-/* W8 + A2 + A6 + W9: lab orders */
-labNew = (orig => async function (db, req) {
-  const o = await getRow(db, req.id); if (!o) return orig.apply(this, arguments);
-  const pr = parse(o.pros, null), d = cleanOrder(req.order);
-  if (!pr || !pr.stage) { if (!f7cCanPros(o)) return { ok: false, error: F7C_NOSURG }; if (d.for === 'tmp') return { ok: false, error: f7cForErr({ stage: '' }, 'tmp') }; return orig.apply(this, arguments); }
-  if (!['pause', 'fail'].includes(pr.stage)) { const e = f7cForErr(pr, d.for); if (e) return { ok: false, error: e }; }
-  if (d.for !== 'tmp' || ['pause', 'fail'].includes(pr.stage)) return orig.apply(this, arguments);
-  const r = await orig.apply(this, arguments); if (!r || !r.ok || r.dup) return r;
-  /* a temporary does not start the final prosthesis: the stage stays */
-  const o2 = await getRow(db, o.id), p2 = parse(o2.pros, null) || {}; p2.stage = pr.stage; p2.at = pr.at; p2.tmpLab = r.id; if (pr.after) p2.after = pr.after; else delete p2.after;
-  const lg = p2.log || []; if (lg.length && lg[lg.length - 1].k === 'lab') Object.assign(lg[lg.length - 1], { k: pr.stage, note: 'سفارش پروتز موقت به لابراتوار' });
-  await db.batch([db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(p2), o.id), bump(db)]);
-  return r;
-})(labNew);
-
-/* A2 temporary, A4 the lab's own work, A5 return / cancel, B2 next piece while a test decision is pending, W9 off-path stage */
-labSet = (orig => async function (db, req, role) {
-  const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first();
-  if (!l || !l.plan) return orig.apply(this, arguments);
-  const d = parse(l.data, {}) || {}, o0 = await getRow(db, l.plan), p0s = o0 ? o0.pros : null, p0 = parse(p0s, null), t0 = nowIso();
-  const st = LAB_ST.includes(req.st) ? req.st : '', changed = !!st && st !== l.st;
-  const r = await orig.apply(this, arguments);
-  if (!r || r.ok === false || !changed || !o0) return r;
-  const o1 = await getRow(db, l.plan), p1 = parse(o1 && o1.pros, null), ops = [];
-  if (d.byLab) { /* the lab's own work never moves the clinic's prosthesis */
-    if ((o1.pros || null) !== (p0s || null)) ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(p0s || null, l.plan));
-    ops.push(db.prepare(`DELETE FROM tasks WHERE plan=? AND kind='labready' AND done=0 AND created>=?`).bind(l.plan, t0));
-  } else if (d.for === 'tmp') { /* the temporary keeps the stage; its «ready» asks for the temporary delivery */
-    if (p0 && p1) { const q = p0; q.log = (p1.log || []).filter(g => !(g.at >= t0 && g.k !== q.stage)).concat(st === 'ready' ? [{ k: q.stage, at: nowIso(), by: role === 'lab' ? 'لابراتوار' : tcut(req.by, 60), note: 'پروتز موقت از لابراتوار آماده شد' }] : []).slice(-80); ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(q), l.plan)); }
-    if (st === 'ready' && p0 && F7C_EARLY.includes(p0.stage)) ops.push(db.prepare(`UPDATE tasks SET info=? WHERE plan=? AND kind='labready' AND done=0`).bind('کار لابراتوار آماده است (پروتز موقت)|deliv|tmpx', l.plan));
-    else ops.push(db.prepare(`DELETE FROM tasks WHERE plan=? AND kind='labready' AND done=0 AND created>=?`).bind(l.plan, t0));
-  } else {
-    if (role !== 'lab' && (st === 'redo' || st === 'cancel') && !(await db.prepare(`SELECT id FROM labs WHERE plan=? AND st='ready' LIMIT 1`).bind(l.plan).first()))
-      ops.push(closeTasks(db, l.plan, ['labready'], st === 'redo' ? 'برگشت به لابراتوار برای اصلاح' : 'سفارش لابراتوار لغو شد'));
-    if (p1 && st === 'ready') {
-      let ch = false;
-      if (p0 && p0.wait && PR2_TEST.includes(p0.stage) && p1.stage !== p0.stage) { p1.pend = { lid: l.id, to: p1.stage }; p1.stage = p0.stage; p1.at = p0.at; p1.wait = p0.wait; p1.log = (p1.log || []).concat([{ k: p0.stage, at: nowIso(), by: 'لابراتوار', note: 'کار بعدی (' + pr2L(p1.pend.to) + ') آماده شد؛ بعد از ثبت نتیجه‌ی تست' }]).slice(-80); ch = true; }
-      if (PR2_TEST.includes(p1.stage) && !pr2Path(pr2Type(p1)).includes(p1.stage)) { const was = p1.stage; p1.stage = 'tryin'; p1.log = (p1.log || []).concat([{ k: 'tryin', at: nowIso(), by: 'لابراتوار', note: 'مرحله‌ی «' + pr2L(was) + '» در مسیر «' + PR2_TL[pr2Type(p1)] + '» نیست؛ تست رزین' }]).slice(-80); ch = true; }
-      if (ch) ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(p1), l.plan));
-    }
-  }
-  if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
-  return r;
-})(labSet);
-
 /* B4 order checked first; impression on heal / tmpd moves to «قالب‌گیری» before the order; temporary delivery → heal */
 prosSess = (orig => async function (db, req) {
   const o = await getRow(db, req.id), pr = o ? parse(o.pros, null) : null;

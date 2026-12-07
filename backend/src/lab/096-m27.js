@@ -2,11 +2,6 @@
 const m27Back = async (db, lid, sid, by, auto) => { const l = await db.prepare('SELECT id, data, log FROM labs WHERE id=?').bind(String(lid)).first(); if (!l) return false; const d = parse(l.data, {}) || {}, o = d.outs && d.outs[sid]; if (!o || o.st !== 'out') return false; const now = nowIso(), log = parse(l.log, []) || [];
   o.st = 'back'; o.back_at = now; o.back_by = tcut(by, 60); log.push({ st: '', at: now, by: tcut(by, 60), note: 'برگشت از برون‌سپاری: ' + (o.dname || '') + ' — ' + o.co + (auto ? ' (با تکمیل مرحله)' : ''), lab: 1 });
   await db.batch([db.prepare('UPDATE labs SET data=?, log=?, upd=? WHERE id=?').bind(JSON.stringify(d), JSON.stringify(log.slice(-80)), now, l.id), lbump(db), bump(db)]); return true; };
-{ const _s = labStep; labStep = async function (db, req) {
-  const r = await _s.apply(this, arguments);
-  try { const op = String((req && req.op) || ''); if (r && r.ok && (op === 'done' || op === 'quick') && req.lid && req.sid) { const s = await db.prepare('SELECT st FROM lab_step WHERE id=?').bind(String(req.sid)).first(); if (s && s.st === 'done') { let by = ''; try { by = (await l2Me(db, req)).name || ''; } catch (e) { } await m27Back(db, req.lid, String(req.sid), by || 'لابراتوار', 1); } } } catch (e) { console.error('m27 labStep', e && e.message); }
-  return r;
-}; }
 { const _l = lab5; lab5 = async function (db, req, role) {
   const op = String((req && req.op) || '');
   if (op !== 'out' && op !== 'outBack' && op !== 'outs') return _l.apply(this, arguments);

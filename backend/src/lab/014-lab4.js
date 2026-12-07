@@ -1,7 +1,32 @@
 /* ---------- lab4 (owner, 2026-10-28): lab cartable by stage tabs (رزین پیچ‌شونده، رزین اباتمنت، کار نهایی، اباتمنت); the lab creates work itself; search ---------- */
 const L4_FOR = ['tryin', 'rabt', 'deliv', 'abut'];
 const l4Item = r => { const h = (parse(r.pdata, {}) || {}).h || {}; return { id: r.id, plan: r.plan, name: r.name, st: r.st, due: r.due, created: r.created, upd: r.upd, data: parse(r.data, {}) || {}, log: parse(r.log, []) || [], no: r.no || null, ptype: r.ppros ? pr2Type(parse(r.ppros, {})) : '', age: h.age || '', doc: h.doc || '', phone: '' }; };
+/* lab4New: the lab's own new work. Layers folded in run order (outer first): m40, m36, lab8; then lab4NewCore (the base). */
 async function lab4New(db, req) {
+  /* m40 (owner, 2026-11-17): not for a plain lab employee when called directly (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
+  if (req && !req._m40in && await m40Me(db, req)) return M40_NO;
+  /* m36 (owner, 2026-11-16): new work for another clinic: nothing is required */
+  if (req && !req.id) {
+    const o = Object.assign({}, req.order || {}, { _m36free: 1 });
+    if (!L4_FOR.includes(String(o.for || ''))) o.for = 'tryin';
+    if (!(Array.isArray(o.teeth) && o.teeth.length) && !String(o.note || '').trim()) o.note = 'بدون توضیح';
+    req = Object.assign({}, req, { order: o, name: tcut(req.name, 80) || 'بدون نام', clinic: tcut(req.clinic, 80) || 'نامشخص' });
+  }
+  /* lab8 (owner, 2026-11-04): the lab's own new order — mandatory fields, box, requester from the center; the registration goes to «نظارت» */
+  await l8Init(db);
+  const e = l8OrdErr(req && req.order); if (e) return { ok: false, error: e };
+  let box = ''; try { box = await l8BoxOk(db, req.box !== undefined ? req.box : (req.order || {}).box); } catch (x) { return { ok: false, error: x.message }; }
+  if (req.acct) { const a = await db.prepare('SELECT id, parent, active FROM lab_acct WHERE id=?').bind(String(req.acct)).first(); if (!a) return { ok: false, error: 'طرف حساب پیدا نشد.' }; if (a.parent) return { ok: false, error: 'این نام پزشکِ زیر یک مرکز است؛ مرکز را به‌عنوان طرف حساب انتخاب کنید و پزشک را در «نام پزشک» بنویسید.' }; }
+  const r = await lab4NewCore(db, req);
+  if (r && r.ok && !r.dup) {
+    if (box) { const l = await db.prepare('SELECT data FROM labs WHERE id=?').bind(r.id).first(); const d = parse(l && l.data, {}) || {}; d.box = box; await db.prepare('UPDATE labs SET data=? WHERE id=?').bind(JSON.stringify(d), r.id).run(); }
+    await l8FillDoc(db, r.id);
+    await l8Ev(db, req, r.id, 'reg', { detail: 'ثبت در لابراتوار' + (box ? ' · جعبه ' + box : '') });
+  }
+  return r;
+}
+/* the base new work (used only by lab4New) */
+async function lab4NewCore(db, req) {
   const f = String((req.order || {}).for || '');
   if (!L4_FOR.includes(f)) return { ok: false, error: 'مرحله‌ی کار را انتخاب کنید.' };
   const d = cleanOrder(req.order); d.for = f;
@@ -18,6 +43,8 @@ async function lab4New(db, req) {
   return { ok: true, id, no: r ? r.no : null };
 }
 async function lab4Pats(db, req) {
+  /* m40 (owner, 2026-11-17): not for a plain lab employee when called directly (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
+  if (req && !req._m40in && await m40Me(db, req)) return M40_NO;
   const q = tcut(String(req.q || '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).trim(), 40);
   if (q.length < 2) return { ok: true, items: [] };
   const { results } = await db.prepare(`SELECT id, name, data, pros, surg FROM plans WHERE (name LIKE ? OR nid = ?) AND COALESCE(queue,'')<>'lost' ORDER BY rowid DESC LIMIT 15`).bind('%' + q + '%', /^\d{10}$/.test(q) ? q : '-').all();
@@ -26,6 +53,8 @@ async function lab4Pats(db, req) {
     return { id: r.id, name: r.name || h.name || '', age: h.age || '', doc: h.doc || '', map: pr.map || {}, imp: Object.keys(imp), brand: [...new Set(Object.keys(imp).map(k => (imp[k] || {}).b).filter(Boolean))].join('، ') }; }) };
 }
 async function lab4Find(db, req) {
+  /* m40 (owner, 2026-11-17): not for a plain lab employee when called directly (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
+  if (req && !req._m40in && await m40Me(db, req)) return M40_NO;
   const raw = String(req.q || '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/^#/, '').trim(), q = tcut(raw, 40);
   if (!q) return { ok: true, items: [] };
   const n = /^\d+$/.test(q) ? Number(q) : -1;
@@ -48,6 +77,12 @@ async function lab4Init(db) {
   L4_OK = true;
 }
 async function lab4Start(db, req) {
+  /* m40 (owner, 2026-11-17): not for a plain lab employee when called directly (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
+  if (req && !req._m40in && await m40Me(db, req)) return M40_NO;
+  /* m36 (owner, 2026-11-16): without a chosen work type the work type last used for the stage is taken */
+  try { const fromSet = req.from !== undefined && req.from !== '' && req.from !== null;
+    if (!req.wt && !req.proc && !fromSet && !(Array.isArray(req.parts) && req.parts.length)) { const l = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String(req.lid || '')).first(), f = l ? (parse(l.data, {}) || {}).for : '', m = parse(await kvGet(db, 'm36:stwt'), {}) || {};
+      if (f && m[f]) { await l2Init(db); const w = (await l2Defs(db)).wts.find(x => x.id === Number(m[f]) && x.active); if (w) req = Object.assign({}, req, { wt: w.id }); } } } catch (e) { }
   await lab4Init(db);
   const fromSet = req.from !== undefined && req.from !== '' && req.from !== null;
   if (!req.wt && !req.proc && !fromSet) { const l = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String(req.lid || '')).first(); const f = l ? (parse(l.data, {}) || {}).for : ''; if (l && (!f || f === 'tryin' || !L4_FOR.includes(f))) req = Object.assign({}, req, { wt: L4_RS }); }

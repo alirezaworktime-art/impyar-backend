@@ -17,10 +17,6 @@ async function m40Me(db, req) { if (!req || req._role !== 'lab') return null; co
     r.items = r.items.filter(x => !['done', 'cancel'].includes(x.st) && (x.steps || []).some(s => (s.st === 'pend' || s.st === 'acc') && (s.asg === id || s.acc_by === id))).map(x => Object.assign({}, x, { data: m40Data(x.data), log: m40Log(x.log) })); r.m40 = 1; } }
   catch (e) { console.error('m40 list', e && e.message); if (req && req.action === 'labList' && r && m40Plain(r.me)) return { ok: false, error: 'فهرست کارها آماده نشد. دوباره تلاش کنید.' }; }
   return r; }; }
-/* steps: only on my orders; referring others stays with reception */
-{ const _s40 = labStep; labStep = async function (db, req) { const me = await m40Me(db, req);
-  if (me && !req._m40in) { if (String(req.op || '') === 'assign') return M40_NO; if (!(await m40Mine(db, me, req.lid))) return M40_NOT; req._m40in = 1; }
-  return _s40.apply(this, arguments); }; }
 /* the rest of the lab operations */
 const M40_OPS = { perf: 1, seen: 1 };
 { const _l40 = lab5; lab5 = async function (db, req, role) { const op = String((req && req.op) || '');
@@ -34,7 +30,3 @@ const M40_OPS = { perf: 1, seen: 1 };
     if (op === 'bstats') return { ok: true, today: 0, month: 0, all: 0, docs: 0, accts: 0, m40: 1 };
     if (!M40_OPS[op]) return M40_NO; if (!req.lid || !(await m40Mine(db, me, req.lid))) return M40_NOT; req._m40in = 1; }
   return _l40.apply(this, arguments); }; }
-/* starting, creating, searching patients, changing the order state, returns from the clinic: not for a plain employee when called directly
-   (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
-{ const wrap1 = f => async function (db, req) { if (req && !req._m40in && await m40Me(db, req)) return M40_NO; return f.apply(this, arguments); };
-  labSet = wrap1(labSet); labStart = wrap1(labStart); lab4Start = wrap1(lab4Start); lab4New = wrap1(lab4New); lab4Pats = wrap1(lab4Pats); lab4Find = wrap1(lab4Find); labRet = wrap1(labRet); }

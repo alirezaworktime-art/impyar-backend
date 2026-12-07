@@ -1,11 +1,4 @@
 /* ---- m26 (owner, 2026-11-13): lab definitions like the lab's own site (Hani): (1) department: «الزام ارسال برای تست» (the step cannot be completed before a «ارسال جهت تست» in its own turn) and a description; (2) account: more numbers, e-mail, region and address (lab_acct.ext, JSON); (3) boxes: delete several empty boxes at once ---- */
-{ const _s = labStep; labStep = async function (db, req) {
-  try { const op = String((req && req.op) || ''); if (op === 'done' || op === 'quick') { const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first();
-    if (l) { const steps = await l2Steps(db, l.id), s = steps.find(x => x.id === String(req.sid || '')); if (s && (s.st === 'pend' || s.st === 'acc')) { const dp = ((await l2Defs(db)).depts || []).find(d => d.id === Number(s.dept));
-      if (dp && dp.flags && dp.flags.test) { const since = l3Since(steps, s, l), lg = parse(l.log, []) || [];
-        if (!lg.some(g => g && /^ارسال جهت تست/.test(String(g.note || '')) && String(g.at || '') >= since)) return { ok: false, error: 'دپارتمان «' + (s.dname || dp.name) + '» باید پیش از تکمیل «ارسال جهت تست» شود؛ اول از منوی سفارش «ارسال جهت تست» را ثبت کنید.' }; } } } } } catch (e) { console.error('m26 labStep', e && e.message); }
-  return _s.apply(this, arguments);
-}; }
 const M26_EXT = [['tel', 20, 1], ['m2', 20, 1], ['m3', 20, 1], ['m4', 20, 1], ['t2', 20, 1], ['t3', 20, 1], ['t4', 20, 1], ['email', 80, 0], ['region', 40, 0], ['prov', 40, 0], ['city', 40, 0], ['addr', 300, 0]];
 const m26En = v => String(v ?? '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c));
 { const _l = lab5; lab5 = async function (db, req, role) {
