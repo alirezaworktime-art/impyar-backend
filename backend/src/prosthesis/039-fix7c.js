@@ -1,6 +1,6 @@
 /* ---- fix7c: prosthesis and lab flow (journey review 2026-11-04: rv3 A1–A9, B1–B4; walker W7–W9; owner R6, R7) ----
    wraps: fx5Tidy, labNew, labSet, prosSess, prosAct0, prosMap, prosSet, p5AfterSurg, pr2ApptDone, apptSave, apptSet, fx4Gate,
-   patientView, lab6, l5AutoInv, prosList, handle. Adds the lab order purpose «tmp» (temporary) to PR2_FOR. */
+   patientView, prosList, handle. lab6 and l5AutoInv were folded into lab/016 and lab/015 in step2 batch 4. Adds the lab order purpose «tmp» (temporary) to PR2_FOR. */
 if (!PR2_FOR.includes('tmp')) PR2_FOR.push('tmp'); /* fix7c: A2 */
 const F7C_EARLY = ['tmpx', 'tmpd'];
 const F7C_FOR = { fix: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], tmp1: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], aox: ['jig', 'frame', 'tryin', 'deliv'], ovd: ['bite', 'tryin', 'deliv'] };
@@ -196,31 +196,6 @@ patientView = (orig => async function (db, req) {
   try { if (r && r.ok && r.pros === 'lab') { const o = await db.prepare('SELECT pros FROM plans WHERE tok=?').bind(String(req.tok || '')).first(); const pr = o ? parse(o.pros, null) : null; if (pr && pr.after) r.prosAfter = pr.after; } } catch (e) { }
   return r;
 })(patientView);
-
-/* A9: a deleted order is not restored over a newer order or a finished case */
-lab6 = (orig => async function (db, req, role, me, sup) {
-  if (String(req.op || '') === 'undel' && sup) {
-    const l = await db.prepare('SELECT id, plan, created FROM labs WHERE id=?').bind(String(req.lid || '')).first();
-    if (l && l.plan) {
-      const nw = await db.prepare(`SELECT no FROM labs WHERE plan=? AND id<>? AND created>? AND ${F7C_OPEN} LIMIT 1`).bind(l.plan, l.id, l.created || '').first();
-      if (nw) return { ok: false, error: 'برای این بیمار سفارش تازه‌تری' + (nw.no ? ' (#' + nw.no + ')' : '') + ' باز است؛ سفارش حذف‌شده برگردانده نمی‌شود.' };
-      const o = await getRow(db, l.plan), pr = o ? parse(o.pros, null) : null;
-      if (pr && ['done', 'fail'].includes(pr.stage)) return { ok: false, error: pr.stage === 'done' ? 'پروتز این بیمار تحویل شده است؛ سفارش حذف‌شده برگردانده نمی‌شود.' : 'برای این بیمار شکست ایمپلنت ثبت شده است؛ سفارش حذف‌شده برگردانده نمی‌شود.' };
-    }
-  }
-  return orig.apply(this, arguments);
-})(lab6);
-
-/* B3: no automatic invoice of 0 when the price list has no price for the work type (the supervisor issues it by hand) */
-l5AutoInv = (orig => async function (db, lid) {
-  try {
-    await l5Init(db); const S = await l5Set(db); if (!Number(S.auto_invoice)) return;
-    const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(lid || '')).first(); if (!l) return;
-    const d = parse(l.data, {}) || {}, A = await l5Accts(db), acct = await l5AcctOf(db, l, d, S, A);
-    if (acct && !(await db.prepare(`SELECT 1 x FROM lab_inv WHERE lab=? AND st<>'void' LIMIT 1`).bind(l.id).first())) { const pr = await l5Price(db, l, d, acct, A); if (!pr.lines.length) return; }
-  } catch (e) { console.error('fix7c inv', e && e.message); }
-  return orig.apply(this, arguments);
-})(l5AutoInv);
 
 /* W7: a prosthesis-only patient who left before any prosthesis work — tasks close, the case leaves the prosthesis lists; back again → reopened */
 /* a lost prosthesis-only patient (not delivered) — also when fix7a has paused the case on «انصراف» */

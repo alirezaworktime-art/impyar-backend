@@ -89,25 +89,6 @@ async function m36Assign(db, req, s) {
   await l8Ev(db, req, l.id, 'assign', { step: s.dname, dept: String(s.dept), detail: id ? 'ارجاع به ' + name : 'برداشتن ارجاع' });
   return { ok: true };
 }
-{ const _l = lab5; lab5 = async function (db, req, role) {
-  const op = String((req && req.op) || '');
-  if (role === 'lab' && req && req.lid && !L8_RO[op]) {
-    await m36Mig(db);
-    if (op === 'acceptFor') {
-      if (!req.uid) return { ok: false, error: 'انجام‌دهنده را انتخاب کنید.' };
-      const s = await db.prepare('SELECT * FROM lab_step WHERE id=?').bind(String(req.sid || '')).first(); if (s && m36Fin(s)) return { ok: false, error: 'مرحله‌ی «' + s.dname + '» پذیرش ندارد؛ سفارش خودکار به «آماده‌ی خروج» می‌رود.' };
-    }
-    if (op === 'finishAll') {
-      const F = (await l2Defs(db)).staff.filter(x => x.active), l9 = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String(req.lid)).first(), na = (parse(l9 && l9.data, {}) || {}).noauto || [], one = s => !na.includes(s.id) && F.filter(x => (x.depts || []).map(Number).includes(Number(s.dept))).length === 1;
-      const bad = (await l2Steps(db, String(req.lid))).filter(s => !l2Done(s) && !m36Fin(s) && !s.asg && !m36Real(s.acc_by) && !one(s));
-      if (bad.length) return { ok: false, error: 'این مرحله‌ها هنوز به کسی ارجاع نشده‌اند: ' + bad.map(s => '«' + s.dname + '»').join('، '), needAsg: 1 };
-    }
-  }
-  const r = await _l.apply(this, arguments);
-  if (role === 'lab' && r && r.ok && req && req.lid && !L8_RO[op]) {
-    try { const cur = await m36After(db, req.lid, { next: op === 'perf' ? req.next : '' }); if (cur && (op === 'perf' || op === 'finishAll') && r.all !== undefined || (cur && op === 'perf')) r.all = cur.all; } catch (e) { console.error('m36 after lab5', e && e.message); }
-  }
-  return r; }; }
 /* an employee who is switched off no longer holds waiting steps */
 { const _u = userSave; userSave = async function (db, req) {
   const r = await _u.apply(this, arguments);
