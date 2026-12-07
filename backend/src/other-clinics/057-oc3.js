@@ -12,17 +12,15 @@ async function oc3Init(db) {
   await db.prepare('CREATE TABLE IF NOT EXISTS oc_plan (id TEXT PRIMARY KEY, clinic TEXT, pat TEXT, s TEXT, note TEXT, at TEXT, by TEXT, upd TEXT, st TEXT DEFAULT \'ok\')').run();
   OC3_OK = true;
 }
-/* fixed rows: one implant tariff per clinic (section imp) + the prosthesis stages; the old per-group rows (bp_*) are no longer offered */
-{ const _c = ocClinics; ocClinics = async function (db) {
-  const L = await _c.apply(this, arguments);
-  for (const c of L) { const svc = (c.svc || []).filter(s => !/^bp_/.test(s.k)); if (!svc.some(s => s.k === 'imp')) svc.unshift({ k: 'imp', n: 'ایمپلنت (هر دندان)', p: 0, fixed: 1, sec: 'imp' }); svc.forEach(s => { if (s.k === 'imp') { s.fixed = 1; s.sec = 'imp'; } else if (/^ps_/.test(s.k)) s.sec = ''; else s.sec = OC3_SEC(s.sec); }); c.svc = svc; }
-  return L; }; }
 /* the sections of a session, sanitized: only known sections, only short keys */
+/* m19 (owner, 2026-11-12): what the doctor marks is no longer dropped on save — options with a long name (key cut at 12 letters, kept 40), the implant «موارد خاص» rows (sp) and the All on X long-type description (ip.ln) */
 function oc3Secs(s) {
-  const out = {}; if (!s || typeof s !== 'object') return out; const K = v => String(v || '').slice(0, 12), arr = v => (Array.isArray(v) ? v : Object.keys(v || {}).filter(k => v[k])).slice(0, 64).map(K).filter(Boolean);
-  for (const id of Object.keys(s).slice(0, 40)) { if (!OC3_SECS.includes(id)) continue; const v = s[id] || {}; const o = { sel: arr(v.sel), isel: arr(v.isel), icnt: {}, jc: { U: K((v.jc || {}).U), L: K((v.jc || {}).L) }, cnt: K(v.cnt), text: tcut(String(v.text || ''), 200) };
+  const out = {}; if (!s || typeof s !== 'object') return out; const K = v => String(v || '').slice(0, 40), arr = v => (Array.isArray(v) ? v : Object.keys(v || {}).filter(k => v[k])).slice(0, 64).map(K).filter(Boolean);
+  for (const id of Object.keys(s).slice(0, 40)) { if (!OC3_SECS.includes(id)) continue; const v = s[id] || {}; const o = { sel: arr(v.sel), isel: arr(v.isel), icnt: {}, jc: { U: K((v.jc || {}).U).slice(0, 12), L: K((v.jc || {}).L).slice(0, 12) }, cnt: K(v.cnt).slice(0, 12), text: tcut(String(v.text || ''), 200) };
     Object.keys(v.icnt || {}).slice(0, 40).forEach(k => { const n = Math.round(Number(toEnD(String(v.icnt[k])))); if (n > 0 && n < 1000) o.icnt[K(k)] = n; });
-    if (o.sel.length || o.isel.length || Object.keys(o.icnt).length || o.jc.U || o.jc.L || o.cnt || o.text) out[id] = o; }
+    const sp = (Array.isArray(v.sp) ? v.sp : []).slice(0, 20).map(r => ({ k: tcut(r && r.k, 8), b: tcut(r && r.b, 40), d: tcut(r && r.d, 12), l: tcut(r && r.l, 12) })).filter(r => r.k || r.b || r.d || r.l); if (sp.length) o.sp = sp;
+    const ln = tcut(String(((v.ip || {}).ln) || '').trim(), 200); if (ln) o.ip = { ln };
+    if (o.sel.length || o.isel.length || Object.keys(o.icnt).length || o.jc.U || o.jc.L || o.cnt || o.text || sp.length || ln) out[id] = o; }
   return out;
 }
 async function oc3Session(db, req, by, now) {
@@ -55,11 +53,6 @@ async function oc3Plan(db, req, by, now) {
   else await db.prepare('INSERT INTO oc_plan (id,clinic,pat,s,note,at,by,upd,st) VALUES (?,?,?,?,?,?,?,?,?)').bind(id, c.id, p.id, JSON.stringify(secs), note, now, by, now, 'ok').run();
   return { ok: true, id, pat: p.id, n: Object.keys(secs).length };
 }
-{ const _v = oc2PatView; oc2PatView = async function (db, id) {
-  const r = await _v.apply(this, arguments); if (!r || !r.ok) return r;
-  r.ses.forEach(s => { s.kind = s.kind === 'pros' ? 'pros' : 'work'; s.s = parse(s.s, {}) || {}; });
-  const pl = await db.prepare('SELECT * FROM oc_plan WHERE pat=? AND st=\'ok\'').bind(r.pat.id).first(); r.plan = pl ? Object.assign(pl, { s: parse(pl.s, {}) || {} }) : null;
-  return r; }; }
 { const _oc = oc; oc = async function (db, req) {
   await oc3Init(db); const op = String(req.op || ''), role = req._role || '', by = req._user ? req._user.name : (role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش'), now = nowIso();
   if (op === 'ses3') return oc3Session(db, req, by, now);

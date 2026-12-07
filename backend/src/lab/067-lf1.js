@@ -4,7 +4,6 @@
    match another section. Roles lfdoc / lflab only reach this section; the manager sees everything (read only) and changes the two passwords. ---- */
 const LF_DEF = {}; /* dm1: no built-in passwords */
 P7_KV.push('lfdoc', 'lflab');
-{ const _k = p7Kv; p7Kv = async function (db) { const o = await _k.apply(this, arguments); for (const r of ['lfdoc', 'lflab']) if (!o[r]) o[r] = LF_DEF[r]; return o; }; }
 MGR_ACTIONS.lfPw = 1; MGR_ACTIONS.lf = 1;
 const LF_NAME = { lfdoc: 'دکتر سارا رهنما', lflab: 'لابراتوار' };
 const LF_L = {
@@ -50,6 +49,36 @@ async function lfRoute(db, req, role) {
   return { ok: false, error: 'این کار با ورود تعامل لابراتوار و پزشک ممکن نیست.' };
 }
 async function lf(db, req, role) {
+  const op = String((req && req.op) || 'list');
+  /* m20 (owner, 2026-11-12): the observer «ناظر» (lfnazer) only reads; the lab can also open a case (data.from = 'lab', starts at «منتظر پاسخ پزشک», issue kinds LF_L.labIssues) */
+  if (role === 'lfnazer' && op !== 'list' && op !== 'img') return { ok: false, error: 'ناظر این بخش را فقط می‌بیند.' };
+  if (op === 'new' && role === 'lflab') { await lfInit(db); const now = nowIso();
+    const clinic = lfS(req.clinic, 60), patient = lfS(req.patient, 120), part = lfS(req.part, 60), issue = lfS(req.issue, 60), desc = lfS(req.desc, 4000);
+    const teeth = [...new Set((Array.isArray(req.teeth) ? req.teeth : []).map(Number).filter(n => LF_TEETH.has(n)))].sort((a, b) => a - b);
+    if (!LF_L.clinics.includes(clinic)) return { ok: false, error: 'کلینیک را انتخاب کنید.' };
+    if (!patient) return { ok: false, error: 'نام بیمار را بنویسید.' };
+    if (!LF_L.parts.includes(part)) return { ok: false, error: 'نوع کار را انتخاب کنید.' };
+    if (!LF_L.labIssues.includes(issue)) return { ok: false, error: 'نوع ایراد را انتخاب کنید.' };
+    if (!teeth.length) return { ok: false, error: 'دست‌کم یک دندان را انتخاب کنید.' };
+    if (!desc) return { ok: false, error: 'توضیح ایراد را بنویسید.' };
+    const im = lfImgs(req.images); if (im.error) return { ok: false, error: im.error };
+    const id = uuid(), images = await lfStore(db, id, im.list, now), P = req.pt && typeof req.pt === 'object' ? req.pt : {};
+    const d = { from: 'lab', clinic, patient, part, issue, teeth, pt: Object.fromEntries(teeth.map(t => [t, P[t] === 'p' || P[String(t)] === 'p' ? 'p' : 'a'])), desc, pri: req.pri === 'urgent' ? 'urgent' : 'normal', doctor: LF_NAME.lfdoc, images, labSince: '', closedAt: '', outcome: '', verdict: '', verdictAt: '', cause: '',
+      shipped: null, received: null, seen: { lflab: now }, thread: [{ role: 'lflab', by: LF_NAME.lflab, act: 'ثبت ایراد از طرف لابراتوار و ارسال به پزشک', text: desc, images, at: now }] };
+    for (let i = 0; i < 5; i++) { const n = await db.prepare('SELECT COALESCE(MAX(no), 0) + 1 AS n FROM lf_case').first();
+      try { await db.prepare('INSERT INTO lf_case (id, no, st, at, upd, data) VALUES (?,?,?,?,?,?)').bind(id, n.n, 'doc', now, now, JSON.stringify(d)).run(); return { ok: true, id, no: n.n }; }
+      catch (e) { if (!/UNIQUE/i.test(String(e && e.message)) || i === 4) throw e; } } }
+  /* lf2 (owner, 2026-11-09): each tooth of a new case is an abutment or a pontic (data.pt {tooth: 'a'|'p'}); the lab's root cause «سایر» needs the cause typed (entry.causeTxt, case.causeTxt) */
+  let ctx = '';
+  if (op === 'act' && role === 'lflab' && String(req.cause || '').trim() === 'سایر') { ctx = lfS(req.causeTxt, 200); if (!ctx) return { ok: false, error: 'علت «سایر» را بنویسید.' }; }
+  const r = await lfCore(db, req, role);
+  if (!r || !r.ok) return r;
+  if (op === 'new' && r.id) { const c = await lfGet(db, r.id); if (c) { const P = req.pt && typeof req.pt === 'object' ? req.pt : {}; c.pt = Object.fromEntries((c.teeth || []).map(t => [t, P[t] === 'p' || P[String(t)] === 'p' ? 'p' : 'a'])); await lfPut(db, c); } }
+  if (op === 'act' && role === 'lflab') { const c = await lfGet(db, req.id); if (c) { const e = c.thread[c.thread.length - 1]; if (e && e.role === 'lflab') { if (ctx) e.causeTxt = ctx; else delete e.causeTxt; } c.causeTxt = ctx; await lfPut(db, c); } }
+  return r;
+}
+/* lf1 base of lf (called only by lf) */
+async function lfCore(db, req, role) {
   await lfInit(db); const op = String(req.op || 'list'), now = nowIso();
   if (role === 'manager' && op !== 'list' && op !== 'img') return { ok: false, error: 'مدیر این بخش را فقط می‌بیند.' };
   if (op === 'list') { const { results } = await db.prepare('SELECT * FROM lf_case ORDER BY upd DESC LIMIT 3000').all(); return { ok: true, cases: results.map(lfRow), lists: LF_L, me: role }; }
@@ -109,6 +138,9 @@ async function lf(db, req, role) {
 }
 /* manager: the two passwords (at least 4 characters, as the owner asked) */
 async function lfPw(db, req) {
+  /* m20: the observer's password (user «Nazer», role lfnazer) */
+  if (req && req.who === 'nazer') { const pw = String(req.pw || ''); if (pw.length < 4 || pw.length > 100) return { ok: false, error: 'رمز حداقل ۴ حرف باشد.' };
+    await kvSet(db, 'pw:lfnazer', await p7Hash('lf|nazer|' + pw)).run(); PW_CACHE.clear(); return { ok: true }; }
   const who = req.who === 'lab' ? 'lab' : req.who === 'doctor' ? 'doctor' : ''; const pw = String(req.pw || '');
   if (!who) return { ok: false, error: 'درخواست نامعتبر' };
   if (pw.length < 4 || pw.length > 100) return { ok: false, error: 'رمز حداقل ۴ حرف باشد.' };

@@ -28,7 +28,14 @@ async function ocInit(db) {
 const ocAmt = v => { const n = Math.round(Number(toEnD(String(v ?? '')).replace(/[,\s٬،]/g, ''))); return Number.isFinite(n) && n >= 0 && n <= 1e13 ? n : NaN; };
 const ocId = (v, p) => /^[A-Za-z0-9_-]{6,48}$/.test(String(v || '')) ? String(v) : p + '-' + uuid();
 const ocDay = v => isDay(String(v || '')) ? String(v) : '';
-async function ocClinics(db) { return (await db.prepare('SELECT * FROM oc_clinic ORDER BY ord, name').all()).results.map(c => Object.assign(c, { svc: parse(c.svc, []) || [] })); }
+async function ocClinics(db) {
+  const L = (await db.prepare('SELECT * FROM oc_clinic ORDER BY ord, name').all()).results.map(c => Object.assign(c, { svc: parse(c.svc, []) || [] }));
+  /* oc2: the fixed tariff rows are always present on every clinic (merged in, never removed by a clinic save) */
+  for (const c of L) { const svc = Array.isArray(c.svc) ? c.svc : []; for (const f of OC2_FIXED()) if (!svc.some(s => s.k === f.k)) svc.push({ k: f.k, n: f.n, p: 0, fixed: 1 }); svc.forEach(s => { if (/^(bp_|ps_)/.test(s.k)) s.fixed = 1; }); c.svc = svc; }
+  /* oc3: fixed rows: one implant tariff per clinic (section imp) + the prosthesis stages; the old per-group rows (bp_*) are no longer offered */
+  for (const c of L) { const svc = (c.svc || []).filter(s => !/^bp_/.test(s.k)); if (!svc.some(s => s.k === 'imp')) svc.unshift({ k: 'imp', n: 'ایمپلنت (هر دندان)', p: 0, fixed: 1, sec: 'imp' }); svc.forEach(s => { if (s.k === 'imp') { s.fixed = 1; s.sec = 'imp'; } else if (/^ps_/.test(s.k)) s.sec = ''; else s.sec = OC3_SEC(s.sec); }); c.svc = svc; }
+  return L;
+}
 async function oc(db, req) {
   await ocInit(db);
   const op = String(req.op || 'load'), now = nowIso(), by = req._user ? req._user.name : (req._role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش');

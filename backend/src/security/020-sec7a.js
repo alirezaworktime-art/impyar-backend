@@ -23,7 +23,10 @@ async function p7Check(pw, stored, shaH) {
 }
 async function p7Kv(db) {
   const { results } = await db.prepare(`SELECT k, v FROM kv WHERE k IN (${P7_KV.map(() => '?').join(',')})`).bind(...P7_KV.map(r => 'pw:' + r)).all();
-  const o = {}; results.forEach(r => { if (r.v) o[String(r.k).slice(3)] = r.v; }); return o;
+  const o = {}; results.forEach(r => { if (r.v) o[String(r.k).slice(3)] = r.v; });
+  /* lf1: the lab-feedback roles fall back to LF_DEF (dm1: no built-in passwords) */
+  for (const r of ['lfdoc', 'lflab']) if (!o[r]) o[r] = LF_DEF[r];
+  return o;
 }
 /* login: hardcoded hash (only while the manager has not set that role's password), then kv role passwords, then personal accounts by tag */
 async function p7Login(db, pw) {

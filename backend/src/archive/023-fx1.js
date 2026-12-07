@@ -4,11 +4,15 @@ const FX_W = { staff: 1, doctor: 1, consultant: 1, surgery: 1, accountant: 1 };
 Object.assign(STAFF_ACTIONS, { fxNote: 1, fxFile: 1, fxArc: 1 }); Object.assign(DOC_ACTIONS, { fxNote: 1 }); Object.assign(SURG_ACTIONS, { fxNote: 1 }); Object.assign(ACC_ACTIONS, { fxNote: 1 }); Object.assign(MGR_ACTIONS, { fxNote: 1 });
 Object.assign(EV_CAT, { fxNote: 'plan', fxFile: 'plan', fxArc: 'plan' });
 let FX_READY = false;
+let NT2_MIG = false; /* nt2 */
 async function fxInit(db) {
-  if (FX_READY) return;
-  await db.batch([db.prepare('CREATE TABLE IF NOT EXISTS fx_note (id TEXT PRIMARY KEY, plan TEXT, at TEXT, stage TEXT, role TEXT, by TEXT, kind TEXT, text TEXT, img TEXT, upd TEXT, updBy TEXT, del INTEGER DEFAULT 0)'),
-    db.prepare('CREATE INDEX IF NOT EXISTS fx_note_plan ON fx_note (plan, at)')]);
-  FX_READY = true;
+  if (!FX_READY) {
+    await db.batch([db.prepare('CREATE TABLE IF NOT EXISTS fx_note (id TEXT PRIMARY KEY, plan TEXT, at TEXT, stage TEXT, role TEXT, by TEXT, kind TEXT, text TEXT, img TEXT, upd TEXT, updBy TEXT, del INTEGER DEFAULT 0)'),
+      db.prepare('CREATE INDEX IF NOT EXISTS fx_note_plan ON fx_note (plan, at)')]);
+    FX_READY = true;
+  }
+  /* nt2: columns author + tos on fx_note (once) */
+  if (NT2_MIG) return; for (const c of ['author', 'tos']) { try { await db.prepare('ALTER TABLE fx_note ADD COLUMN ' + c + ' TEXT').run(); } catch (e) { } } NT2_MIG = true;
 }
 const fxNum = v => String(v == null ? '' : v).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).trim();
 const FX_FILE_RE = /^[0-9A-Za-z\u0600-\u06FF\/\-_. ]{1,20}$/;
@@ -50,7 +54,25 @@ async function fxFile(db, req, role) {
   await db.batch(ops);
   return { ok: true, file: f, old };
 }
+/* nt2: the recipients a note can be addressed to (also paper-file notes, a10Msgs) */
+const NT2_K = ['surg', 'unc', 'pros', 'lab', 'plan', 'cons', 'staff'];
 async function fxNote(db, req, role) {
+  /* pk3: the lab writes notes at stage «لابراتوار» and may change / delete only its own notes */
+  if (role === 'lab') { const op = String((req && req.op) || 'list');
+    if (op === 'add' || op === 'edit') { req.stage = 'lab'; if (!tcut(String(req.author || '').trim(), 60)) req.author = tcut(req.by, 60) || 'لابراتوار'; }
+    if (op === 'edit' || op === 'del') { const n = await db.prepare('SELECT role FROM fx_note WHERE id=? AND del=0').bind(tcut(req.nid, 60)).first(); if (!n) return { ok: false, error: 'این توضیح پیدا نشد.' }; if (n.role !== 'lab') return { ok: false, error: 'لابراتوار فقط توضیح‌های خودش را می‌تواند تغییر دهد.' }; } }
+  /* nt2: writer required on add / edit; writer + recipients stored after the note is saved */
+  const op = String((req && req.op) || 'list');
+  if (op === 'add' || op === 'edit') { if (!tcut(String(req.author || '').trim(), 60)) return { ok: false, error: 'نویسنده‌ی توضیح را بنویسید.' }; }
+  const r = await fxNoteCore(db, req, role);
+  if (r && r.ok && r.nid && (op === 'add' || op === 'edit')) {
+    const to = [...new Set((Array.isArray(req.to) ? req.to : []).map(String).filter(k => NT2_K.includes(k)))];
+    await db.prepare('UPDATE fx_note SET author=?, tos=? WHERE id=?').bind(tcut(String(req.author || '').trim(), 60), JSON.stringify(to), r.nid).run();
+  }
+  return r;
+}
+/* fx1 base of fxNote (called only by fxNote) */
+async function fxNoteCore(db, req, role) {
   await fxInit(db);
   const op = String(req.op || 'list');
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
