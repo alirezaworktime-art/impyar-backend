@@ -6,15 +6,3 @@ async function pk3Attach(db, items) {
   const N = (await db.prepare(q).bind(...plans).all()).results, by = {}; N.forEach(n => { (by[n.plan] = by[n.plan] || []).push(n); });
   items.forEach(x => { if (x && x.plan) x.notes = (by[x.plan] || []).slice(0, 8).map(n => ({ id: n.id, at: n.at, stage: n.stage, by: n.by, author: n.author, kind: n.kind, text: n.text, img: n.kind === 'pen' ? n.img : '' })); });
 }
-{ const _l = labList; labList = async function (db, ver, role) {
-  const r = await _l.apply(this, arguments);
-  try { if (role === 'lab' && r && r.ok && !r.same && Array.isArray(r.items) && r.items.length) await pk3Attach(db, r.items); } catch (e) { console.error('pk3 labList', e && e.message); }
-  return r; }; }
-{ const _l = l6List; l6List = async function (db, req) {
-  const r = await _l.apply(this, arguments);
-  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) await pk3Attach(db, r.items); } catch (e) { console.error('pk3 l6List', e && e.message); }
-  return r; }; }
-{ const _l = l5List; l5List = async function (db, req) {
-  const r = await _l.apply(this, arguments);
-  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) await pk3Attach(db, r.items); } catch (e) { console.error('pk3 l5List', e && e.message); }
-  return r; }; }

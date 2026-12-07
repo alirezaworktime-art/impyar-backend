@@ -26,12 +26,19 @@ async function l5Set(db) { return Object.assign({}, L5_SET0, parse(await kvGet(d
 const l5Num = v => Math.max(0, Math.round(Number(String(v ?? '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[,،٬\s]/g, '')) || 0));
 const l5Day = iso => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); } catch (e) { return String(iso || '').slice(0, 10); } };
 const l5Units = (d, u) => { const t = Array.isArray(d.teeth) ? d.teeth : []; if (u === 'item') return 1; if (u === 'jaw') return Math.max(1, new Set(t.map(k => /^[UL]/.test(k) ? k[0] : (Number(String(k)[0]) <= 2 ? 'U' : 'L'))).size); return Math.max(1, t.length); };
-async function l5AcctOf(db, l, d, S, A) {
+/* the account by the order's own choice, the doctor, the clinic or the default; used only by l5AcctOf */
+async function l5AcctOfCore(db, l, d, S, A) {
   if (d.acct && A.some(a => a.id === d.acct)) return d.acct;
   const doc = String(d.doc || '').replace(/^(دکتر|د\.)\s*/, '').trim();
   if (doc) { const m = A.find(a => a.active && a.name.replace(/^(دکتر|د\.)\s*/, '').trim() === doc); if (m) return m.id; }
   if (d.clinic) { const m = A.find(a => a.active && (a.name === d.clinic || a.name === 'کلینیک ' + d.clinic)); if (m) return m.id; }
   return l.plan ? (S.def_acct || '') : '';
+}
+async function l5AcctOf(db, l, d, S, A) {
+  const id = await l5AcctOfCore(db, l, d, S, A);
+  /* lab8: billing goes to the center when the doctor name matches a doctor under a center */
+  if (d && d.acct && (A || []).some(a => a.id === d.acct)) return id;
+  const a = (A || []).find(x => x.id === id); if (a && a.parent) { const p = A.find(x => x.id === a.parent && x.active); if (p) return p.id; } return id;
 }
 async function l5Accts(db) { return (await db.prepare('SELECT * FROM lab_acct ORDER BY active DESC, name').all()).results; }
 async function l5Price(db, l, d, acct, A) {
@@ -88,7 +95,10 @@ async function l5List(db, req) {
   const ids = rows.map(r => r.id), st = {};
   if (ids.length) for (const s of (await db.prepare(`SELECT * FROM lab_step WHERE lab IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results) (st[s.lab] = st[s.lab] || []).push(s);
   let items = rows.map(r => l5Row(r, st[r.id]));
-  return { ok: true, items, total, page: Number(req.page || 0), lim };
+  const r = { ok: true, items, total, page: Number(req.page || 0), lim };
+  /* pk3: the notes addressed to the lab on the order cards */
+  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) await pk3Attach(db, r.items); } catch (e) { console.error('pk3 l5List', e && e.message); }
+  return r;
 }
 const addDaysTo = (day, n) => { const t = new Date(day + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 async function l5Edit(db, req, me) {

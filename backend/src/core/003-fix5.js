@@ -199,8 +199,11 @@ async function prosMap(db, req) {
 function cleanOrder(x) {
   x = x || {}; const t = (v, n) => tcut(v, n);
   const TK = v => /^([UL][RL][1-8]|[1-4][1-8])$/.test(v), teeth = (Array.isArray(x.teeth) ? x.teeth : []).slice(0, 32).map(v => t(v, 4)).filter(TK);
-  return { for: PR2_FOR.includes(x.for) ? x.for : 'tryin', meth: Object.prototype.hasOwnProperty.call(PR2_METH, x.meth) ? x.meth : '', teeth, pon: (Array.isArray(x.pon) ? x.pon : []).slice(0, 32).map(v => t(v, 4)).filter(v => TK(v) && teeth.includes(v)), type: t(x.type, 40), mat: t(x.mat, 40), abut: t(x.abut, 40), ret: t(x.ret, 20),
+  const d = { for: PR2_FOR.includes(x.for) ? x.for : 'tryin', meth: Object.prototype.hasOwnProperty.call(PR2_METH, x.meth) ? x.meth : '', teeth, pon: (Array.isArray(x.pon) ? x.pon : []).slice(0, 32).map(v => t(v, 4)).filter(v => TK(v) && teeth.includes(v)), type: t(x.type, 40), mat: t(x.mat, 40), abut: t(x.abut, 40), ret: t(x.ret, 20),
     shade: t(x.shade, 20), sys: t(x.sys, 120), doc: t(x.doc, 80), note: t(x.note, 1000), by: t(x.by, 60), txt: t(x.txt, 1000), file: l6Q(x.file).slice(0, 30), tbrand: l6TB(x.tbrand) };
+  /* lab8: the work-order sheet fields («ایمپلنت», «روکش ایمپلنت» Type + material) are stored */
+  const f = l8OrdF(x); if (f.implant.length) d.implant = f.implant[0]; if (f.ctype.length) d.ctype = f.ctype; if (f.cmat.length) d.cmat = f.cmat;
+  return d;
 }
 async function labNew(db, req) {
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
@@ -253,6 +256,19 @@ async function labSet(db, req, role) {
   return { ok: true };
 }
 async function labList(db, ver, role) {
+  /* m36: lab data migration before the lab reads its list */
+  if (role === 'lab') await m36Mig(db);
+  const r = await labListCore(db, ver, role);
+  /* pk3: the lab reads the notes addressed to it on its order cards */
+  try { if (role === 'lab' && r && r.ok && !r.same && Array.isArray(r.items) && r.items.length) await pk3Attach(db, r.items); } catch (e) { console.error('pk3 labList', e && e.message); }
+  /* m23: paused prosthesis → flag on the open orders */
+  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) { const S = await m23Paused(db); r.items.forEach(x => m23Mark(S, x)); } } catch (e) { console.error('m23 labList', e && e.message); }
+  /* m36: the last start work-type per «ساخت برای» goes to the lab */
+  if (r && r.ok && role === 'lab') { try { r.m36 = { stwt: parse(await kvGet(db, 'm36:stwt'), {}) || {} }; } catch (e) { } }
+  return r;
+}
+/* the open orders (and those closed in the last 30 days); used only by labList */
+async function labListCore(db, ver, role) {
   const v = (await kvGet(db, 'lver')) || '0';
   if (ver && String(ver) === v) return { ok: true, same: true, ver: v };
   const since = new Date(Date.now() - 30 * 864e5).toISOString();

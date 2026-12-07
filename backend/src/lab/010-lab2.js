@@ -56,12 +56,20 @@ async function l2Me(db, req) {
 }
 const l2Done = s => s.st === 'done' || s.st === 'skip';
 function l2Avail(steps, s, lst) {
+  /* lab6: availability is per part */
+  if (s && s.part) steps = steps.filter(t => (t.part || '') === s.part);
   if (s.st !== 'pend' || lst !== 'making') return false;
   for (const t of steps) { if (t.idx >= s.idx) continue; if (t.grp > 0 && t.grp === s.grp) continue; if (!l2Done(t)) return false; }
   return true;
 }
 const l2CanWork = (me, s) => !!me.id && (me.sup || (s.asg ? s.asg === me.id : (me.depts.includes(Number(s.dept)) || (me.free || []).includes(Number(s.dept)))));
 function l2Cur(steps) {
+  /* lab6: with parts, the current step is per part */
+  if (steps.some(s => s.part)) {
+    const t = steps.length, n = steps.filter(l2Done).length, cur = [], by = [];
+    for (const p of [...new Set(steps.map(s => s.part || ''))]) { const ss = steps.filter(s => (s.part || '') === p), acc = ss.filter(s => s.st === 'acc'); cur.push(...(acc.length ? acc : ss.filter(s => s.st === 'pend' && l2Avail(steps, s, 'making')))); by.push(...acc.map(s => s.acc_name)); }
+    return { t, n, d: [...new Set(cur.map(s => s.dname))].join('، '), all: t > 0 && n === t ? 1 : 0, by: [...new Set(by.filter(Boolean))].join('، ') };
+  }
   const t = steps.length, n = steps.filter(l2Done).length, acc = steps.filter(s => s.st === 'acc'), pend = steps.filter(s => s.st === 'pend');
   const cur = acc.length ? acc : pend.filter(s => l2Avail(steps, s, 'making'));
   return { t, n, d: cur.map(s => s.dname).join('، '), all: t > 0 && n === t ? 1 : 0, by: acc.map(s => s.acc_name).filter(Boolean).join('، ') };
@@ -177,13 +185,86 @@ async function labStep(db, req) {
   return { ok: true };
 }
 async function labOrder(db, req, role) {
+  /* m40: a plain lab employee opens only an order referred to him, without the customer account and money */
+  const me = role === 'lab' ? await m40Me(db, req) : null;
+  if (me && !(await m40Mine(db, me, req.lid))) return M40_NOT;
+  const r = await labOrderCore(db, req, role);
+  /* m23: paused prosthesis → flag on the open order (computed, never stored) */
+  try { if (r && r.ok && r.order) m23Mark(await m23Paused(db), r.order); } catch (e) { console.error('m23 labOrder', e && e.message); }
+  if (me && r && r.ok && r.order) { r.order.data = m40Data(r.order.data); r.order.log = m40Log(r.order.log); r.m40 = 1; }
+  return r;
+}
+/* one order with its steps, files and returns; used only by labOrder */
+async function labOrderCore(db, req, role) {
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
   const p = await getRow(db, l.plan), h = p ? (parse(p.data, {}) || {}).h || {} : {}, pr = p ? parse(p.pros, {}) || {} : {};
   const [steps, files, rets] = await Promise.all([l2Steps(db, l.id), db.prepare('SELECT id, kind, name, size, gz, n, done, by, uid, role, at FROM lab_file WHERE lab=? AND del=0 ORDER BY at').bind(l.id).all(), db.prepare('SELECT * FROM lab_ret WHERE lab=? ORDER BY at DESC').bind(l.id).all()]);
   return { ok: true, order: { id: l.id, no: l.no, plan: l.plan, name: l.name, st: l.st, due: l.due, created: l.created, upd: l.upd, data: parse(l.data, {}) || {}, log: parse(l.log, []) || [], age: h.age || '', doc: h.doc || '', ptype: pr.type ? pr2Type(pr) : '', arcMsg: p ? a10LabMsg(p) : [] }, /* arc10 */
     steps, files: files.results, rets: rets.results, me: role === 'lab' ? await l2Me(db, req) : null };
 }
+/* up2: intraoral scans kept in the patient file (lab_file rows with lab='' + plan), listed, attached to a lab order without a new upload */
+const UP2_EXT = /\.(stl|ply|obj|zip|rar|7z|dcm|3oxz|constructioninfo)$/i;
 async function labFile(db, req, role) {
+  /* m40: a plain lab employee reaches only the files of an order referred to him */
+  const me40 = role === 'lab' ? await m40Me(db, req) : null;
+  if (me40) { let lid = String(req.lid || ''); if (!lid && req.fid) { const f = await db.prepare('SELECT lab FROM lab_file WHERE id=?').bind(String(req.fid)).first(); lid = f ? f.lab : ''; }
+    if (!(await m40Mine(db, me40, lid))) return M40_NOT; }
+  /* up2: patient-file scans (begin without an order, chunk / del of such a file, plist, attach) */
+  const op = String((req && req.op) || '');
+  if (op === 'begin' && !req.lid && req.pid) {
+    if (role === 'manager' || role === 'lab' || role === 'inventory') return { ok: false, error: 'اسکن پرونده را پذیرش، مشاور یا پزشک می‌گذارد.' };
+    const o = await getRow(db, String(req.pid)); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
+    const name = (typeof l8FName === 'function' ? l8FName(req.name) : tcut(String(req.name || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_'), 120)), size = Number(req.size) || 0, n = Number(req.n) || 0;
+    if (!UP2_EXT.test(name)) return { ok: false, error: 'اینجا فقط فایل اسکن (STL، PLY، OBJ، ZIP، RAR، 7Z، DCM) گذاشته می‌شود.' };
+    if (size <= 0 || size > L2_MAXF) return { ok: false, error: 'حجم فایل بیش از ۱۲۰ مگابایت است.' };
+    if (n < 1 || n > 200) return { ok: false, error: 'درخواست نامعتبر' };
+    const c = await db.prepare("SELECT COUNT(*) c FROM lab_file WHERE plan=? AND lab='' AND del=0").bind(o.id).first(); if (c && c.c >= 60) return { ok: false, error: 'این پرونده بیش از ۶۰ فایل اسکن دارد.' };
+    const me = await l2Me(db, req), who = me.name || ROLE_LBL_S[role] || role, id = uuid();
+    await db.prepare('INSERT INTO lab_file (id,lab,plan,kind,name,size,gz,n,done,by,uid,role,at,del) VALUES (?,?,?,?,?,?,?,?,0,?,?,?,?,0)').bind(id, '', o.id, 'scan', name, size, req.gz ? 1 : 0, n, tcut(req.by, 60) || who, me.id || null, role, nowIso()).run();
+    return { ok: true, id };
+  }
+  if ((op === 'chunk' || op === 'del') && req.fid) { /* patient-file scans: no lab order, no lab log */
+    const f = await db.prepare("SELECT * FROM lab_file WHERE id=? AND del=0 AND lab=''").bind(String(req.fid)).first();
+    if (f) {
+      const mine = f.role === role || ['staff', 'consultant'].includes(role);
+      if (op === 'del') { if (!mine) return { ok: false, error: 'فایل را فقط کسی که گذاشته یا پذیرش حذف می‌کند.' }; await db.batch([db.prepare('UPDATE lab_file SET del=1 WHERE id=?').bind(f.id), db.prepare('DELETE FROM lab_fchunk WHERE fid=?').bind(f.id), lbump(db)]); return { ok: true }; }
+      if (f.done) return { ok: true, done: 1 };
+      if (f.role !== role) return { ok: false, error: 'این کار مجاز نیست.' };
+      const i = Number(req.i), d = String(req.d || '');
+      if (!Number.isInteger(i) || i < 0 || i >= f.n || !d || d.length > L2_CH || !/^[A-Za-z0-9+/=]+$/.test(d)) return { ok: false, error: 'تکه‌ی فایل نامعتبر است.' };
+      await db.prepare('INSERT OR REPLACE INTO lab_fchunk (fid,i,d) VALUES (?,?,?)').bind(f.id, i, d).run();
+      const c = await db.prepare('SELECT COUNT(*) c FROM lab_fchunk WHERE fid=?').bind(f.id).first();
+      if (c.c >= f.n) { await db.batch([db.prepare('UPDATE lab_file SET done=1, at=? WHERE id=?').bind(nowIso(), f.id), lbump(db)]); return { ok: true, done: 1 }; }
+      return { ok: true, done: 0 };
+    }
+  }
+  if (op === 'plist') {
+    const { results } = await db.prepare("SELECT id, kind, name, size, gz, n, done, by, role, at FROM lab_file WHERE plan=? AND lab='' AND del=0 ORDER BY at").bind(String(req.pid || '')).all();
+    return { ok: true, files: results };
+  }
+  if (op === 'attach') {
+    if (role === 'manager') return { ok: false, error: 'مدیر فایل اضافه نمی‌کند.' };
+    const f = await db.prepare("SELECT * FROM lab_file WHERE id=? AND del=0 AND lab=''").bind(String(req.fid || '')).first(); if (!f || !f.done) return { ok: false, error: 'این اسکن پیدا نشد یا کامل بارگذاری نشده.' };
+    const l = await db.prepare('SELECT id, plan FROM labs WHERE id=?').bind(String(req.lid || '')).first(); if (!l || l.plan !== f.plan) return { ok: false, error: 'این سفارش پیدا نشد.' };
+    const ex = await db.prepare('SELECT id FROM lab_file WHERE lab=? AND name=? AND size=? AND del=0').bind(l.id, f.name, f.size).first(); if (ex) return { ok: true, id: ex.id, same: 1 };
+    const id = uuid();
+    await db.batch([db.prepare('INSERT INTO lab_file (id,lab,plan,kind,name,size,gz,n,done,by,uid,role,at,del) VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?,0)').bind(id, l.id, l.plan, 'scan', f.name, f.size, f.gz, f.n, f.by, f.uid, role, nowIso()),
+      db.prepare('INSERT INTO lab_fchunk (fid,i,d) SELECT ?, i, d FROM lab_fchunk WHERE fid=?').bind(id, f.id), lbump(db)]);
+    try { await l2AutoScan(db, l.id); } catch (e) { }
+    return { ok: true, id };
+  }
+  /* lab8: keep the extension when a long name is cut; file upload / delete go to «نظارت» */
+  if (op === 'begin') req = Object.assign({}, req, { name: l8FName(req.name) });
+  const f0 = op === 'del' || op === 'chunk' ? await db.prepare('SELECT * FROM lab_file WHERE id=?').bind(String(req.fid || '')).first() : null;
+  const r = await labFileCore(db, req, role);
+  if (r && r.ok) {
+    if (op === 'chunk' && r.done && f0 && !f0.done) await l8Ev(db, req, f0.lab, 'fileUp', { detail: f0.name + ' (' + Math.round((f0.size || 0) / 1024) + ' KB)' });
+    if (op === 'del' && f0) await l8Ev(db, req, f0.lab, 'fileDel', { detail: f0.name });
+  }
+  return r;
+}
+/* the files of an order: begin, chunk, get, del; used only by labFile */
+async function labFileCore(db, req, role) {
   const op = String(req.op || ''), me = await l2Me(db, req), who = me.name || ROLE_LBL_S[role] || role;
   const mine = f => role === 'lab' ? (me.id ? f.uid === me.id : (!f.uid && f.role === 'lab')) || me.sup : f.role === role;
   if (op === 'begin') {
@@ -224,6 +305,18 @@ async function labFile(db, req, role) {
 }
 const ROLE_LBL_S = { staff: 'منشی', doctor: 'پزشک طرح درمان', consultant: 'مشاور', surgery: 'پزشک', lab: 'لابراتوار', manager: 'مدیر' };
 async function labDefs(db, req, role) {
+  /* m40: a plain lab employee reads the definitions (names only, needed for department names and choosing the next person) and changes nothing */
+  const me = role === 'lab' ? await m40Me(db, req) : null;
+  if (me && String(req.op || 'get') !== 'get') return M40_NO;
+  /* m36: lab data migration first */
+  if (role === 'lab' || role === 'manager') await m36Mig(db);
+  const r = await labDefsCore(db, req, role);
+  if (me && r && r.ok) { for (const k of Object.keys(r)) if (/^(plist|plists|acct|accts|price|prices|inv|ledger|set)$/.test(k)) delete r[k];
+    if (Array.isArray(r.staff)) r.staff = r.staff.map(s => ({ id: s.id, name: s.name, active: s.active, depts: s.depts, sup: s.sup, recep: s.recep, designer: s.designer })); r.m40 = 1; }
+  return r;
+}
+/* departments, processes, work types and staff: get and edit; used only by labDefs */
+async function labDefsCore(db, req, role) {
   const op = String(req.op || 'get');
   if (op === 'get') { const D = await l2Defs(db); const out = Object.assign({ ok: true }, D); if (role !== 'lab' && role !== 'manager') out.staff = D.staff.filter(s => s.active).map(s => ({ id: s.id, name: s.name })); return out; }
   const me = await l2Me(db, req); if (!(role === 'manager' || (role === 'lab' && me.sup))) return { ok: false, error: 'تعریف‌ها را سرپرست لابراتوار یا مدیر تغییر می‌دهد.' };

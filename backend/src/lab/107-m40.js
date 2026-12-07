@@ -17,15 +17,6 @@ async function m40Me(db, req) { if (!req || req._role !== 'lab') return null; co
     r.items = r.items.filter(x => !['done', 'cancel'].includes(x.st) && (x.steps || []).some(s => (s.st === 'pend' || s.st === 'acc') && (s.asg === id || s.acc_by === id))).map(x => Object.assign({}, x, { data: m40Data(x.data), log: m40Log(x.log) })); r.m40 = 1; } }
   catch (e) { console.error('m40 list', e && e.message); if (req && req.action === 'labList' && r && m40Plain(r.me)) return { ok: false, error: 'فهرست کارها آماده نشد. دوباره تلاش کنید.' }; }
   return r; }; }
-/* one order */
-{ const _o40 = labOrder; labOrder = async function (db, req, role) { const me = role === 'lab' ? await m40Me(db, req) : null;
-  if (me && !(await m40Mine(db, me, req.lid))) return M40_NOT;
-  const r = await _o40.apply(this, arguments); if (me && r && r.ok && r.order) { r.order.data = m40Data(r.order.data); r.order.log = m40Log(r.order.log); r.m40 = 1; } return r; }; }
-/* files of an order */
-{ const _f40 = labFile; labFile = async function (db, req, role) { const me = role === 'lab' ? await m40Me(db, req) : null;
-  if (me) { let lid = String(req.lid || ''); if (!lid && req.fid) { const f = await db.prepare('SELECT lab FROM lab_file WHERE id=?').bind(String(req.fid)).first(); lid = f ? f.lab : ''; }
-    if (!(await m40Mine(db, me, lid))) return M40_NOT; }
-  return _f40.apply(this, arguments); }; }
 /* steps: only on my orders; referring others stays with reception */
 { const _s40 = labStep; labStep = async function (db, req) { const me = await m40Me(db, req);
   if (me && !req._m40in) { if (String(req.op || '') === 'assign') return M40_NO; if (!(await m40Mine(db, me, req.lid))) return M40_NOT; req._m40in = 1; }
@@ -43,13 +34,6 @@ const M40_OPS = { perf: 1, seen: 1 };
     if (op === 'bstats') return { ok: true, today: 0, month: 0, all: 0, docs: 0, accts: 0, m40: 1 };
     if (!M40_OPS[op]) return M40_NO; if (!req.lid || !(await m40Mine(db, me, req.lid))) return M40_NOT; req._m40in = 1; }
   return _l40.apply(this, arguments); }; }
-/* definitions: names only (needed for department names and choosing the next person) */
-{ const _d40 = labDefs; labDefs = async function (db, req, role) { const me = role === 'lab' ? await m40Me(db, req) : null;
-  if (me && String(req.op || 'get') !== 'get') return M40_NO;
-  const r = await _d40.apply(this, arguments);
-  if (me && r && r.ok) { for (const k of Object.keys(r)) if (/^(plist|plists|acct|accts|price|prices|inv|ledger|set)$/.test(k)) delete r[k];
-    if (Array.isArray(r.staff)) r.staff = r.staff.map(s => ({ id: s.id, name: s.name, active: s.active, depts: s.depts, sup: s.sup, recep: s.recep, designer: s.designer })); r.m40 = 1; }
-  return r; }; }
 /* starting, creating, searching patients, changing the order state, returns from the clinic: not for a plain employee when called directly
    (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
 { const wrap1 = f => async function (db, req) { if (req && !req._m40in && await m40Me(db, req)) return M40_NO; return f.apply(this, arguments); };

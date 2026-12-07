@@ -143,18 +143,11 @@ async function m36Assign(db, req, s) {
       await m36After(db, req.lid, { next: req.asg }); } catch (e) { console.error('m36 after start', e && e.message); }
   }
   return r; }; }
-{ const _l = labList; labList = async function (db, ver, role) {
-  if (role === 'lab') await m36Mig(db);
-  const r = await _l.apply(this, arguments);
-  if (r && r.ok && role === 'lab') { try { r.m36 = { stwt: parse(await kvGet(db, 'm36:stwt'), {}) || {} }; } catch (e) { } }
-  return r; }; }
-{ const _d = labDefs; labDefs = async function (db, req, role) { if (role === 'lab' || role === 'manager') await m36Mig(db); return _d.apply(this, arguments); }; }
 { const _s = labSet; labSet = async function (db, req, role) {
   const r = await _s.apply(this, arguments);
   if (r && r.ok && role === 'lab' && req && req.st === 'ready') { try { const me = await l2Me(db, req); await db.prepare(`UPDATE lab_step SET done_by=?, done_name=?, done_at=? WHERE lab=? AND done_by='system' AND st='done' AND note='بدون پذیرش'`).bind(me.id || 'shared', me.name || 'لابراتوار', nowIso(), String(req.lid || '')).run(); } catch (e) { } }
   return r; }; }
 /* new work for another clinic: nothing is required */
-{ const _e = l8OrdErr; l8OrdErr = function (o) { if (o && o._m36free) { const f = l8OrdF(o); return f.implant.length > 1 ? _e.apply(this, arguments) : ''; } return _e.apply(this, arguments); }; }
 { const _n = lab4New; lab4New = async function (db, req) {
   if (req && !req.id) {
     const o = Object.assign({}, req.order || {}, { _m36free: 1 });

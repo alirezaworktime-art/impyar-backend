@@ -30,12 +30,15 @@ const L8_IMP = ['بیس و وکس', 'رزین پترن', 'رزین پیچ شون
 const l8Arr = (v, L) => [...new Set((Array.isArray(v) ? v : (v ? [v] : [])).map(x => String(x).trim()).filter(x => L.includes(x)))];
 function l8OrdF(o) { o = o || {}; return { implant: l8Arr(o.implant, L8_IMP), ctype: l8Arr(o.ctype, L8_CT), cmat: l8Arr(o.cmat, L8_CM) }; }
 function l8OrdErr(o) {
+  /* m47a: an order sent from a prosthesis session (order.m47) has no mandatory field */
+  if (o && o.m47) return '';
+  /* m36: new work for another clinic: nothing is required (only one «ایمپلنت» option) */
+  if (o && o._m36free) { const f = l8OrdF(o); if (!(f.implant.length > 1)) return ''; }
   const f = l8OrdF(o), miss = [];
   if (f.implant.length > 1) return 'در برگه‌ی دستور کار برای «ایمپلنت» فقط یک گزینه را انتخاب کنید.';
   if (!f.implant.length) miss.push('«ایمپلنت»'); if (!f.ctype.length) miss.push('«روکش ایمپلنت — Type»'); if (!f.cmat.length) miss.push('«روکش ایمپلنت — material»');
   return miss.length ? 'در برگه‌ی دستور کار ' + miss.join('، ') + ' را انتخاب کنید (الزامی است).' : '';
 }
-{ const _c = cleanOrder; cleanOrder = function (x) { const d = _c.apply(this, arguments), f = l8OrdF(x); if (f.implant.length) d.implant = f.implant[0]; if (f.ctype.length) d.ctype = f.ctype; if (f.cmat.length) d.cmat = f.cmat; return d; }; }
 async function l8PutFields(db, lid, order) {
   const f = l8OrdF(order); if (!lid || !f.implant.length) return; const l = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String(lid)).first(); if (!l) return;
   const d = parse(l.data, {}) || {}; d.implant = f.implant[0]; d.ctype = f.ctype; d.cmat = f.cmat; await db.prepare('UPDATE labs SET data=? WHERE id=?').bind(JSON.stringify(d), String(lid)).run();
@@ -81,10 +84,6 @@ async function l8FillDoc(db, lid) {
     await l8Ev(db, req, r.id, 'reg', { detail: 'ثبت در لابراتوار' + (box ? ' · جعبه ' + box : '') });
   }
   return r; }; }
-/* ---- billing goes to the center when the doctor name matches a doctor under a center ---- */
-{ const _a = l5AcctOf; l5AcctOf = async function (db, l, d, S, A) {
-  const id = await _a.apply(this, arguments); if (d && d.acct && (A || []).some(a => a.id === d.acct)) return id;
-  const a = (A || []).find(x => x.id === id); if (a && a.parent) { const p = A.find(x => x.id === a.parent && x.active); if (p) return p.id; } return id; }; }
 /* ---- lab steps, start, status, files: the person and the step go to «نظارت» ---- */
 { const _s = labStep; labStep = async function (db, req) {
   const s0 = await db.prepare('SELECT * FROM lab_step WHERE id=?').bind(String(req.sid || '')).first(), op = String(req.op || '');
@@ -110,16 +109,6 @@ async function l8FillDoc(db, lid) {
   const l0 = await db.prepare('SELECT st FROM labs WHERE id=?').bind(String(req.lid || '')).first();
   const r = await _s.apply(this, arguments);
   if (r && r.ok && l0 && req.st && req.st !== l0.st) { const A = { ready: 'send', redo: 'clientRedo', done: 'deliv', cancel: 'cancel', new: 'reopenClin' }[req.st]; if (A) await l8Ev(db, req, req.lid, A, { detail: tcut(req.note, 300) }); }
-  return r; }; }
-{ const _f = labFile; labFile = async function (db, req, role) {
-  const op = String(req.op || '');
-  if (op === 'begin') req = Object.assign({}, req, { name: l8FName(req.name) });
-  const f0 = op === 'del' || op === 'chunk' ? await db.prepare('SELECT * FROM lab_file WHERE id=?').bind(String(req.fid || '')).first() : null;
-  const r = await _f.call(this, db, req, role);
-  if (r && r.ok) {
-    if (op === 'chunk' && r.done && f0 && !f0.done) await l8Ev(db, req, f0.lab, 'fileUp', { detail: f0.name + ' (' + Math.round((f0.size || 0) / 1024) + ' KB)' });
-    if (op === 'del' && f0) await l8Ev(db, req, f0.lab, 'fileDel', { detail: f0.name });
-  }
   return r; }; }
 /* ---- department change of an accepted / waiting step ---- */
 async function l8DeptChange(db, req, me, sup) {

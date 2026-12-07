@@ -13,12 +13,6 @@ const l6Q = s => tcut(String(s || '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷
 const l6TB = x => { const o = {}; if (x && typeof x === 'object') for (const k of Object.keys(x).slice(0, 32)) { if (/^([UL][RL][1-8])$/.test(k) && tcut(x[k], 60)) o[k] = tcut(x[k], 60); } return o; };
 const l6TK = v => /^([UL][RL][1-8])$/.test(v);
 const l6Log = (l, e) => { const g = parse(l.log, []) || []; g.push(Object.assign({ st: '', at: nowIso(), lab: 1 }, e)); return JSON.stringify(g.slice(-80)); };
-/* availability and the current step are per part */
-{ const _av = l2Avail; l2Avail = function (steps, s, lst) { if (s && s.part) steps = steps.filter(t => (t.part || '') === s.part); return _av(steps, s, lst); }; }
-{ const _c = l2Cur; l2Cur = function (steps) { if (!steps.some(s => s.part)) return _c(steps);
-  const t = steps.length, n = steps.filter(l2Done).length, cur = [], by = [];
-  for (const p of [...new Set(steps.map(s => s.part || ''))]) { const ss = steps.filter(s => (s.part || '') === p), acc = ss.filter(s => s.st === 'acc'); cur.push(...(acc.length ? acc : ss.filter(s => s.st === 'pend' && l2Avail(steps, s, 'making')))); by.push(...acc.map(s => s.acc_name)); }
-  return { t, n, d: [...new Set(cur.map(s => s.dname))].join('، '), all: t > 0 && n === t ? 1 : 0, by: [...new Set(by.filter(Boolean))].join('، ') }; }; }
 /* moein rows (lab_inv): one per order, or one per part */
 async function l6Make(db, l, d, by, force) {
   const S = await l5Set(db), A = await l5Accts(db), acct = await l5AcctOf(db, l, d, S, A);
@@ -112,7 +106,12 @@ async function l6List(db, req) {
     x.acctCode = r.acct_code || ''; x.lastAt = r.last_at || ''; x.lastDept = ld ? ld.dname : ''; if (x.inv) { x.inv.fac = r.inv_fac || 0; }
     if (x.data.parts && r.st === 'making') x.cur = x.data.parts.map(p => { const ss = S.filter(s => s.part === p.p), c = ss.filter(s => s.st === 'acc')[0] || ss.filter(s => s.st === 'pend' && l2Avail(S, s, 'making'))[0]; return p.label + ': ' + (c ? c.dname : 'تمام'); }).join(' · ');
     return x; });
-  return { ok: true, items, total, page: Number(req.page || 0), lim };
+  const r = { ok: true, items, total, page: Number(req.page || 0), lim };
+  /* pk3: the notes addressed to the lab on the order cards */
+  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) await pk3Attach(db, r.items); } catch (e) { console.error('pk3 l6List', e && e.message); }
+  /* m23: paused prosthesis → flag on the open orders */
+  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) { const S = await m23Paused(db); r.items.forEach(x => m23Mark(S, x)); } } catch (e) { console.error('m23 l6List', e && e.message); }
+  return r;
 }
 /* moein / invoices */
 const l6Bal = async (db, acct) => { const a = await db.prepare(`SELECT COALESCE(SUM(total),0) s FROM lab_inv WHERE acct=? AND st<>'void'`).bind(acct).first(), p = await db.prepare('SELECT COALESCE(SUM(amount),0) s FROM lab_pay WHERE acct=? AND del=0').bind(acct).first(); return { deb: a.s, cred: p.s, bal: a.s - p.s }; };

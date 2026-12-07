@@ -17,3 +17,6 @@
 
 /* ---- m34 (owner, 2026-11-16): paper files — «پایه ایمپلنت» lines keep grp (the tabs «جدید / کاشت مجدد اول / دوم» of one session) ---- */
 
+## lab/065-up2.js
+
+/* ---- up2: intraoral scans kept in the patient file (lab_file rows with lab='' + plan), listed, attached to a lab order without a new upload ---- */

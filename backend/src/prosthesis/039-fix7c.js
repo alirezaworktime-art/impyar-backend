@@ -26,11 +26,15 @@ function f7cForErr(pr, f) {
 }
 /* B4: the order of a prosthesis session is checked before anything is written */
 function f7cOrderErr(pr, ord, asImpr) {
+  /* m47a: an order sent from a prosthesis session (order.m47): teeth and the base-pontic map are not required; only the route rules */
+  const m47 = !!(ord && ord.m47);
   const d = cleanOrder(ord);
-  if (!d.teeth.length && !d.note) return 'دندان‌ها یا توضیح سفارش را مشخص کنید.';
-  const M = pr.map || {}, K = Object.keys(M);
-  if (!K.some(k => M[k] === 'a')) return 'اول «پایه و پونتیک» را روی چارت دندان تعیین کنید.';
-  if (d.teeth.some(k => !K.includes(k))) return 'دندان‌های سفارش باید از پایه‌ها و پونتیک‌های تعیین‌شده باشند.';
+  if (!m47) {
+    if (!d.teeth.length && !d.note) return 'دندان‌ها یا توضیح سفارش را مشخص کنید.';
+    const M = pr.map || {}, K = Object.keys(M);
+    if (!K.some(k => M[k] === 'a')) return 'اول «پایه و پونتیک» را روی چارت دندان تعیین کنید.';
+    if (d.teeth.some(k => !K.includes(k))) return 'دندان‌های سفارش باید از پایه‌ها و پونتیک‌های تعیین‌شده باشند.';
+  }
   const p = asImpr && ['heal', 'tmpd'].includes(pr.stage) && d.for !== 'tmp' ? Object.assign({}, pr, { stage: 'impr' }) : pr;
   return f7cForErr(p, d.for);
 }
