@@ -1,5 +1,3 @@
 /* ---- m22 (owner, 2026-11-13): (1) implant «Root» = a fifth price group (rt), default 21,000,000; (2) «تحویل مجدد روکش نهایی» (prosthesis session + paper file) and «بستن هیلینگ مجدد» (paper file), each with an optional amount; (3) the prosthesis of a patient can be handed over to another doctor (prosAct op 'doc'); (4) a paper file never makes the patient a creditor from the earlier payments typed in it (the bill follows what the file says was paid); (5) lab ↔ prosthesis: cancelling the only order, «آماده» while the prosthesis is paused, sending a ready order back to «جدید», a second open order for the same step ---- */
-try { M1_BR.rt = 'هزینه جراحی رووت'; M14_BR.rt = 'هزینه جراحی رووت'; } catch (e) { }
-try { ARC6_K.heal2 = 1; A13_TY.deliv2 = 1; A13_TEETH.deliv2 = 1; M1_ARC.heal2 = 'بستن هیلینگ'; PK4_TY.deliv2 = 'تحویل مجدد روکش نهایی'; L5_W.deliv2 = 'تحویل مجدد روکش نهایی'; PK4_SVC.deliv2 = PK4_SVC.deliv; } catch (e) { console.error('m22 init', e && e.message); }
 /* (5) lab ↔ prosthesis */
 const m22OpenLabs = async (db, plan) => (await db.prepare("SELECT id, st, no, data FROM labs WHERE plan=? AND st NOT IN ('done','cancel')").bind(plan).all()).results;

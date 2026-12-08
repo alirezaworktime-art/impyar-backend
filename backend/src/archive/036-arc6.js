@@ -2,8 +2,9 @@
    (clinic + doctor share), past payments with ids kept, «حساب تسویه است» / «مانده‌ی بدهی طبق پرونده», paper file number apart from the
    shared counter, duplicate warnings, payment method (cash / card-to-card / POS / cheque) in pays.meth ---- */
 const ARC6_K = { ext: 1, imp: 1, gbr1: 1, gbr2: 1, gbr3: 1, sino1: 1, sino2: 1, sinc1: 1, sinc2: 1, alv1: 1, alv2: 1, alv3: 1, pon: 1, hard1: 1, hard2: 1, hard3: 1,
-  tn1: 1, tn2: 1, tn3: 1, sub: 1, aox: 1, vip: 1, ram: 1, ovd: 1, unc: 1, crw: 1, fgg: 1, tmp: 1, cbct: 1, anes: 1, heal: 1, oth: 1, sgd: 1 };
-const ARC6_SOLO = { imp: 1, aox: 1, ovd: 1, sub: 1 };
+  tn1: 1, tn2: 1, tn3: 1, sub: 1, aox: 1, vip: 1, ram: 1, ovd: 1, unc: 1, crw: 1, fgg: 1, tmp: 1, cbct: 1, anes: 1, heal: 1, oth: 1, sgd: 1,
+  ext2: 1, ext3: 1 /* arc8 */, gbr4: 1, reimp: 1 /* arc11 */, pros: 1 /* arc13 */, heal2: 1 /* m22 */, ifail: 1 /* m29 */, esx: 1, dnt: 1 /* m43d */ };
+const ARC6_SOLO = { imp: 1, aox: 1, ovd: 1, sub: 1, reimp: 1 /* arc11 */ };
 const ARC6_M = { cash: 'نقد', xfer: 'کارت به کارت', pos: 'کارتخوان', chq: 'چک' };
 const ARC6_ST = { unc: ['uncover', 3], imprw: ['impr', 3], sut: ['suture', 0], impw: ['book', 0] }; /* arc9 */ /* waiting stage → task kind, default months after the last treatment (suture: 14 days) */
 let A6_READY = false;

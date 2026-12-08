@@ -16,7 +16,6 @@ async function m43Init(db) { if (M43_READY) return; await finInit(db);
     if (!(await kvGet(db, 'm43Start'))) ops.push(kvSet(db, 'm43Start', nowIso()));
     if (ops.length) await db.batch(ops); } catch (e) { console.error('m43 init', e && e.message); }
   M43_READY = true; }
-try { M1_BR.ir = M43_IR; M14_BR.ir = M43_IR; } catch (e) { }
 const m43Amt = (r, price) => { const v = Number(r.val) || 0; return r.mode === 'p' ? Math.round((Number(price) || 0) * Math.min(100, Math.max(0, v)) / 100) : Math.max(0, Math.round(v)); };
 /* write the rules into fin_fee: an exception for the doctor, else the rule for all doctors; a service without any rule keeps its old per-doctor amounts */
 async function m43Mat(db) { await m43Init(db);

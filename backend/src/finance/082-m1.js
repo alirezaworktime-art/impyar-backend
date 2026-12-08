@@ -1,9 +1,9 @@
 /* ---- m1 (owner 2026-11-10): one «مالی» page for the manager and the accountant — four reports for a period: receipts, patient debts, doctors' shares, expenses & profit (profit = receipts − doctors' shares − expenses − cost of consumed implants/material). */
 function m1Day(v, d) { return isDay(v) ? v : d; }
 /* paper-file (archive) treatment lines → service names of the fee table; the doctor of each line is the performer */
-const M1_ARC = { gbr1: 'GBR 1', gbr2: 'GBR 2', gbr3: 'GBR 2', sino1: 'سینوس باز 1', sino2: 'سینوس باز 2', sinc1: 'سینوس بسته', sinc2: 'سینوس بسته', alv1: 'آلوئولوپلاستی', alv2: 'آلوئولوپلاستی2', alv3: 'آلوئولوپلاستی2', hard1: 'نسج سخت 1', hard2: 'نسج سخت 2', hard3: 'نسج سخت 2', tn1: 'دندان نهفته', tn2: 'دندان نهفته', tn3: 'دندان نهفته', pon: 'پوینتیک', unc: 'آنکاوری', fgg: 'FGG', heal: 'بستن هیلینگ', crw: 'هزینه روکش', vip: 'GBR 1', sub: 'هزینه جراحی کره ای' };
-const M1_ARC_NM = { ext: 'EXT IMPLANT', aox: 'All on X', ovd: 'اوردنچر', ram: 'پیوند استخوان بلاک راموس', cbct: 'CT scan', anes: 'زمان بیهوشی', tmp: 'روکش موقت', sgd: 'سرجیکال گاید' };
-const M1_BR = { ko: 'هزینه جراحی کره ای', ir: 'هزینه جراحی کره ای', it: 'هزینه جراحی ایتالیایی', sw: 'هزینه جراحی سویسی' };
+const M1_ARC = { gbr1: 'GBR 1', gbr2: 'GBR 2', gbr3: 'GBR 2', sino1: 'سینوس باز 1', sino2: 'سینوس باز 2', sinc1: 'سینوس بسته', sinc2: 'سینوس بسته', alv1: 'آلوئولوپلاستی', alv2: 'آلوئولوپلاستی2', alv3: 'آلوئولوپلاستی2', hard1: 'نسج سخت 1', hard2: 'نسج سخت 2', hard3: 'نسج سخت 2', tn1: 'دندان نهفته', tn2: 'دندان نهفته', tn3: 'دندان نهفته', pon: 'پوینتیک', unc: 'آنکاوری', fgg: 'FGG', heal: 'بستن هیلینگ', crw: 'هزینه روکش', vip: 'GBR 1', sub: 'هزینه جراحی کره ای', heal2: 'بستن هیلینگ' /* m22 */ };
+const M1_ARC_NM = { ext: 'EXT IMPLANT', aox: 'All on X', ovd: 'اوردنچر', ram: 'پیوند استخوان بلاک راموس', cbct: 'CT scan', anes: 'زمان بیهوشی', tmp: 'روکش موقت', sgd: 'سرجیکال گاید', esx: 'روکش موقت Essix', dnt: 'روکش موقت دنچر' /* m43d */ };
+const M1_BR = { ko: 'هزینه جراحی کره ای', ir: 'هزینه جراحی ایرانی' /* m43c */, it: 'هزینه جراحی ایتالیایی', sw: 'هزینه جراحی سویسی', rt: 'هزینه جراحی رووت' /* m22 */ };
 function m1ArcSvcs(l) { // → [[service name, qty], …]
   /* m22, owner 2026-11-13: (2) «تحویل مجدد روکش نهایی» (deliv2) counts as a delivery «مجدد» */
   if (l && l.k === 'pros' && l.ty === 'deliv2') l = Object.assign({}, l, { ty: 'deliv', redo: 1 });

@@ -1,6 +1,5 @@
 /* ---- arc8 (owner, 2026-11-05): paper files — per-treatment discount stored on each line (ds), extraction 1/2/3, and the
    «بیمار در انتظار چه مرحله‌ای است» box editable on edit: a changed stage updates plans.pros and the follow-up task. ---- */
-ARC6_K.ext2 = 1; ARC6_K.ext3 = 1;
 function arc8Ds(x) {
   if (!x || typeof x !== 'object') return undefined; const one = p => { p = p && typeof p === 'object' ? p : {}; const v = Math.max(0, Number(fxNum(String(p.v == null ? '' : p.v))) || 0); return { m: p.m === 'p' ? 'p' : 'a', v: p.m === 'p' ? Math.min(100, v) : Math.round(v) }; };
   const o = { c: one(x.c), d: one(x.d), t: one(x.t) }; return o.c.v || o.d.v || o.t.v ? o : undefined;

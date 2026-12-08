@@ -159,3 +159,25 @@
 /* ---- m20 (owner, 2026-11-12) «تعامل لابراتوار و پزشک»: (1) the lab can also open a case — an issue it has with the doctor's work (data.from = 'lab', starts at «منتظر پاسخ پزشک», its own list of issue kinds LF_L.labIssues); (2) a third login, user «Nazer» (role lfnazer, «ناظر»): sees every case and the report, changes nothing. Until the manager sets its password, the observer's password is the first password of user «doctor» of this section (no new secret in the code). ---- */
 /* p7Login: the observer login folded into security/020-sec7a.js */
 /* members batch 2: LF_L.labIssues, LF_NAME.lfnazer and P7_KV lfnazer were folded into lab/067-lf1.js and security/020-sec7a.js */
+
+## archive/068-arc11.js
+
+/* ---- arc11 (owner, 2026-11-09): paper files — «جراحی GBR*» (gbr4, GBR tariff, count) and «ایمپلنت مجدد» (reimp: teeth + brand/size, price typed by the clinic;
+   in the surgery sessions built from the file it is an implant with rs='redo'; it is not a new implant unit) ---- */
+
+## archive/070-arc14.js
+
+/* ---- arc14 (owner, 2026-11-09): «مراحل پروتز» — new step crimpr «قالب‌گیری روکش دندانی» (teeth + redo like impr) ---- */
+
+## archive/097-m29.js
+
+/* ---- m29 (owner, 2026-11-14): paper files («پرونده‌ی جا مانده») — (1) treatment «فیلد شدن ایمپلنت» (kind 'ifail': date, doctor, teeth, free) with «کاشت مجدد N ماه بعد»:
+   a reception task (book / reimp) on that date; (2) sub-stages «معاینه» and «پیگیری» as the patient's next step: a dated reception task (aexam / afup), the main
+   treatment stage (plans.pros) is not touched; stored as data.arc.sub ---- */
+/* m29Tooth, M29_SUB and the a6Lines / arc6Save layers: folded into archive/083-m2.js (a6Lines, arc6SaveM29) */
+
+## lab/098-m30.js
+
+/* ---- m30 (owner, 2026-11-14, test of the published version): (1) a «فیلد شدن ایمپلنت» line is not a service of the fee table — it no longer shows in the doctors' work report as an
+   unmatched service; (2) a department with «ارسال برای تست»: when a finished step is opened again, a NEW «ارسال جهت تست» is needed before it can be completed (labs.data.reop[<step>] = time of the reopening) ---- */
+/* members batch 3: m29's M1_ARC.ifail (deleted again here) is no longer added: M1_ARC in finance/082-m1.js never has ifail; ARC6_K.ifail is in archive/036-arc6.js */

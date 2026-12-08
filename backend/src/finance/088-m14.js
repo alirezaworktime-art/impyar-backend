@@ -1,6 +1,6 @@
 /* ---- m14 (owner, 2026-11-11): manager settings ↔ accounting — names in the settings lists become finance payees; patient tariffs of the settings are the accounting tariffs (fin_svc); the manager edits doctor shares (fin_fee), payees and services from the settings ---- */
-const M14_SVC = { ext: 'EXT IMPLANT', gbr: 'GBR 1', sin_o: 'سینوس باز 1', sin_c: 'سینوس بسته', alv: 'آلوئولوپلاستی', hard: 'نسج سخت 1', pon: 'پوینتیک', fgg: 'FGG', arc_unc: 'آنکاوری', crw: 'هزینه روکش', ram: 'پیوند استخوان بلاک راموس', cbct: 'CT scan', tmp: 'روکش موقت', arc_sgd: 'سرجیکال گاید' };
-const M14_BR = { ko: 'هزینه جراحی کره ای', it: 'هزینه جراحی ایتالیایی', sw: 'هزینه جراحی سویسی' };
+const M14_SVC = { ext: 'EXT IMPLANT', gbr: 'GBR 1', sin_o: 'سینوس باز 1', sin_c: 'سینوس بسته', alv: 'آلوئولوپلاستی', hard: 'نسج سخت 1', pon: 'پوینتیک', fgg: 'FGG', arc_unc: 'آنکاوری', crw: 'هزینه روکش', ram: 'پیوند استخوان بلاک راموس', cbct: 'CT scan', tmp: 'روکش موقت', arc_sgd: 'سرجیکال گاید', tmp_es: 'روکش موقت Essix', tmp_dn: 'روکش موقت دنچر' /* m43d */ };
+const M14_BR = { ko: 'هزینه جراحی کره ای', it: 'هزینه جراحی ایتالیایی', sw: 'هزینه جراحی سویسی', rt: 'هزینه جراحی رووت' /* m22 */, ir: 'هزینه جراحی ایرانی' /* m43c */ };
 const m14N = v => Number(String(v == null ? '' : v).replace(/[^\d]/g, '')) || 0;
 async function m14Sync(db) {
   await finInit(db); const s = await settings(db);
