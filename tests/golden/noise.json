@@ -1,0 +1,67 @@
+{
+ "about": "golden tool noise: differences between two runs of the SAME bundle (made by x2.mjs; used by cmp.mjs --noise). Screens: pixel box and max delta allowed; items: <run>|<area>|<key>.",
+ "roles": "staff,doctor,consultant,surgery,manager,accountant,inventory",
+ "runs": [
+  {
+   "a": "base-a",
+   "b": "base-b",
+   "workerMd5": "59daf295bbeac66aaf486d79c958bf49",
+   "snap": true,
+   "flows": true,
+   "seconds": {
+    "snap base-a": 1910,
+    "flows base-a": 154,
+    "snap base-b": 1902,
+    "flows base-b": 148,
+    "cmp": 4
+   }
+  }
+ ],
+ "screens": {
+  "snap/manager-desk-dash-0.png": {
+   "n": 233,
+   "mx": 1,
+   "box": [
+    886,
+    659,
+    1138,
+    662
+   ]
+  },
+  "snap/manager-phone-dash-0.png": {
+   "n": 2,
+   "mx": 1,
+   "box": [
+    200,
+    685,
+    365,
+    685
+   ]
+  }
+ },
+ "items": [
+  "snap|errors|caught manager/desk/set/1 AbortError: signal is aborted without reason",
+  "snap|errors|caught manager/desk/set/1 Error: aborted",
+  "snap|errors|caught staff/desk/surg/1 AbortError: signal is aborted without reason",
+  "snap|errors|caught staff/desk/surg/1 Error: aborted"
+ ],
+ "patterns": [
+  {
+   "tag": "snap",
+   "area": "errors",
+   "key": "caught [^ ]+ (Error: aborted|AbortError: signal is aborted without reason)",
+   "why": "the page aborts its own in-flight request when the next tile / step opens (api abort); where it is caught depends on timing (x2 2026-12-06/07: staff/desk/bkd/1, staff/phone/surg/1, staff/desk/fol/0, staff/desk/lb; flows staff/payment-cash in an older x2)"
+  },
+  {
+   "tag": "flows",
+   "area": "errors",
+   "key": "caught [^ ]+ (Error: aborted|AbortError: signal is aborted without reason)",
+   "why": "the page aborts its own in-flight request when the next tile / step opens (api abort); where it is caught depends on timing (x2 2026-12-06/07: staff/desk/bkd/1, staff/phone/surg/1, staff/desk/fol/0, staff/desk/lb; flows staff/payment-cash in an older x2)"
+  }
+ ],
+ "movingReads": [
+  "surgEditList",
+  "prosList",
+  "lb:list"
+ ]
+}

@@ -12,13 +12,17 @@
     "build:check": "node tools/build.mjs --check",
     "modules": "node tools/modules.mjs",
     "golden:cmp": "node tests/golden/cmp.mjs",
+    "golden:snap": "node tests/golden/snap.mjs",
+    "golden:flows": "node tests/golden/flows.mjs",
+    "golden:x2": "node tests/golden/x2.mjs",
     "redef": "node tools/redef.mjs",
     "contract": "node tools/contract-gen.mjs",
     "contract:check": "node tools/contract-gen.mjs --check",
     "perm": "node tests/perm/snapshot.mjs --compare",
     "separated": "node tools/separated-check.mjs",
     "replay:record": "node tests/replay/stream.mjs",
-    "replay": "node tests/replay/replay.mjs"
+    "replay": "node tests/replay/replay.mjs",
+    "golden:selftest": "node tests/golden/selftest.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.65.1"
