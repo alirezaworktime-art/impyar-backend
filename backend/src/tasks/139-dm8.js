@@ -58,21 +58,5 @@ async function dm8Auto(db, role) { await dm8Tick(db, true); const out = Object.a
     late: (await db.prepare('SELECT COUNT(*) n FROM tasks WHERE done=0 AND due<?').bind(td).first()).n, dueToday: (await db.prepare('SELECT COUNT(*) n FROM tasks WHERE done=0 AND due=?').bind(td).first()).n,
     queue: Q, reqOpen: rq('open'), reqOk: rq('ok') };
   return out; }
-{ const _d8 = dm6Route; dm6Route = async function (db, req, role) { const op = String(req.op || ''), fin = role === 'manager' || role === 'accountant';
-  if (op === 'auto') { if (!fin) return { ok: false, error: 'این بخش با مدیر یا حسابدار است.' }; return dm8Auto(db, role); }
-  if (op === 'recSave') { if (role !== 'manager') return { ok: false, error: 'هزینه‌ی تکراری را مدیر تعریف می‌کند.' }; await dm8Init(db);
-    const title = tcut(req.title, 100), amount = dm6Amt(req.amount), dom = Math.max(1, Math.min(29, parseInt(toEnD(req.dom == null ? '' : req.dom), 10) || 1)); if (title.length < 3) return { ok: false, error: 'عنوان هزینه را بنویسید.' }; if (!amount) return { ok: false, error: 'مبلغ را وارد کنید.' };
-    if (req.id) { const r = await db.prepare('UPDATE dm8_rec SET title=?, amount=?, cat=?, payee=?, dom=?, act=? WHERE id=?').bind(title, amount, EXP_CAT.includes(req.cat) ? req.cat : 'other', tcut(req.payee, 80), dom, req.act === 0 || req.act === false ? 0 : 1, String(req.id)).run(); if (!r.meta.changes) return { ok: false, error: 'این ردیف پیدا نشد.' }; await bump(db).run(); return { ok: true, id: String(req.id) }; }
-    return once(db, req.sendId, async () => { const j = dm8J(tehranDay()), id = uuid(); /* a rule made after its day of this month starts next month, unless «از همین ماه» */
-      await db.batch([db.prepare('INSERT INTO dm8_rec (id,title,amount,cat,payee,dom,act,last,by,at) VALUES (?,?,?,?,?,?,1,?,?,?)').bind(id, title, amount, EXP_CAT.includes(req.cat) ? req.cat : 'other', tcut(req.payee, 80), dom, j.jd >= dom && !req.now ? dm8Ym(j) : '', dm6Who(req), nowIso()), bump(db)]);
-      await dm8Tick(db, true); return { ok: true, id }; }, 'dm8rec'); }
-  if (op === 'recDel') { if (role !== 'manager') return { ok: false, error: 'حذف با مدیر است.' }; await dm8Init(db); const r = await db.prepare('DELETE FROM dm8_rec WHERE id=?').bind(String(req.id || '')).run(); if (!r.meta.changes) return { ok: false, error: 'این ردیف پیدا نشد.' }; await bump(db).run(); return { ok: true }; }
-  if (op === 'reqAmt') { if (!fin) return { ok: false, error: 'تعیین مبلغ با مدیر یا حسابدار است.' }; await dm6Init(db); const amount = dm6Amt(req.amount); if (!amount) return { ok: false, error: 'مبلغ را وارد کنید.' };
-    const r = await db.prepare("UPDATE dm6_req SET amount=?, upd=? WHERE id=? AND amount=0 AND st IN ('open','ok')").bind(amount, nowIso(), String(req.rid || '')).run(); if (!r.meta.changes) return { ok: false, error: 'مبلغ این درخواست قبلاً تعیین شده یا درخواست بسته است.' }; await bump(db).run(); return { ok: true }; }
-  if ((op === 'reqDec' && req.ok) || op === 'reqPay') { await dm6Init(db); const x = await db.prepare('SELECT amount, st FROM dm6_req WHERE id=?').bind(String(req.rid || '')).first(); if (x && !(Number(x.amount) > 0) && x.st !== 'paid') return { ok: false, error: 'اول مبلغ این درخواست را تعیین کنید.' }; }
-  if (op === 'load' && fin) { try { await dm8Tick(db, false); } catch (e) { console.error('dm8 load', e && e.message); } }
-  const r = await _d8.apply(this, arguments);
-  if (op === 'load' && r && r.ok && fin) { try { r.n = Object.assign(r.n || {}, { rem: (await dm8Rem(db)).n }); } catch (e) { console.error('dm8 rem', e && e.message); } }
-  return r; }; }
-/* the automations also run, at most every ten minutes, whenever somebody is working */
-{ const _h8 = handle; handle = async function (req, env) { const r = await _h8.apply(this, arguments); try { if (env && env.DB && req && req._role && r && r.ok !== false && req.action !== 'dm6') await dm8Tick(env.DB, false); } catch (e) { console.error('dm8 tick', e && e.message); } return r; }; }
+/* dm6Route: the dm8 wrapper was folded into finance/138-dm6.js */
+/* handle: the dm8 tick layer was folded into core/022-xl3.js */

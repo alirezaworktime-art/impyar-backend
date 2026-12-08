@@ -56,7 +56,4 @@ async function m43Apply(db, req) { await m43Init(db); const after = tcut(req.aft
 { const _ms43 = m14Sync; m14Sync = async function (db) { const r = await _ms43.apply(this, arguments); try { await m43Mat(db); } catch (e) { console.error('m43 sync', e && e.message); } return r; }; }
 { const _cs43 = finCatSave; finCatSave = async function (db, req) { const r = await _cs43.apply(this, arguments); try { if (r && r.ok !== false && req && (req.t === 'svc' || req.t === 'payee')) await m43Mat(db); } catch (e) { console.error('m43 cat', e && e.message); } return r; }; }
 Object.assign(MGR_ACTIONS, { m43Get: 1, m43Save: 1, m43Apply: 1 }); AUDIT_SKIP.m43Get = 1; AUDIT_SKIP.m43Apply = 1;
-{ const _ar43c = arc6Route; arc6Route = async function (db, req, role) {
-  if (req && ['m43Get', 'm43Save', 'm43Apply'].includes(req.action)) { if (role !== 'manager') return { ok: false, error: 'تعرفه و سهم پزشکان فقط با ورود مدیر است.' };
-    return req.action === 'm43Get' ? m43Get(db) : req.action === 'm43Save' ? m43Save(db, req) : m43Apply(db, req); }
-  return _ar43c.apply(this, arguments); }; }
+/* arc6Route: the m43c layer was folded into archive/036-arc6.js */

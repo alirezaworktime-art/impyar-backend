@@ -7,10 +7,7 @@ const m42Roles = u => { let r = []; try { r = JSON.parse((u && u.roles) || '[]')
 async function m42Off(db) { try { const o = JSON.parse((await kvGet(db, 'pwoff')) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
 /* login: a shared password that is switched off no longer opens its cartable; a personal account carries all its roles */
 /* p7Login: folded into security/020-sec7a.js */
-/* ping tells the page which roles this person holds */
-{ const _h42 = handle; handle = async function (req, env) { const r = await _h42.apply(this, arguments);
-  try { if (req && req.action === 'ping' && r && r.ok && req._user && Array.isArray(req._user.roles)) { r.roles = req._user.roles; r.uid = req._user.id; } } catch (e) { }
-  return r; }; }
+/* handle: the m42 ping-roles layer was folded into core/022-xl3.js */
 /* userList, userSave: folded into core/003-fix5.js */
 /* shared passwords of the cartables: state and switch (manager only) */
 async function m42Shared(db, req) { await m42Init(db); const off = await m42Off(db), cnt = {};
@@ -23,6 +20,4 @@ async function m42Shared(db, req) { await m42Init(db); const off = await m42Off(
     await kvSet(db, 'pwoff', JSON.stringify(off)).run(); PW_CACHE.clear(); req.st = role; req.note = turnOff ? 'رمز مشترک خاموش شد' : 'رمز مشترک روشن شد'; }
   return { ok: true, roles: M42_SHARED, off: Object.fromEntries(M42_SHARED.map(r => [r, off[r] ? 1 : 0])), count: cnt }; }
 MGR_ACTIONS.pwShared = 1; MGR_ACTIONS.pwSharedGet = 1; AUDIT_SKIP.pwSharedGet = 1;
-{ const _ar42 = arc6Route; arc6Route = async function (db, req, role) {
-  if (req && (req.action === 'pwShared' || req.action === 'pwSharedGet')) return role === 'manager' ? m42Shared(db, req) : { ok: false, error: 'فقط مدیر رمزهای مشترک را خاموش و روشن می‌کند.' };
-  return _ar42.apply(this, arguments); }; }
+/* arc6Route: the m42 layer was folded into archive/036-arc6.js */

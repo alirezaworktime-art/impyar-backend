@@ -58,15 +58,5 @@ fx4AckLog = (orig => async function (db, o, step, short, why, req, role) {
   if (req && req._fx7defer) { (req._fx7acks = req._fx7acks || []).push([o, step, short, why, role]); return; }
   return orig.apply(this, arguments);
 })(fx4AckLog);
-handle = (orig => async function (req, env) {
-  const out = await orig.apply(this, arguments);
-  if (req && Array.isArray(req._fx7acks) && req._fx7acks.length) { const A = req._fx7acks; req._fx7acks = [];
-    if (out && typeof out === 'object' && out.ok !== false) for (const a of A) { try { await fx4AckLog(env.DB, a[0], a[1], a[2], a[3], req, a[4]); } catch (e) { console.error('fix7b ack', e && e.message); } } }
-  return out;
-})(handle);
-/* R10: automatic appointments without an hour whose day passed are listed with the unresolved past visits */
-queue0 = (orig => async function (db, v, sv, role, td) {
-  const r = await orig.apply(this, arguments);
-  if (role === 'staff' && r && Array.isArray(r.past)) { try { const add = (await db.prepare("SELECT * FROM appts WHERE st='set' AND day<? AND day>=? AND COALESCE(time,'')='' ORDER BY day LIMIT 300").bind(td, addDays(-30)).all()).results; const have = new Set(r.past.map(a => a.id)); r.past = r.past.concat(add.filter(a => !have.has(a.id))); } catch (e) { console.error('fix7b past', e && e.message); } }
-  return r;
-})(queue0);
+/* handle: the fix7b ack layer was folded into core/022-xl3.js */
+/* queue0: the R10 layer was folded into core/001-core2.js */

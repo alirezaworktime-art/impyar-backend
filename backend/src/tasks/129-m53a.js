@@ -47,9 +47,7 @@ async function m53Tick(db) {
   if (ch) await db.batch([bump(db)]);
   }
 }
-queue0 = (orig => async function (db, v, sv, role, td) {
-  if (role === 'staff' && Date.now() - M53_T > 60000) { M53_T = Date.now(); try { await m53Tick(db); } catch (e) { console.error('m53a tick', e && e.message); } }
-  return orig.apply(this, arguments); })(queue0);
+/* queue0: the m53a tick layer was folded into core/001-core2.js */
 /* (3) */
 const m53Teeth = (a, b) => [...new Set(String(a || '').split(',').concat(String(b || '').split(',')).filter(Boolean))].join(',');
 async function m53Hold(db, id) {

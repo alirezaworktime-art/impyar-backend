@@ -162,6 +162,8 @@ async function queueCore(db, ver, role, qh) {
 }
 const Q_CACHE = new Map(), S_CACHE = { t: 0, r: null };
 async function queue0(db, v, sv, role, td) {
+  /* m53a (owner, 2026-11-18): the flow-gap tick (m53Tick) runs at most once a minute when reception loads its queue */
+  if (role === 'staff' && Date.now() - M53_T > 60000) { M53_T = Date.now(); try { await m53Tick(db); } catch (e) { console.error('m53a tick', e && e.message); } }
   const want = ROLE_Q[role] || [];
   let sql = `SELECT * FROM plans WHERE queue IN (${want.map(() => '?').join(',')})`, args = want.slice();
   if (role === 'staff' || role === 'manager') { sql += ` OR (queue='done' AND doneDay=?)`; args.push(td); }
@@ -225,7 +227,51 @@ async function queue0(db, v, sv, role, td) {
   }
   const key = role === 'consultant' ? (x => x.consultAt || x.queuedAt) : role === 'surgery' ? (x => x.surgAt || x.queuedAt) : (x => x.queuedAt);
   items.sort((a, b) => key(a) < key(b) ? -1 : 1);
-  return Object.assign({ ok: true, ver: v, sv, items }, extra);
+  const r = Object.assign({ ok: true, ver: v, sv, items }, extra);
+  /* fix7b R10: automatic appointments without an hour whose day passed are listed with the unresolved past visits */
+  if (role === 'staff' && r && Array.isArray(r.past)) { try { const add = (await db.prepare("SELECT * FROM appts WHERE st='set' AND day<? AND day>=? AND COALESCE(time,'')='' ORDER BY day LIMIT 300").bind(td, addDays(-30)).all()).results; const have = new Set(r.past.map(a => a.id)); r.past = r.past.concat(add.filter(a => !have.has(a.id))); } catch (e) { console.error('fix7b past', e && e.message); } }
+  /* ---- pl9: reception sees who still owes the surgery part (deposit only) on the booking list and the surgery appointment ---- */
+  if (role === 'staff' && r && r.ok) { try {
+    const T = (Array.isArray(r.tasks) ? r.tasks : []).filter(t => t && t.kind === 'book' && !Number(t.done) && t.plan);
+    const A = (Array.isArray(r.appts) ? r.appts : []).filter(a => a && a.plan && a.kind === 'surg' && a.st === 'set' && a.day >= td);
+    const ids = [...new Set(T.map(t => t.plan).concat(A.map(a => a.plan)))].slice(0, 150), M = {};
+    for (const id of ids) { const o = await getRow(db, id); if (!o || !['confirmed', 'modified'].includes(o.status)) continue; const s = await fx3Short(db, o, 'surg'); if (s > 0) M[id] = s; }
+    T.forEach(t => { if (M[t.plan]) t.owe = M[t.plan]; }); A.forEach(a => { if (M[a.plan]) a.owe = M[a.plan]; });
+  } catch (e) { console.error('pl9 owe', e && e.message); } }
+  /* pl10: reception: the remaining 30 % (opt 3) shows on the impression appointment */
+  if (role === 'staff' && r && r.ok) { try {
+    const A = (Array.isArray(r.appts) ? r.appts : []).filter(a => a && a.plan && a.kind === 'impr' && a.st === 'set' && a.day >= td);
+    const M = {}; for (const id of [...new Set(A.map(a => a.plan))].slice(0, 100)) { const o = await getRow(db, id); if (!o || !['confirmed', 'modified'].includes(o.status)) continue; const d = parse(o.data, {}) || {}; if (!pl10Opt3(d)) continue; const s = await fx4Short(db, o, 'deliv'); if (s > 0) M[id] = s; }
+    A.forEach(a => { if (M[a.plan]) a.owe = M[a.plan]; });
+  } catch (e) { console.error('pl10 owe', e && e.message); } }
+  /* ---- m10 (owner, 2026-11-11): reception sees what is left of the prosthesis part on try-in / delivery appointments ---- */
+  if (role === 'staff' && r && r.ok) { try {
+    const A = (Array.isArray(r.appts) ? r.appts : []).filter(a => a && a.plan && ['tryin', 'rscr', 'rabt', 'deliv'].includes(a.kind) && a.st === 'set' && a.day >= td && !a.owe);
+    const M = {}; for (const id of [...new Set(A.map(a => a.plan))].slice(0, 100)) { const o = await getRow(db, id); if (!o || !['confirmed', 'modified'].includes(o.status)) continue; const s = await fx4Short(db, o, 'deliv'); if (s > 0) M[id] = s; }
+    A.forEach(a => { if (M[a.plan]) { a.owe = M[a.plan]; a.oweP = 1; } });
+  } catch (e) { console.error('m10 owe', e && e.message); } }
+  /* ---- m12 (owner, 2026-11-11): cheques saved with a total different from what was left are marked «(مغایرت)»; the patient card shows it until the file is settled ---- */
+  if (r && r.ok && Array.isArray(r.items) && ['staff', 'manager', 'consultant', 'accountant'].includes(role)) { try {
+    const pl = []; r.items.forEach(x => pl.push(x.id)); Object.values(r).forEach(v => { if (Array.isArray(v) && v !== r.items) v.slice(0, 600).forEach(x => { if (x && typeof x === 'object' && typeof x.plan === 'string') pl.push(x.plan); }); });
+    const ids = [...new Set(pl.filter(Boolean))], hit = new Set();
+    for (let i = 0; i < ids.length; i += 90) { const c = ids.slice(i, i + 90); const q = await db.prepare(`SELECT DISTINCT plan FROM pays WHERE st<>'del' AND note LIKE '%(مغایرت)%' AND plan IN (${c.map(() => '?').join(',')})`).bind(...c).all(); (q.results || []).forEach(x => hit.add(x.plan)); }
+    const M = {}; for (const id of [...hit].slice(0, 80)) { const o = await getRow(db, id); if (!o) continue; const b = await fx4Bal(db, o); const rest = Math.round(Number(b.rest) || 0); if (Math.abs(rest) >= 1000) M[id] = rest; }
+    r.items.forEach(x => { if (M[x.id]) x.m12 = M[x.id]; }); r.m12 = M;
+  } catch (e) { console.error('m12 diff', e && e.message); } }
+  /* m50a (B): a patient waiting for discharge carries «owe» = what the discharge gate still asks for */
+  if (role === 'staff' && r && r.ok && Array.isArray(r.items)) { try {
+    const L = r.items.filter(x => x && x.sg && x.sg.lastDay && !x.sg.dis).slice(0, 60);
+    for (const it of L) { const o = await getRow(db, it.id); if (!o) continue; const s = await fx4Short(db, o, 'dis'); if (s > 0) it.owe = s; }
+  } catch (e) { console.error('m50a owe', e && e.message); } }
+  /* m54a: closed files leave the lists (cards of patients who are in a queue again stay) */
+  try { if (r && r.ok) { const CL = await m54Closed(db); if (CL.length) { const S = new Set(CL);
+    for (const k of Object.keys(r)) { const L = r[k]; if (!Array.isArray(L) || !L.length || typeof L[0] !== 'object' || !L[0]) continue;
+      r[k] = L.filter(x => !x || !(k === 'items' ? (S.has(x.id) && !M54_ACT.includes(x.queue || '')) : (S.has(x.plan) || (x.plan === undefined && S.has(x.id))))); } } } } catch (e) { console.error('m54a closed', e && e.message); }
+  /* ---------- m54b (owner, 2026-11-18): patients whose surgery cost difference waits for settlement belong to reception's cartable, not the consultant's:
+     the consultant's queue no longer carries them (unless the patient is in the consultant's own queue for a plan). Reception already has the list
+     «تسویه‌ی اختلاف جراحی» and the full settlement form (m50a). ---------- */
+  try { if (role === 'consultant' && r && r.ok && Array.isArray(r.items)) r.items = r.items.filter(x => !(x && x.settle === 'pending' && x.queue !== 'consult' && x.queue !== 'consulting')); } catch (e) { console.error('m54b', e && e.message); }
+  return r;
 }
 async function list(db, role) {
   /* perf2 */ const k0 = ((await kvGet(db, 'qver')) || '') + '|' + JSON.stringify(await db.prepare('SELECT COUNT(*) n, MAX(updatedAt) u FROM plans').first());

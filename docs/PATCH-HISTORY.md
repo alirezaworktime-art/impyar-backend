@@ -75,3 +75,36 @@
 /* ---------- m46c (owner, 2026-11-17): «سایر خدمات» of a surgery session — beside name and amount (session.oth, m31) every row can carry teeth, a count
    and the doctor who did it: session.othx = [{ teeth, n, doc }], row i of othx belongs to row i of oth. ---------- */
 (step2 batch 8: its only code, the m46c wrapper of surgSave, was folded into surgSave in surgery/007-pa5.js)
+
+## finance/104-m35.js
+
+/* ---- m35: the manager edits every tariff — the accounting services and doctor tariffs too (finCatSave; other accounting writes stay with the accountant) ---- */
+(step2 batch 9: its only code, the m35 wrapper of finHandle, was folded into finHandle in core/022-xl3.js)
+
+## reception/056-pl9.js
+
+/* ---- pl9: reception sees who still owes the surgery part (deposit only) on the booking list and the surgery appointment ---- */
+(step2 batch 9: its only code, a wrapper of queue0, was folded into queue0 in core/001-core2.js)
+
+## reception/085-m10.js
+
+/* ---- m10 (owner, 2026-11-11): reception sees what is left of the prosthesis part on try-in / delivery appointments ---- */
+(step2 batch 9: its only code, a wrapper of queue0, was folded into queue0 in core/001-core2.js)
+
+## consultant/087-m12.js
+
+/* ---- m12 (owner, 2026-11-11): cheques saved with a total different from what was left are marked «(مغایرت)»; the patient card shows it until the file is settled ---- */
+(step2 batch 9: its only code, a wrapper of queue0, was folded into queue0 in core/001-core2.js)
+
+## consultant/132-m54b.js
+
+/* ---------- m54b (owner, 2026-11-18): patients whose surgery cost difference waits for settlement belong to reception's cartable, not the consultant's:
+   the consultant's queue no longer carries them (unless the patient is in the consultant's own queue for a plan). Reception already has the list
+   «تسویه‌ی اختلاف جراحی» and the full settlement form (m50a). ---------- */
+(step2 batch 9: its only code, a wrapper of queue0, was folded into queue0 in core/001-core2.js)
+
+## archive/133-m54c.js
+
+/* ---------- m54c (owner, 2026-11-18): the extra fields of m54a are not needed: m54Pat «set» and m54Surg are refused, and «get» gives only the
+   closed state of the file (kv m54p: / m54s: are no longer read or written). Closing a file (m54Close) stays. ---------- */
+(step2 batch 9: its only code, the m54c wrapper of arc6Route, was folded into arc6Route (arc6RouteCore) in archive/036-arc6.js)

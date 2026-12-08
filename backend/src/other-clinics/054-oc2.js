@@ -82,16 +82,4 @@ async function oc2PatView(db, id) {
   const pl = await db.prepare('SELECT * FROM oc_plan WHERE pat=? AND st=\'ok\'').bind(r.pat.id).first(); r.plan = pl ? Object.assign(pl, { s: parse(pl.s, {}) || {} }) : null;
   return r;
 }
-{ const _oc = oc; oc = async function (db, req) { /* the route already gates oclin/accountant and calls oc(db, req); the role is on req._role */
-  await oc2Init(db); const op = String(req.op || ''), role = req._role || '', by = req._user ? req._user.name : (role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش'), now = nowIso();
-  if (op === 'pats') { const cl = String(req.clinic || ''), q = tcut(String(req.q || '').trim(), 40); const R = (await db.prepare(`SELECT p.*, (SELECT COUNT(*) FROM oc_ses s WHERE s.pat=p.id AND s.st='ok') ns, (SELECT stage FROM oc_pros r WHERE r.pat=p.id AND r.st='ok' ORDER BY r.at DESC LIMIT 1) stage FROM oc_pat p WHERE p.st='ok'${cl ? ' AND p.clinic=?' : ''}${q ? ' AND p.name LIKE ?' : ''} ORDER BY p.upd DESC LIMIT 300`).bind(...[cl, q ? '%' + q + '%' : ''].filter(Boolean)).all()).results; return { ok: true, pats: R, ps: OC2_PS, g: OC2_G.map(g => [g, OC2_GN[g]]) }; }
-  if (op === 'pat') return oc2PatView(db, req.id);
-  if (op === 'session') return oc2Session(db, req, by, now);
-  if (op === 'pros') return oc2Pros(db, req, by, now);
-  if (op === 'sesDel') { const s = await db.prepare('SELECT * FROM oc_ses WHERE id=? AND st=\'ok\'').bind(String(req.id || '')).first(); if (!s) return { ok: false, error: 'جلسه پیدا نشد.' }; await db.batch([db.prepare('UPDATE oc_ses SET st=\'del\', upd=? WHERE id=?').bind(now, s.id), db.prepare('UPDATE oc_work SET st=\'del\', upd=? WHERE id=?').bind(now, s.work || '')]); return { ok: true }; }
-  if (op === 'prosDel') { const r = await db.prepare('SELECT * FROM oc_pros WHERE id=? AND st=\'ok\'').bind(String(req.id || '')).first(); if (!r) return { ok: false, error: 'مرحله پیدا نشد.' }; const lastR = await db.prepare('SELECT id FROM oc_pros WHERE pat=? AND st=\'ok\' ORDER BY at DESC LIMIT 1').bind(r.pat).first(); if (!lastR || lastR.id !== r.id) return { ok: false, error: 'فقط آخرین مرحله را می‌توان برداشت.' }; await db.batch([db.prepare('UPDATE oc_pros SET st=\'del\' WHERE id=?').bind(r.id), db.prepare('UPDATE oc_work SET st=\'del\', upd=? WHERE id=?').bind(now, r.work || '')]); return { ok: true }; }
-  /* a plain «کار» delete must not reach a session/stage row by its work id */
-  if (op === 'del' || op === 'undel') { const w = await db.prepare('SELECT src FROM oc_work WHERE id=?').bind(String(req.id || '')).first(); if (w && w.src) return { ok: false, error: 'این ردیف از جلسه/مرحله‌ی پروتز بیمار آمده؛ از پرونده‌ی بیمار حذف کنید.' }; }
-  const r = await _oc.apply(this, arguments);
-  if (r && r.ok && op === 'load') { r.ps = OC2_PS; r.g = OC2_G.map(g => [g, OC2_GN[g]]); r.catalog = ((await settings(db)) || {}).catalog || []; }
-  return r; }; }
+/* oc: the oc2 wrapper was folded into other-clinics/032-oc1.js (helper ocOc2Layer) */

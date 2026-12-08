@@ -36,13 +36,4 @@ async function pl10Brand(db, req, role) {
   return { ok: true, brand: b, total };
 }
 STAFF_ACTIONS.pl10Brand = 1;
-/* reception: the remaining 30 % (opt 3) shows on the impression appointment */
-queue0 = (orig => async function (db, v, sv, role, td) {
-  const r = await orig.apply(this, arguments);
-  if (role === 'staff' && r && r.ok) { try {
-    const A = (Array.isArray(r.appts) ? r.appts : []).filter(a => a && a.plan && a.kind === 'impr' && a.st === 'set' && a.day >= td);
-    const M = {}; for (const id of [...new Set(A.map(a => a.plan))].slice(0, 100)) { const o = await getRow(db, id); if (!o || !['confirmed', 'modified'].includes(o.status)) continue; const d = parse(o.data, {}) || {}; if (!pl10Opt3(d)) continue; const s = await fx4Short(db, o, 'deliv'); if (s > 0) M[id] = s; }
-    A.forEach(a => { if (M[a.plan]) a.owe = M[a.plan]; });
-  } catch (e) { console.error('pl10 owe', e && e.message); } }
-  return r;
-})(queue0);
+/* queue0: the pl10 owe layer was folded into core/001-core2.js */

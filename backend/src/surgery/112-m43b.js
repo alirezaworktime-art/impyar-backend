@@ -40,6 +40,4 @@ async function m43bFix(db, req, role) {
   return out;
 }
 MGR_ACTIONS.surgFix = 1;
-{ const _ar43b = arc6Route; arc6Route = async function (db, req, role) {
-  if (req && req.action === 'surgFix') return once(db, req.sendId, () => m43bFix(db, req, role), 'surgFix');
-  return _ar43b.apply(this, arguments); }; }
+/* arc6Route: the m43b layer was folded into archive/036-arc6.js */

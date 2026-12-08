@@ -119,11 +119,4 @@ async function fx7aIntakeClaim(db, req) {
   return { ok: false, error: 'این فرم حذف یا بسته شده است؛ صفحه را تازه کنید.' };
 }
 Object.assign(STAFF_ACTIONS, { fx7aLeft: 1, fx7aName: 1 });
-{ const _ar7 = arc6Route; arc6Route = async function (db, req, role) {
-  const a = req && req.action;
-  if (a === 'fx7aLeft') return fx7aLeft(db, req, role);
-  if (a === 'fx7aBack') return fx7aBack(db, req, role);
-  if (a === 'fx7aName') return fx7aName(db, req, role);
-  if (a === 'sendDoc' && req.kind !== 'surg' && req.id && !tcut(req.name, 200) && role === 'staff') { const o = await getRow(db, tcut(req.id, 60)); if (o && !o.name) return { ok: false, error: 'NONAME|' + o.id + '|این بیمار نام ندارد. برای ارسال به پزشک، نام بیمار لازم است؛ نام را بنویسید تا در پرونده ثبت شود.' }; }
-  if (a === 'queueAdd' && req.intake && (role === 'staff' || role === 'consultant')) { const g = await fx7aIntakeClaim(db, req); if (g) return g; }
-  return _ar7.apply(this, arguments); }; }
+/* arc6Route: the fix7a layer was folded into archive/036-arc6.js */

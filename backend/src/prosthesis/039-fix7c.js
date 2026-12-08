@@ -88,8 +88,4 @@ async function f7cLostSync(db, id) {
   }
   if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
 }
-handle = (orig => async function (req, env) {
-  const out = await orig.apply(this, arguments);
-  try { if (out && out.ok !== false && req && ['bookLost', 'undecidedSet', 'undecided', 'bookUndo', 'queueReopen', 'confirm'].includes(req.action)) { const id = String(req.id || (req.record && req.record.id) || (out && out.id) || ''); if (id) await f7cLostSync(env.DB, id); } } catch (e) { console.error('fix7c lost', e && e.message); }
-  return out;
-})(handle);
+/* handle: the fix7c lost-sync layer was folded into core/022-xl3.js */

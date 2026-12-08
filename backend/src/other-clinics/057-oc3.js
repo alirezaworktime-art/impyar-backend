@@ -53,13 +53,6 @@ async function oc3Plan(db, req, by, now) {
   else await db.prepare('INSERT INTO oc_plan (id,clinic,pat,s,note,at,by,upd,st) VALUES (?,?,?,?,?,?,?,?,?)').bind(id, c.id, p.id, JSON.stringify(secs), note, now, by, now, 'ok').run();
   return { ok: true, id, pat: p.id, n: Object.keys(secs).length };
 }
-{ const _oc = oc; oc = async function (db, req) {
-  await oc3Init(db); const op = String(req.op || ''), role = req._role || '', by = req._user ? req._user.name : (role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش'), now = nowIso();
-  if (op === 'ses3') return oc3Session(db, req, by, now);
-  if (op === 'plan3') return oc3Plan(db, req, by, now);
-  if (op === 'patNew') { const L = await ocClinics(db), c = L.find(x => x.id === String(req.clinic || '')); if (!c) return { ok: false, error: 'کلینیک را انتخاب کنید.' }; try { const p = await oc2Pat(db, c.id, '', req.name, by, now); return { ok: true, id: p.id, name: p.name }; } catch (e) { return { ok: false, error: e.message }; } }
-  const r = await _oc.apply(this, arguments);
-  if (r && r.ok && op === 'load') { r.secs = OC3_SECS; r.pros = OC3_PROS; }
-  return r; }; }
+/* oc: the oc3 wrapper was folded into other-clinics/032-oc1.js */
 /* the new table goes with the backup (data.json for the Cloudflare restore) */
 /* backupAll: oc_plan folded into finance/021-pros2.js */

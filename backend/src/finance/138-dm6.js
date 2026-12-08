@@ -16,7 +16,25 @@ async function dm6PettyBal(db) { const g = await db.prepare("SELECT COALESCE(SUM
 /* the same two gates as «ثبت هزینه»: a closed accounting period, and a closed cash day (only the accountant may add to it) */
 async function dm6DayErr(db, day, role, cash) { if (!isDay(day)) return 'تاریخ را درست وارد کنید.'; if (day > tehranDay()) return 'تاریخ آینده پذیرفته نیست.'; const set = await finSet(db); if (set.lockDay && day <= set.lockDay) return 'این دوره‌ی حسابداری بسته شده است.';
   if (cash && role !== 'accountant' && await db.prepare('SELECT day FROM cash WHERE day=?').bind(day).first()) return 'صندوق آن روز بسته شده است؛ ثبت در آن روز فقط با حسابدار ممکن است.'; return ''; }
-async function dm6Route(db, req, role) { await dm6Init(db); const op = String(req.op || ''), now = nowIso(), me = dm6Who(req), fin = DM6_FIN.includes(role);
+/* dm8 (owner, 2026-11-25): recurring expenses (recSave / recDel), automations (auto), the amount of a request set later (reqAmt), the automation tick on load */
+async function dm6Route(db, req, role) { const op = String(req.op || ''), fin = role === 'manager' || role === 'accountant';
+  if (op === 'auto') { if (!fin) return { ok: false, error: 'این بخش با مدیر یا حسابدار است.' }; return dm8Auto(db, role); }
+  if (op === 'recSave') { if (role !== 'manager') return { ok: false, error: 'هزینه‌ی تکراری را مدیر تعریف می‌کند.' }; await dm8Init(db);
+    const title = tcut(req.title, 100), amount = dm6Amt(req.amount), dom = Math.max(1, Math.min(29, parseInt(toEnD(req.dom == null ? '' : req.dom), 10) || 1)); if (title.length < 3) return { ok: false, error: 'عنوان هزینه را بنویسید.' }; if (!amount) return { ok: false, error: 'مبلغ را وارد کنید.' };
+    if (req.id) { const r = await db.prepare('UPDATE dm8_rec SET title=?, amount=?, cat=?, payee=?, dom=?, act=? WHERE id=?').bind(title, amount, EXP_CAT.includes(req.cat) ? req.cat : 'other', tcut(req.payee, 80), dom, req.act === 0 || req.act === false ? 0 : 1, String(req.id)).run(); if (!r.meta.changes) return { ok: false, error: 'این ردیف پیدا نشد.' }; await bump(db).run(); return { ok: true, id: String(req.id) }; }
+    return once(db, req.sendId, async () => { const j = dm8J(tehranDay()), id = uuid(); /* a rule made after its day of this month starts next month, unless «از همین ماه» */
+      await db.batch([db.prepare('INSERT INTO dm8_rec (id,title,amount,cat,payee,dom,act,last,by,at) VALUES (?,?,?,?,?,?,1,?,?,?)').bind(id, title, amount, EXP_CAT.includes(req.cat) ? req.cat : 'other', tcut(req.payee, 80), dom, j.jd >= dom && !req.now ? dm8Ym(j) : '', dm6Who(req), nowIso()), bump(db)]);
+      await dm8Tick(db, true); return { ok: true, id }; }, 'dm8rec'); }
+  if (op === 'recDel') { if (role !== 'manager') return { ok: false, error: 'حذف با مدیر است.' }; await dm8Init(db); const r = await db.prepare('DELETE FROM dm8_rec WHERE id=?').bind(String(req.id || '')).run(); if (!r.meta.changes) return { ok: false, error: 'این ردیف پیدا نشد.' }; await bump(db).run(); return { ok: true }; }
+  if (op === 'reqAmt') { if (!fin) return { ok: false, error: 'تعیین مبلغ با مدیر یا حسابدار است.' }; await dm6Init(db); const amount = dm6Amt(req.amount); if (!amount) return { ok: false, error: 'مبلغ را وارد کنید.' };
+    const r = await db.prepare("UPDATE dm6_req SET amount=?, upd=? WHERE id=? AND amount=0 AND st IN ('open','ok')").bind(amount, nowIso(), String(req.rid || '')).run(); if (!r.meta.changes) return { ok: false, error: 'مبلغ این درخواست قبلاً تعیین شده یا درخواست بسته است.' }; await bump(db).run(); return { ok: true }; }
+  if ((op === 'reqDec' && req.ok) || op === 'reqPay') { await dm6Init(db); const x = await db.prepare('SELECT amount, st FROM dm6_req WHERE id=?').bind(String(req.rid || '')).first(); if (x && !(Number(x.amount) > 0) && x.st !== 'paid') return { ok: false, error: 'اول مبلغ این درخواست را تعیین کنید.' }; }
+  if (op === 'load' && fin) { try { await dm8Tick(db, false); } catch (e) { console.error('dm8 load', e && e.message); } }
+  const r = await dm6RouteCore.apply(this, arguments); /* dm6 base */
+  if (op === 'load' && r && r.ok && fin) { try { r.n = Object.assign(r.n || {}, { rem: (await dm8Rem(db)).n }); } catch (e) { console.error('dm8 rem', e && e.message); } }
+  return r; }
+/* dm6 base: called only by dm6Route */
+async function dm6RouteCore(db, req, role) { await dm6Init(db); const op = String(req.op || ''), now = nowIso(), me = dm6Who(req), fin = DM6_FIN.includes(role);
   if (!DM6_ASK.includes(role)) return { ok: false, error: 'این بخش با این ورود در دسترس نیست.' };
   if (op === 'load') { const out = { ok: true, role, fin: fin ? 1 : 0, today: tehranDay() };
     out.reqs = (fin ? await db.prepare('SELECT * FROM dm6_req ORDER BY at DESC LIMIT 300').all() : await db.prepare('SELECT * FROM dm6_req WHERE role=? ORDER BY at DESC LIMIT 100').bind(role).all()).results;
@@ -69,14 +87,9 @@ async function dm6Route(db, req, role) { await dm6Init(db); const op = String(re
   if (op === 'docDel') { if (!fin) return { ok: false, error: 'حذف مدرک با مدیر یا حسابدار است.' }; const r = await db.prepare('UPDATE dm6_doc SET del=1 WHERE id=? AND del=0').bind(String(req.did || '')).run(); if (!r.meta.changes) return { ok: false, error: 'این مدرک پیدا نشد.' }; await bump(db).run(); return { ok: true }; }
   return { ok: false, error: 'دستور ناشناخته.' }; }
 for (const A of [STAFF_ACTIONS, SURG_ACTIONS, INV_ACTIONS, ACC_ACTIONS, MGR_ACTIONS]) A.dm6 = 1; /* the action is open to these logins; dm6Route decides per operation */
-{ const _r6 = arc6Route; arc6Route = async function (db, req, role) { if (req && req.action === 'dm6') return dm6Route(db, req, role); return _r6.apply(this, arguments); }; }
+/* arc6Route: the dm6 layer was folded into archive/036-arc6.js */
 /* the cash drawer of a day: a float given from the drawer leaves it, a float returned comes back (received money and expenses are not changed) */
 { const _cd6 = cashDay; cashDay = async function (db, req) { const r = await _cd6.apply(this, arguments); try { if (r && r.ok) { await dm6Init(db);
       const p = (await db.prepare("SELECT kind, COALESCE(SUM(amount),0) s FROM dm6_petty WHERE day=? AND del=0 AND src='cash' GROUP BY kind").bind(r.day).all()).results, g = Number((p.find(x => x.kind === 'give') || {}).s) || 0, b = Number((p.find(x => x.kind === 'back') || {}).s) || 0;
       r.pettyOut = g; r.pettyIn = b; r.cashOut += g; r.expected = r.expected - g + b; } } catch (e) { console.error('dm6 cashDay', e && e.message); } return r; }; }
-/* closing the cash day opens a hand-over that a second person must confirm */
-{ const _h6 = handle; handle = async function (req, env) { const r = await _h6.apply(this, arguments);
-  try { if (req && req.action === 'cashClose' && r && r.ok && env && env.DB) { const db = env.DB; await dm6Init(db); const day = isDay(req.day) ? req.day : tehranDay(), c = await db.prepare('SELECT * FROM cash WHERE day=?').bind(day).first();
-      if (c) await db.batch([db.prepare("INSERT INTO dm6_hand (day,counted,expected,diff,by,role,at,note,st,okBy,okRole,okAt,okNote) VALUES (?,?,?,?,?,?,?,?,'wait','','','','') ON CONFLICT(day) DO UPDATE SET counted=excluded.counted, expected=excluded.expected, diff=excluded.diff, by=excluded.by, role=excluded.role, at=excluded.at, note=excluded.note, st='wait', okBy='', okRole='', okAt='', okNote=''")
-        .bind(day, Number(c.counted) || 0, (Number(c.counted) || 0) - (Number(c.diff) || 0), Number(c.diff) || 0, tcut((req._user && req._user.name) || c.by || '', 60), String(req._role || ''), nowIso(), tcut(c.note, 300)), bump(db)]); } } catch (e) { console.error('dm6 hand', e && e.message); }
-  return r; }; }
+/* handle: the dm6 hand-over layer was folded into core/022-xl3.js */

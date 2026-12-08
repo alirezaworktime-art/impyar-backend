@@ -12,10 +12,4 @@ async function m50Gen(db, id, h, name) { /* folded (step2 batch 6): m50b → m50
 { const _s50 = save; save = async function (db, rec, extra) { const r = await _s50.apply(this, arguments);
   try { if (r && r.ok && !r.stale && rec && rec.id && rec.data && typeof rec.data === 'object' && rec.data.h) await m50Gen(db, String(rec.id), rec.data.h, rec.name); } catch (e) { console.error('m50a gen', e && e.message); }
   return r; }; }
-queue0 = (orig => async function (db, v, sv, role, td) {
-  const r = await orig.apply(this, arguments);
-  if (role === 'staff' && r && r.ok && Array.isArray(r.items)) { try {
-    const L = r.items.filter(x => x && x.sg && x.sg.lastDay && !x.sg.dis).slice(0, 60);
-    for (const it of L) { const o = await getRow(db, it.id); if (!o) continue; const s = await fx4Short(db, o, 'dis'); if (s > 0) it.owe = s; }
-  } catch (e) { console.error('m50a owe', e && e.message); } }
-  return r; })(queue0);
+/* queue0: the m50a (B) owe layer was folded into core/001-core2.js */

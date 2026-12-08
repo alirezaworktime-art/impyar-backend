@@ -54,16 +54,9 @@ async function m54Close(db, req, role) {
   return { ok: true, c };
 }
 STAFF_ACTIONS.m54Pat = 1; STAFF_ACTIONS.m54Surg = 1; STAFF_ACTIONS.m54Close = 1; SURG_ACTIONS.m54Pat = 1; SURG_ACTIONS.m54Surg = 1; DOC_ACTIONS.m54Pat = 1; DOC_ACTIONS.m54Surg = 1; MGR_ACTIONS.m54Pat = 1; ACC_ACTIONS.m54Pat = 1; AUDIT_SKIP.m54Pat = 1;
-{ const _ar54 = arc6Route; arc6Route = async function (db, req, role) { const a = req && req.action;
-  if (a === 'm54Pat') return m54Pat(db, req, role); if (a === 'm54Surg') return m54Surg(db, req, role); if (a === 'm54Close') return m54Close(db, req, role);
-  return _ar54.apply(this, arguments); }; }
+/* arc6Route: the m54a layer was folded into archive/036-arc6.js */
 /* tick */
 /* m53Tick: folded into tasks/129-m53a.js */
-/* closed files leave the lists (cards of patients who are in a queue again stay) */
-queue0 = (orig => async function (db, v, sv, role, td) { const r = await orig.apply(this, arguments);
-  try { if (r && r.ok) { const CL = await m54Closed(db); if (CL.length) { const S = new Set(CL);
-    for (const k of Object.keys(r)) { const L = r[k]; if (!Array.isArray(L) || !L.length || typeof L[0] !== 'object' || !L[0]) continue;
-      r[k] = L.filter(x => !x || !(k === 'items' ? (S.has(x.id) && !M54_ACT.includes(x.queue || '')) : (S.has(x.plan) || (x.plan === undefined && S.has(x.id))))); } } } } catch (e) { console.error('m54a closed', e && e.message); }
-  return r; })(queue0);
+/* queue0: the closed-files layer was folded into core/001-core2.js */
 /* win-back */
 /* winback: folded into finance/021-pros2.js */

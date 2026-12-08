@@ -25,4 +25,4 @@ async function m41bMig(db) {
     await kvSet(db, 'm41bArc', nowIso() + ' ' + n).run();
   } catch (e) { M41B_DONE = false; console.error('m41b mig', e && e.message); }
 }
-{ const _h41b = handle; handle = async function (req, env) { try { if (env && env.DB && req && req.password) await m41bMig(env.DB); } catch (e) { } return _h41b.apply(this, arguments); }; }
+/* handle: the m41b migration call was folded into core/022-xl3.js */

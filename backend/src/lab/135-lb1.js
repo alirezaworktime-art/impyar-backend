@@ -47,5 +47,5 @@ async function lb(db, req, role) {
   return { ok: false, error: 'عملیات ناشناخته' };
 }
 STAFF_ACTIONS.lb = 1; MGR_ACTIONS.lb = 1;
-{ const _lb = arc6Route; arc6Route = async function (db, req, role) { if (role === 'lab') return { ok: false, error: 'کارتابل لابراتوار در این نسخه نیست.' }; if (req && req.action === 'lb') return lb(db, req, role); return _lb.apply(this, arguments); }; }
+/* arc6Route: the lb1 layer was folded into archive/036-arc6.js */
 
