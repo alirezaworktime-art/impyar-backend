@@ -27,7 +27,4 @@ async function f6DelivAsk(db, req) {
   const nos = L.map(x => x.no ? '#' + x.no : '').filter(Boolean).join('، ');
   return { ok: false, error: 'F6LAB|' + L.length + '|' + (L.length > 1 ? L.length + ' سفارش لابراتوار' : 'سفارش لابراتوار') + (nos ? ' (' + nos + ')' : '') + ' این بیمار هنوز در دست ساخت است. با ثبت «تحویل شد» این سفارش‌ها بسته می‌شوند.' };
 }
-fx4Gate = (orig => async function (db, req, role) {
-  if (!req.labAck) { try { const ask = await f6DelivAsk(db, req); if (ask) return ask; } catch (e) { console.error('fix6a deliv', e && e.message); } }
-  return orig.apply(this, arguments);
-})(fx4Gate);
+/* step2 batch 11: the fix6a deliv-ask layer of fx4Gate was folded into finance/026-fx4.js */

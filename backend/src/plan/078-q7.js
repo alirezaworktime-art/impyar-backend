@@ -17,8 +17,5 @@ async function q7Plan(db, req, role) {
   return { ok: true, pick: n, total };
 }
 STAFF_ACTIONS.q7Plan = 1;
-{ const _g = fx4Gate; fx4Gate = async function (db, req, role) {
-  try { const n = await fx3Step(db, req);
-    if (n && n.step === 'surg' && role === 'staff') { const o = n.o || await getRow(db, n.id); if (o) { const d = parse(o.data, {}) || {}; if (d.pay && d.pay.plater && d.alt && d.alt.mode !== 'none') return { ok: false, error: 'طرح درمان بیمار هنوز انتخاب نشده (مشاور به پذیرش ارجاع داده)؛ از «تعیین تکلیف مالی» طرح انتخابی بیمار را ثبت کنید.' }; } } } catch (e) { console.error('q7 gate', e && e.message); }
-  return _g.apply(this, arguments); }; }
+/* step2 batch 11: the q7 layer of fx4Gate was folded into finance/026-fx4.js */
 

@@ -34,15 +34,8 @@ async function fx6bSgZero(db, id, req) {
 }
 /* A4: every plan the client opens carries its version (queue also reaches the client through ping) */
 const fx6bTag = d => { if (d && typeof d === 'object') d._v = String(d.updatedAt || ''); };
-{ const _fp = fx4Post; fx4Post = async function (db, r, action, role) {
-  r = await _fp(db, r, action, role);
-  try { if (r && r.ok !== false) { const tag = d => { if (d && typeof d === 'object') d._v = String(d.updatedAt || ''); };
-    if (action === 'queue') (r.items || []).forEach(it => tag(it.data)); else tag(r.data); } } catch (e) { }
-  return r; }; }
-/* A2: plans confirmed before fix6b — a rounding gap of up to 1,000,000 toman does not stop surgery / discharge */
-{ const _fs = fx4Short; fx4Short = async function (db, o, step) { const s = await _fs(db, o, step);
-  if (s > 0 && s <= 1e6 && (step === 'surg' || step === 'dis')) { const d = parse(o.data, {}) || {}; if (!d.fx6b) return 0; }
-  return s; }; }
+/* step2 batch 11: the fix6b A4 version-tag layer of fx4Post was folded into finance/026-fx4.js */
+/* A2: plans confirmed before fix6b — a rounding gap of up to 1,000,000 toman does not stop surgery / discharge (step2 batch 11: folded into fx4Short, finance/026-fx4.js) */
 /* A7: stocked fixtures that the surgery catalog never reaches; map them (rename / merge) or mark them «خارج از فهرست» */
 INV_ACTIONS.invCat = 1;
 const FX6_INVX = 'fx6b:invx';

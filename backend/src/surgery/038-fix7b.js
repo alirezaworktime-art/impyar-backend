@@ -53,10 +53,6 @@ async function fx7bDisBad(db, o) {
   if (!rx || tehranDay(Date.parse(rx.at)) < sg.lastDay) return true;
   return !!(await fx7bRxErr(db, o));
 }
-fx4Gate = (orig => async function (db, req, role) { req._fx7defer = 1; try { return await orig.apply(this, arguments); } finally { req._fx7defer = 0; } })(fx4Gate);
-fx4AckLog = (orig => async function (db, o, step, short, why, req, role) {
-  if (req && req._fx7defer) { (req._fx7acks = req._fx7acks || []).push([o, step, short, why, role]); return; }
-  return orig.apply(this, arguments);
-})(fx4AckLog);
+/* step2 batch 11: the fix7b defer layers of fx4Gate / fx4AckLog were folded into finance/026-fx4.js */
 /* handle: the fix7b ack layer was folded into core/022-xl3.js */
 /* queue0: the R10 layer was folded into core/001-core2.js */

@@ -11,4 +11,4 @@
     if (a > can) return { ok: false, error: 'بستانکاری فعلی بیمار ' + can + ' تومان است (پرداخت‌ها یا هزینه بعد از ثبت این استرداد تغییر کرده)؛ استرداد ' + a + ' تومانی را لغو کنید و در صورت نیاز با مبلغ درست دوباره ثبت کنید.' }; }
   return _rp(db, req);
 }; }
-{ const _fr = fx4Refund; fx4Refund = async (db, req, role) => { const e = fx7AmtErr(req.amount, 'استرداد'); if (e) return { ok: false, error: e }; return _fr(db, req, role); }; }
+/* step2 batch 11: the W2 amount check of fx4Refund was folded into finance/026-fx4.js */

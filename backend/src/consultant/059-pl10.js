@@ -4,20 +4,7 @@
 const PL10_B = ['ir', 'ko', 'it', 'sw', 'rt'];
 const pl10Opt3 = d => d && d.pay && String(d.pay.opt) === '3';
 const pl10Pct = d => { const v = Number(toEnD(String((d && d.pay && d.pay.c3) || '')).replace(/[^\d.]/g, '')); return v > 0 && v <= 100 ? v : 70; };
-/* opt 3: before surgery / discharge only the agreed % of the whole plan is asked for */
-{ const _fs = fx4Short; fx4Short = async function (db, o, step) {
-  try { if (o && step !== 'deliv') { const d = parse(o.data, {}) || {}; if (pl10Opt3(d)) { const b = await fx4Bal(db, o), T = Math.max(0, Number(o.total) || 0), got = b.paid + b.wait, need = Math.min(T, Math.round(T * pl10Pct(d) / 100)); return Math.max(0, (step === 'dis' ? need + Math.max(0, (b.diff || 0) - (b.waived || 0)) : need) - got); } } } catch (e) { console.error('pl10 short', e && e.message); }
-  return _fs.apply(this, arguments); }; }
-/* referral to the surgeon: reception cannot go on with a short payment; the consultant / manager allow it (fx4ok) */
-{ const _g = fx4Gate; fx4Gate = async function (db, req, role) {
-  try { const n = await fx3Step(db, req);
-    if (n && n.step === 'surg' && role === 'staff') { const o = n.o || await getRow(db, n.id);
-      if (o) { const d = parse(o.data, {}) || {};
-        if (d.pay && d.pay.blater && d.brand === 'ref') return { ok: false, error: 'برند ایمپلنت بیمار هنوز انتخاب نشده؛ از «تعیین تکلیف مالی» برند را بپرسید و ثبت کنید.' };
-        const short = await fx4Short(db, o, 'surg');
-        if (short > 0) { const k = 'fx4ok:' + o.id + ':surg'; if (!(await kvGet(db, k))) return { ok: false, error: 'تسویه‌ی مالی بیمار انجام نشده (' + ux2N(short) + ' تومان مانده)؛ اول از «تعیین تکلیف مالی» نقد و چک‌ها را طبق طرح ثبت کنید. استثنا فقط با اجازه‌ی مشاور یا مدیر.' }; if (tcut(req.payAck, 300).length < 3) req.payAck = 'با اجازه‌ی مشاور / مدیر'; } } } } catch (e) { console.error('pl10 gate', e && e.message); }
-  return _g.apply(this, arguments); }; }
-{ const _a = fx4Allow; fx4Allow = async function (db, req, role) { if (role === 'staff' && String(req.step || '') === 'surg') return { ok: false, error: 'اجازه‌ی ارجاع به جراح بدون تسویه فقط با مشاور یا مدیر است.' }; return _a.apply(this, arguments); }; }
+/* step2 batch 11: the pl10 layers of fx4Short (opt 3), fx4Gate (referral to the surgeon) and fx4Allow were folded into finance/026-fx4.js */
 /* reception (or the consultant) records the brand the patient chose later */
 async function pl10Brand(db, req, role) {
   if (!['staff', 'consultant'].includes(role)) return { ok: false, error: 'این کار با منشی یا مشاور است.' };

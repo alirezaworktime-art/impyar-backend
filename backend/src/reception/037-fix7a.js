@@ -42,12 +42,7 @@ async function fx7aTick(db) {
     if (ok) await fx7aEvent(db, o.id, '', 'جراحی امروز انجام نشد', 'روز ' + a.day + ' «جراحی امروز» داشت ولی به جراح ارجاع نشد؛ کار نوبت‌دهی جراحی برای پذیرش ساخته شد.');
   }
 }
-/* A9: «فکر می‌کند» only for a plan the patient has not signed (or a changed plan waiting for a new signature) */
-{ const _uc7 = fx4UndCheck; fx4UndCheck = async function (db, req) {
-  const r = await _uc7.apply(this, arguments); if (r) return r;
-  const id = req && req.record && req.record.id; if (!id) return null; const o = await getRow(db, String(id)); if (!o) return null;
-  if (o.status === 'confirmed' || (o.status === 'modified' && !(parse(o.data, {}) || {}).fx4chg)) return { ok: false, error: 'طرح این بیمار تأیید و امضا شده است؛ «بیمار مردد است» برای او ممکن نیست. اگر منصرف شده، از صف نوبت‌دهی «انصراف داد» را بزنید.' };
-  return null; }; }
+/* A9: «فکر می‌کند» only for a plan the patient has not signed (or a changed plan waiting for a new signature) — step2 batch 11: folded into fx4UndCheck, finance/026-fx4.js */
 /* undecided (consultant) and «بیمار رفت»: no surgery booking stays open (W10) */
 async function fx7aUndTidy(db, id, lost) {
   const ca = await fx7aCancelSurg(db, id, '');

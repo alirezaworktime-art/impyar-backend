@@ -7,10 +7,4 @@ async function fx7XLoad(db) {
       const x = (tot > 0 ? Math.round(oa * (tot - (Number(r.discC) || 0) - (Number(r.discD) || 0)) / tot) : 0) + parts; if (x > 0) X[r.plan] = (X[r.plan] || 0) + x; } } catch (e) { }
   FX7_X = X; FX7_XT = Date.now();
 }
-{ const _bc = fx4BalCalc; fx4BalCalc = function (o, pays, rfs) {
-  const r = _bc(o, pays, rfs), x = (FX7_X && o && FX7_X[o.id]) || 0; if (!x) return r;
-  if (o._fx7gate && o._fx7gate !== 'deliv') { const used = Math.min(Math.max(0, r.paid), x); r.paid -= used; r.rest = r.total - r.paid - r.wait; return r; } /* the plan's payment gate does not count money paid for other services */
-  r.total += x; r.rest = r.total - r.paid - r.wait; r.credit = r.hold ? 0 : Math.max(0, r.paid - r.total - r.rfOpen); r.xtra = x; return r; }; }
-{ const _fb = fx4Bal; fx4Bal = async (db, o) => { await fx7XLoad(db); return _fb(db, o); }; }
-{ const _fl = fx4Lists; fx4Lists = async (db, role) => { await fx7XLoad(db); return _fl(db, role); }; }
-{ const _fs = fx4Short; fx4Short = (db, o, step) => _fs(db, o ? Object.assign({}, o, { _fx7gate: step }) : o, step); }
+/* step2 batch 11: the M4 layers of fx4BalCalc, fx4Bal, fx4Lists and fx4Short were folded into finance/026-fx4.js */

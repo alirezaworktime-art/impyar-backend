@@ -18,4 +18,4 @@
   if (out && out.ok && x.plan) { try { await fx7FixXfer(db, String(x.plan)); } catch (z) { } }
   return out; }; }
 { const _iv = finInvVoid; finInvVoid = async (db, req) => { const r = await _iv(db, req); FX7_X = null; return r; }; }
-{ const _iv4 = fx4InvVoid; fx4InvVoid = async (db, req) => { const r = await _iv4(db, req); FX7_X = null; return r; }; }
+/* step2 batch 11: the M5 cache reset of fx4InvVoid was folded into finance/026-fx4.js */

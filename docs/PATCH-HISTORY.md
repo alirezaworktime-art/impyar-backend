@@ -119,3 +119,8 @@
 /* ---- M1 + B1: the implied earlier payment of a paper file is fixed from the payments made before the file was entered;
    payments made later lower the debt (a settled file then shows a credit) ---- */
 (step2 batch 10: its code was the M1 replacement of arc6Sync (superseded by m41b; folded into arc6Sync in archive/036-arc6.js) and the fix7d M7 amount-check wrapper of arc6Save (folded into arc6SaveBase in archive/083-m2.js))
+
+## finance/045-w2.js
+
+/* ---- W2: deleting / bouncing a payment that a refund relies on: warn, then cancel the open refund by the same amount ---- */
+(step2 batch 11: its only code was the W2 wrapper of fx4PaySet; folded into fx4PaySet in finance/026-fx4.js, the old body kept as fx4PaySetCore)
