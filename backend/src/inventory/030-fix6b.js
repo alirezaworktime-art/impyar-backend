@@ -15,14 +15,7 @@ async function fx6bPre(db, rec) {
   if (od.fx6b && rec.data.fx6b === undefined) rec.data.fx6b = od.fx6b;
   return { row, sgd: sgd === 'zero' ? 'zero' : '' };
 }
-{ const _sv = save; save = async function (db, rec, extra) { const pre = await fx6bPre(db, rec); if (pre.err) return pre.err; const r = await _sv(db, rec, extra); if (r && r.ok && !r.stale && rec && rec.data) r.ver = String(rec.data.updatedAt || ''); return r; }; }
-{ const _cf = confirm; confirm = async function (db, req) {
-  const rec = req && req.record, pre = await fx6bPre(db, rec); if (pre.err) return pre.err;
-  if (rec && rec.data && typeof rec.data === 'object') rec.data.fx6b = 1; /* A2: confirmed with the one-split discount */
-  const r = await _cf(db, req);
-  if (r && r.ok && rec && rec.data) r.ver = String(rec.data.updatedAt || '');
-  if (r && r.ok && pre.sgd === 'zero') await fx6bSgZero(db, r.id, req);
-  return r; }; }
+/* save, confirm: the A4 / A2 / A3 wrapper layers were folded into finance/021-pros2.js (step2 batch 13) */
 /* A3: the consultant said the new plan already contains the earlier surgery difference */
 async function fx6bSgZero(db, id, req) {
   const o = await getRow(db, String(id || '')); if (!o) return; const sg = parse(o.surg, null); if (!sg || !Number(sg.diff)) return;

@@ -49,16 +49,7 @@ async function fx7aUndTidy(db, id, lost) {
   await db.batch([closeTasks(db, id, lost ? ['book', 'reno', 'impr', 'labready', 'uncover'] : ['book'], lost ? 'انصراف قطعی' : 'بیمار مردد شد'), bump(db)]);
   return ca;
 }
-/* A13: confirming the same plan twice (two tabs, double tap) is not an «edit» */
-{ const _cf7 = confirm; confirm = async function (db, req) {
-  const rec = req && req.record, o0 = rec && rec.id ? await getRow(db, String(rec.id)) : null;
-  const d0 = o0 ? (parse(o0.data, {}) || {}) : null, was = fx7aConf(o0);
-  const out = await _cf7.apply(this, arguments);
-  if (out && out.ok && was && rec && rec.data) { try {
-      const J = v => JSON.stringify(v === undefined ? null : v), same = ['s', 'sx', 's2', 'brand', 'pay'].every(k => J(d0[k]) === J(rec.data[k])) && (Number(o0.total) || 0) === (Number(rec.total) || 0);
-      if (same) await db.prepare(`UPDATE plans SET edits=?, data=json_set(data,'$.edits',?) WHERE id=? AND json_valid(data)`).bind(Number(o0.edits) || 0, Number(o0.edits) || 0, o0.id).run();
-    } catch (e) { console.error('fx7a confirm', e && e.message); } }
-  return out; }; }
+/* A13: confirming the same plan twice (two tabs, double tap) is not an «edit» — folded into confirm, finance/021-pros2.js (step2 batch 13) */
 /* history titles */
 Object.assign(EV_CAT, { fx7aLeft: 'plan', fx7aBack: 'plan', fx7aName: 'plan' });
 /* evTitle: folded into tasks/018-flow4.js */

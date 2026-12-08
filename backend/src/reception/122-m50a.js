@@ -9,7 +9,5 @@ async function m50Gen(db, id, h, name) { /* folded (step2 batch 6): m50b → m50
   if (on && (!ex || (Number(ex.done) && ex.note === OFF))) await db.batch([taskIns(db, { id, name: tcut(name || (h && h.name) || '', 120) }, 'gen', tehranDay(), tcut((h && h.genN) || '', 200), tcut((h && h.phone) || '', 30)), bump(db)]);
   else if (!on && ex && !Number(ex.done)) await db.batch([db.prepare('UPDATE tasks SET done=1, doneAt=?, note=? WHERE id=? AND done=0').bind(nowIso(), OFF, ex.id), bump(db)]);
 }
-{ const _s50 = save; save = async function (db, rec, extra) { const r = await _s50.apply(this, arguments);
-  try { if (r && r.ok && !r.stale && rec && rec.id && rec.data && typeof rec.data === 'object' && rec.data.h) await m50Gen(db, String(rec.id), rec.data.h, rec.name); } catch (e) { console.error('m50a gen', e && e.message); }
-  return r; }; }
+/* save: the m50a (A) gen-task layer was folded into finance/021-pros2.js (step2 batch 13) */
 /* queue0: the m50a (B) owe layer was folded into core/001-core2.js */

@@ -265,7 +265,18 @@ async function refundList(db) {
   const r = await db.prepare(`SELECT * FROM refunds WHERE st='open' OR paidAt>=? ORDER BY st DESC, at`).bind(new Date(Date.now() - 60 * 864e5).toISOString()).all();
   return { ok: true, items: r.results };
 }
-async function refundPay(db, req) {
+async function refundPay(db, req) { /* folded (step2 batch 13): base → W2 */
+  { /* W2: a refund is paid only from money the patient still has with the clinic; closed day (M2) — an open refund only; the base reads the row again below */
+    const x = await db.prepare('SELECT * FROM refunds WHERE id=?').bind(String(req.rid || '')).first();
+    if (x && x.st === 'open') {
+      const role = req._r5 || req._role || '';
+      if (role !== 'accountant' && await fx7Closed(db, tehranDay())) return { ok: false, error: FX7_CLOSED(tehranDay()) };
+      const o = await getRow(db, x.plan);
+      if (o) { const a = Number(x.amount) || 0, ok = Number((await db.prepare(`SELECT COALESCE(SUM(amount),0) s FROM pays WHERE plan=? AND st='ok'`).bind(o.id).first()).s) || 0,
+          oth = Number((await db.prepare(`SELECT COALESCE(SUM(amount),0) s FROM refunds WHERE plan=? AND st IN ('open','paid') AND id<>?`).bind(o.id, x.id).first()).s) || 0, b = await fx4Bal(db, o);
+        const real = ok - oth, cred = b.hold ? real : b.paid - b.total - (b.rfOpen - a), can = Math.max(0, Math.min(real, cred));
+        if (a > can) return { ok: false, error: 'بستانکاری فعلی بیمار ' + can + ' تومان است (پرداخت‌ها یا هزینه بعد از ثبت این استرداد تغییر کرده)؛ استرداد ' + a + ' تومانی را لغو کنید و در صورت نیاز با مبلغ درست دوباره ثبت کنید.' }; }
+    } }
   const x = await db.prepare('SELECT * FROM refunds WHERE id=?').bind(String(req.rid || '')).first();
   if (!x) return { ok: false, error: 'مورد استرداد پیدا نشد.' };
   if (x.st !== 'open') return { ok: true };
@@ -273,7 +284,17 @@ async function refundPay(db, req) {
   await db.batch([db.prepare(`UPDATE refunds SET st='paid', paidAt=?, paidBy=?, method=?, upd=? WHERE id=? AND st='open'`).bind(now, tcut(req.by, 60), m, now, x.id), bump(db)]);
   return { ok: true };
 }
-async function queueAdd(db, p, id) {
+async function queueAdd(db, p, id) { /* folded (step2 batch 13): base (queueAddCore) → ex1 */
+  const prev = tcut(p && p.prev, 60); const r = await queueAddCore(db, p, id);
+  /* ex1 c) new course: the new file remembers the old one and the old one lists the new */
+  if (r && r.ok && prev && r.id && prev !== r.id) { try { const po = await getRow(db, prev), no = await getRow(db, r.id);
+    if (po && no && ['confirmed', 'modified'].includes(po.status || '')) { const nd = parse(no.data, {}) || {}, pd = parse(po.data, {}) || {}; nd.h = nd.h || {};
+      if (nd.h.prev !== po.id) { nd.h.prev = po.id; nd.h.prevJ = po.jalali || ''; pd.next = [...new Set((Array.isArray(pd.next) ? pd.next : []).concat([no.id]))].slice(-10);
+        await db.batch([db.prepare('UPDATE plans SET data=? WHERE id=?').bind(JSON.stringify(nd), no.id), db.prepare('UPDATE plans SET data=? WHERE id=?').bind(JSON.stringify(pd), po.id),
+          db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), po.id, nowIso(), '', 'staff', 'ex1Next', 'plan', 'دوره‌ی درمان تازه آغاز شد', tcut('پرونده‌ی تازه ' + no.id, 300)), bump(db)]); } } } catch (e) { console.error('ex1 prev', e && e.message); } }
+  return r;
+}
+async function queueAddCore(db, p, id) { /* the base queueAdd; called only by queueAdd */
   p = cleanPatient(p);
   { const e = patErr(p); if (e) return { ok: false, error: e }; }
   id = tcut(id, 60) || uuid();
@@ -341,7 +362,20 @@ async function queueOpen(db, id, role) {
   if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   return { ok: true, id: o.id, data: role === 'doctor' ? hideMoney(parse(o.data, {}), role) : parse(o.data, {}), status: o.status, jalali: o.jalali, emailStatus: o.emailStatus, pdfName: o.fileName, edits: Number(o.edits) || 0 };
 }
-async function save(db, rec, extra) {
+async function save(db, rec, extra) { /* folded (step2 batch 13): base (saveCore) → fix6b → m18 → m50a */
+  let r;
+  { /* fix6b A4: version the form was opened with (data.updatedAt); the answer carries the saved version */
+    const pre = await fx6bPre(db, rec);
+    if (pre.err) r = pre.err;
+    else { r = await saveCore(db, rec, extra); if (r && r.ok && !r.stale && rec && rec.data) r.ver = String(rec.data.updatedAt || ''); } }
+  /* m18 (2): the doctor (or anyone) changes the treatments or the total of a confirmed plan before surgery → the consultant confirms it again */
+  try { if (r && r.ok && !r.stale && !extra && r.status === 'modified') { const o = await getRow(db, r.id), d = o ? (parse(o.data, {}) || {}) : {};
+    if (o && d.fx4chg && (!o.queue || o.queue === 'done') && !Number(o.surgN)) { await db.batch([db.prepare("UPDATE plans SET queue='consult', consultAt=? WHERE id=?").bind(nowIso(), o.id), bump(db)]); r.toConsult = 1; } } } catch (e) { }
+  /* m50a (A): a plan saved with h.gen (or m50b h.rdoc) makes / closes the reception «gen» task */
+  try { if (r && r.ok && !r.stale && rec && rec.id && rec.data && typeof rec.data === 'object' && rec.data.h) await m50Gen(db, String(rec.id), rec.data.h, rec.name); } catch (e) { console.error('m50a gen', e && e.message); }
+  return r;
+}
+async function saveCore(db, rec, extra) { /* the base save; called only by save */
   if (!rec || !rec.data) return { ok: false, error: 'اطلاعات فرم نرسید.' };
   if (JSON.stringify(rec.data).length > 400000) return { ok: false, error: 'اطلاعات فرم بیش از حد بزرگ است.' };
   const now = nowIso();
@@ -366,7 +400,30 @@ async function save(db, rec, extra) {
 }
 const toConsult = async (db, rec) => { const ex = rec && rec.id ? await getRow(db, String(rec.id)) : null; if (ex && ['surgery', 'surgdone', 'surgpart'].includes(ex.queue || '')) return { ok: false, error: 'این بیمار در مرحله‌ی جراحی است؛ ارسال دوباره به مشاور ممکن نیست. برای درمان تازه، طرح جدید بسازید.' }; return toConsult0(db, rec); };
 const toConsult0 = (db, rec) => save(db, rec, (o, now) => { o.queue = 'consult'; o.consultAt = now; if (!o.queuedAt) o.queuedAt = now; });
-async function confirm(db, req) {
+async function confirm(db, req) { /* folded (step2 batch 13): base (confirmCore) → fix6b → fix7a → fix7e */
+  { /* fix7e: the consultant confirms (again) a plan of a patient who is already in the surgery room — no surgery booking task / «surgery today» appointment */
+    const rec = req && req.record, o = rec && rec.id ? await getRow(db, String(rec.id)) : null;
+    if (o && o.queue === 'surgery' && req.next) req = Object.assign({}, req, { next: '' }); }
+  /* fix7a A13: confirming the same plan twice (two tabs, double tap) is not an «edit» */
+  const rec = req && req.record, o0 = rec && rec.id ? await getRow(db, String(rec.id)) : null;
+  const d0 = o0 ? (parse(o0.data, {}) || {}) : null, was = fx7aConf(o0);
+  let out;
+  { /* fix6b A4 / A2 / A3: version check, confirmed with the one-split discount, earlier surgery difference set to zero */
+    const pre = await fx6bPre(db, rec);
+    if (pre.err) out = pre.err;
+    else {
+      if (rec && rec.data && typeof rec.data === 'object') rec.data.fx6b = 1; /* A2: confirmed with the one-split discount */
+      const r = await confirmCore(db, req);
+      if (r && r.ok && rec && rec.data) r.ver = String(rec.data.updatedAt || '');
+      if (r && r.ok && pre.sgd === 'zero') await fx6bSgZero(db, r.id, req);
+      out = r; } }
+  if (out && out.ok && was && rec && rec.data) { try {
+      const J = v => JSON.stringify(v === undefined ? null : v), same = ['s', 'sx', 's2', 'brand', 'pay'].every(k => J(d0[k]) === J(rec.data[k])) && (Number(o0.total) || 0) === (Number(rec.total) || 0);
+      if (same) await db.prepare(`UPDATE plans SET edits=?, data=json_set(data,'$.edits',?) WHERE id=? AND json_valid(data)`).bind(Number(o0.edits) || 0, Number(o0.edits) || 0, o0.id).run();
+    } catch (e) { console.error('fx7a confirm', e && e.message); } }
+  return out;
+}
+async function confirmCore(db, req) { /* the base confirm; called only by confirm */
   const rec = req.record;
   if (!rec || !rec.data) return { ok: false, error: 'اطلاعات فرم نرسید.' };
   if (JSON.stringify(rec.data).length > 400000) return { ok: false, error: 'اطلاعات فرم بیش از حد بزرگ است.' };

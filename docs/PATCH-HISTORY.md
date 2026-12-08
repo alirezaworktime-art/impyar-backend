@@ -136,3 +136,8 @@
 /* ---- M7 for the cash box and expenses; B4: «سایر کلینیک‌ها» cheque status must be one of the three ---- */
 /* oc: the B4 cheque-status check was folded into other-clinics/032-oc1.js */
 (step2 batch 12: its only code was the M7 amount checks of cashClose and expAdd; folded into finance/021-pros2.js)
+
+## finance/044-w2.js
+
+/* ---- W2: a refund is paid only from money the patient still has with the clinic; closed day (M2) ---- */
+/* step2 batch 11: the W2 amount check of fx4Refund was folded into finance/026-fx4.js */

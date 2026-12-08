@@ -46,7 +46,25 @@ function cleanPay0(p) {
   const amount = Math.max(0, Math.min(1e13, parseInt(toEnD(p.amount).replace(/[^\d]/g, ''), 10) || 0));
   return { kind, part: ['s', 'p'].includes(p.part) ? p.part : '', amount, due: kind === 'chq' && isDay(p.due) ? p.due : '', no: tcut(toEnD(p.no), 40), bank: tcut(p.bank, 60), note: tcut(p.note, 300), by: tcut(p.by, 60), pos: kind === 'card' ? tcut(p.pos, 40) : '' };
 }
-async function payAdd(db, req) {
+async function payAdd(db, req) { /* folded (step2 batch 13): base (payAddCore) → fix7d → q10 → m18 */
+  /* q10 (owner, 2026-11-10): cheque payee check (a typed payee is accepted; «*» alone is refused) */
+  { const e = q10Payee(req); if (e) return { ok: false, error: e }; }
+  /* fix7d: amount check (M7), closed cash day (M2), card-to-card / cheque fields (M3) */
+  await fx7Init(db);
+  { const e = fx7AmtErr(req.pay && req.pay.amount); if (e) return { ok: false, error: e }; }
+  const role = req._r5 || req._role || '';
+  const ex = req.pid ? await db.prepare('SELECT st FROM pays WHERE id=?').bind(tcut(req.pid, 60)).first() : null;
+  if (role !== 'accountant' && !(ex && ex.st !== 'del') && await fx7Closed(db, tehranDay())) return { ok: false, error: FX7_CLOSED(tehranDay()) };
+  const q = await fx7MapPay(db, req.pay);
+  const r = await payAddCore(db, Object.assign({}, req, { pay: q }));
+  if (r && r.ok && !r.dup && r.id) { try { await fx7PayCols(db, r.id, q).run(); } catch (x) { } }
+  /* m18 (4): «وصول مانده» closes when nothing is left to collect (cheques in hand count as paid, as everywhere) */
+  try { if (r && r.ok && req && req.id) { const tk = await db.prepare("SELECT id FROM tasks WHERE plan=? AND kind='collect' AND done=0").bind(String(req.id)).all();
+    if (tk.results.length) { const o = await getRow(db, req.id), b = o ? await fx4Bal(db, o) : null;
+      if (b && b.rest <= 0) { const now = nowIso(); await db.batch([...tk.results.map(t => db.prepare("UPDATE tasks SET done=1, doneAt=?, note=?, by=? WHERE id=? AND done=0").bind(now, 'مانده پرداخت شد', tcut((req.pay || {}).by, 60), t.id)), bump(db)]); r.collectClosed = tk.results.length; } } } } catch (e) { }
+  return r;
+}
+async function payAddCore(db, req) { /* the base payAdd; called only by payAdd (fix7d passes a copy of req with the mapped pay) */
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const p = cleanPay(req.pay);
   if (!p.kind) return { ok: false, error: 'نوع پرداخت را انتخاب کنید.' };
@@ -62,7 +80,8 @@ async function payAdd(db, req) {
   if (!ins.meta.changes) { const ex = await db.prepare('SELECT plan, kind FROM pays WHERE id=?').bind(id).first(); if (!ex || ex.plan !== o.id || ex.kind !== p.kind) return { ok: false, error: 'شناسه‌ی پرداخت تکراری است؛ دوباره ثبت کنید.' }; return { ok: true, id, dup: true }; }
   return { ok: true, id };
 }
-async function paySet(db, req, role) {
+async function paySet(db, req, role) { /* folded (step2 batch 13): base → q10 */
+  { const e = q10Payee(req); if (e) return { ok: false, error: e }; } /* q10 (owner, 2026-11-10): cheque payee check */
   const st = ['wait', 'ok', 'bounce', 'del'].includes(req.st) ? req.st : '';
   if (!st) return { ok: false, error: 'وضعیت نامعتبر است.' };
   const row = await db.prepare('SELECT * FROM pays WHERE id=?').bind(String(req.pid || '')).first();
