@@ -1,40 +1,6 @@
 /* ---- fix7b: surgery day → discharge → follow-ups → uncovering (journey review 2026-11-04) ---- */
 const FX7B_SK = ['surg', 'tooth', 'soft'];
 const fx7bFri = d => (isDay(d) && new Date(d + 'T12:00:00Z').getUTCDay() === 5) ? addDays(1, d) : d;
-/* R1 / A1 / A4: remember where the patient came from when sent to the surgeon */
-toSurgery = (orig => async function (db, id) {
-  const o = await getRow(db, id), pq = o ? (o.queue || '') : null, sg0 = o ? (parse(o.surg, null) || {}) : {};
-  const ap = o ? (await db.prepare("SELECT id FROM appts WHERE plan=? AND day=? AND st='set' AND kind IN ('surg','tooth','soft')").bind(o.id, tehranDay()).all()).results.map(x => x.id) : [];
-  const r = await orig.apply(this, arguments);
-  if (r && r.ok && o && pq !== 'surgery') {
-    const back = { q: pq, fin: !!sg0.finished, at: nowIso(), ap: ap.slice(0, 20) };
-    await db.prepare("UPDATE plans SET surg=json_set(CASE WHEN json_valid(surg) THEN surg ELSE '{}' END,'$.fx7back',json(?)) WHERE id=? AND queue='surgery'").bind(JSON.stringify(back), o.id).run();
-  }
-  return r;
-})(toSurgery);
-/* «امروز جراحی نشد»: every patient on the surgeon's list goes back where he came from; today's surgery appointment is not «done» */
-fx5SurgCancel = async function (db, req, role) {
-  if (!['staff', 'surgery', 'consultant', 'manager'].includes(role)) return { ok: false, error: 'این کار با این ورود ممکن نیست.' };
-  const o = await getRow(db, String(req.id || '')); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
-  if (o.queue !== 'surgery') return { ok: false, error: 'این بیمار در کارتابل جراحی نیست.' };
-  const why = tcut(req.reason, 300); if (why.length < 3) return { ok: false, error: 'دلیل را بنویسید.' };
-  const sg = parse(o.surg, null) || {}, back = sg.fx7back && typeof sg.fx7back === 'object' ? sg.fx7back : null, n = (sg.sessions || []).length || Number(o.surgN) || 0;
-  const to = !n ? 'done' : back ? (back.q === 'surgdone' || back.q === 'surgpart' ? back.q : (back.fin ? 'surgdone' : 'surgpart')) : (sg.finishedAt ? 'surgdone' : 'surgpart');
-  delete sg.fx7back; if (to === 'surgdone') sg.finished = true; else if (to === 'surgpart') sg.finished = false;
-  const now = nowIso(), td = tehranDay(), who = tcut((req._user && req._user.name) || req.by, 60), ops = [];
-  ops.push(db.prepare("UPDATE plans SET queue=?, surg=?, surgAt=CASE WHEN ?='done' THEN '' ELSE surgAt END WHERE id=? AND queue='surgery'").bind(to, JSON.stringify(sg), to, o.id));
-  const apIds = back && Array.isArray(back.ap) ? back.ap.map(String).slice(0, 20) : null, apNote = 'انجام نشد — ' + why;
-  const apSet = "UPDATE appts SET st='cancel', note=substr(CASE WHEN COALESCE(note,'')='' THEN ? ELSE note || ' · ' || ? END,1,300) WHERE plan=? AND st='done' AND ";
-  if (apIds) { if (apIds.length) ops.push(db.prepare(apSet + 'id IN (' + apIds.map(() => '?').join(',') + ')').bind(apNote, apNote, o.id, ...apIds)); }
-  else ops.push(db.prepare(apSet + "day=? AND kind IN ('surg','tooth','soft')").bind(apNote, apNote, o.id, td));
-  let title;
-  if (to === 'done') { ops.push(closeTasks(db, o.id, ['book'], 'جایگزین شد'), taskIns(db, o, 'book', td, tcut('جراحی انجام نشد: ' + why, 300))); title = 'جراحی انجام نشد؛ بیمار به نوبت‌دهی برگشت'; }
-  else if (to === 'surgpart') { if (!(await db.prepare("SELECT id FROM tasks WHERE plan=? AND kind='book' AND done=0").bind(o.id).first())) ops.push(taskIns(db, o, 'book', td, 'cont')); title = 'جلسه‌ی امروز جراحی انجام نشد؛ بیمار به «ادامه‌ی جراحی» برگشت'; }
-  else title = 'جلسه‌ی اضافه‌ی جراحی انجام نشد؛ بیمار به «جراحی‌شده» برگشت';
-  ops.push(db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, now, who, role, 'fx5sc', 'plan', title, tcut(why, 500)), bump(db));
-  await db.batch(ops);
-  return { ok: true, back: to };
-};
 /* A3: a prosthesis record without a stage (uncovering recorded before the last session) does not stop the prosthesis start */
 async function fx7bStash(db, o) { const p = o && o.pros ? parse(o.pros, null) : null; if (!o || !o.pros || (p && p.stage)) return null; await db.prepare('UPDATE plans SET pros=NULL WHERE id=?').bind(o.id).run(); return p || {}; }
 async function fx7bUnstash(db, id, stash, ok) {
@@ -68,24 +34,6 @@ async function fx7bAfterSurg(db, o, req, before) {
     newTask('uncover', fx7bFri(addMonths(3)), cov.join(','), 'تعیین انکاوری', null);
   if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
 }
-surgSave = (orig => async function (db, req) {
-  const ses = req.session && typeof req.session === 'object' ? req.session : {}, imp = ses.imp && typeof ses.imp === 'object' ? ses.imp : {};
-  const bad = Object.keys(imp).filter(k => { const m = imp[k] || {}; return !String(m.b == null ? '' : m.b).trim() || !String(m.d == null ? '' : m.d).trim() || !String(m.l == null ? '' : m.l).trim(); });
-  if (bad.length) return { ok: false, error: 'برند، قطر و طول فیکسچر این دندان‌ها ثبت نشده: ' + bad.slice(0, 12).map(k => tcut(k, 4)).join('، ') }; /* A9 */
-  const id = String(req.id || ''), o = await getRow(db, id);
-  const stash = o && o.queue === 'surgery' && req.finish ? await fx7bStash(db, o) : null;
-  const before = o ? (await db.prepare("SELECT id, kind, due, info, created FROM tasks WHERE plan=? AND done=0 AND kind IN ('uncover','impr')").bind(id).all()).results : [];
-  let r; try { r = await orig.apply(this, arguments); } catch (e) { if (stash) await fx7bUnstash(db, id, stash, false); throw e; }
-  if (stash) await fx7bUnstash(db, id, stash, !!(r && r.ok !== false));
-  if (r && r.ok !== false && o) await fx7bAfterSurg(db, o, req, before).catch(e => console.error('fix7b surg', e && e.message));
-  return r;
-})(surgSave);
-surgStop = (orig => async function (db, req) {
-  const id = String(req.id || ''), o = await getRow(db, id), stash = o && o.queue === 'surgpart' ? await fx7bStash(db, o) : null;
-  let r; try { r = await orig.apply(this, arguments); } catch (e) { if (stash) await fx7bUnstash(db, id, stash, false); throw e; }
-  if (stash) await fx7bUnstash(db, id, stash, !!(r && r.ok !== false));
-  return r;
-})(surgStop);
 /* A8: the prescription must be printed after the last surgery session (not earlier the same day) */
 async function fx7bRxErr(db, o) {
   const sg = parse(o.surg, null) || {}; if (sg.dis || !['surgdone', 'surgpart'].includes(o.queue || '') || !sg.lastDay) return ''; /* m45b */
@@ -95,10 +43,6 @@ async function fx7bRxErr(db, o) {
   if (rx && last && String(rx.at) < last) return 'نسخه‌ی چاپ‌شده مال قبل از آخرین جلسه‌ی جراحی است؛ نسخه و دستورات بعد از جراحی را دوباره چاپ کنید.';
   return '';
 }
-discharge = (orig => async function (db, req) {
-  const o = await getRow(db, req.id); if (o) { const e = await fx7bRxErr(db, o); if (e) return { ok: false, error: e }; }
-  return orig.apply(this, arguments);
-})(discharge);
 /* A5 / W1: the payment gate asks only for a step that can happen, and its note / «collect» task are written only after the step succeeded */
 function fx7bRefBad(o) { const q = o.queue || ''; return q === 'lost' || q === 'surgery' || (o.status !== 'confirmed' && o.status !== 'modified') || !o.sign || !['', 'done', 'surgdone', 'surgpart'].includes(q); }
 async function fx7bDisBad(db, o) {

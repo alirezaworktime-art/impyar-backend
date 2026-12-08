@@ -11,11 +11,6 @@ async function f6NoOrd(db) {
   const r = await db.prepare(`SELECT id, name, data, pros FROM plans WHERE pros IS NOT NULL AND json_valid(pros) AND json_extract(pros,'$.stage')='lab' AND COALESCE(queue,'') NOT IN ('lost') AND id NOT IN (SELECT plan FROM labs WHERE ${F6_LABOPEN} AND plan IS NOT NULL)`).all();
   return r.results.map(o => { const pr = parse(o.pros, {}) || {}; return { id: o.id, name: o.name, phone: (((parse(o.data, {}) || {}).h) || {}).phone || '', days: pr.at ? Math.floor((Date.now() - Date.parse(pr.at)) / 864e5) : 0, after: pr.after || '', redo: pr.after && pr.redo ? (pr.redo[pr.after] || 0) : 0, repair: pr.repair ? 1 : 0, type: pr2Type(pr) }; });
 }
-queue = (orig => async function (db, ver, role) {
-  const out = await orig.apply(this, arguments);
-  if (out && out.ok !== false && !out.same && (role === 'staff' || role === 'surgery')) { try { const L = await f6NoOrd(db); if (role === 'surgery') out.labNeed = L.map(x => { const y = Object.assign({}, x); delete y.phone; return y; }); else out.f6no = L; } catch (e) { console.error('fix6a noOrd', e && e.message); } }
-  return out;
-})(queue);
 /* history: only the newest change of a patient can be undone */
 async function f6Newest(db, plan) { return db.prepare(`SELECT id FROM events WHERE plan=? AND undone=0 AND kind<>'evUndo' ORDER BY at DESC, rowid DESC LIMIT 1`).bind(plan).first(); }
 /* evUndo, events: newest-only undo folded into tasks/018-flow4.js */

@@ -10,11 +10,6 @@ async function ex1Apply(db, o, req, ctx) {
     await db.batch([db.prepare('UPDATE plans SET surg=? WHERE id=?').bind(JSON.stringify(sg), o.id), ex1Ev(db, o, req, null, 'ex1Waive', 'مانده‌ی حساب بخشیده شد', owe + ' تومان · ' + ctx + ' — ' + note), bump(db)]); }
   else { const due = isDay(x.due) ? x.due : tehranDay(); await db.batch([taskIns(db, o2, 'collect', due, tcut('وصول مانده‌ی ' + owe + ' تومان بعد از ' + ctx + (note ? ' — ' + note : ''), 300)), ex1Ev(db, o, req, null, 'ex1Collect', 'مانده‌ی حساب باید وصول شود', owe + ' تومان · پیگیری ' + due + ' · ' + ctx + (note ? ' — ' + note : '')), bump(db)]); }
 }
-{ const _s = surgStop; surgStop = async function (db, req) {
-  const o = await getRow(db, req.id);
-  if (o && o.queue === 'surgpart') { const owe = await ex1Owe(db, o, r => { const sg = parse(r.surg, null) || {}; const ac = Number(sg.actual), pl = Number(sg.planned); sg.diff = (Number.isFinite(ac) ? ac : 0) - (Number.isFinite(pl) ? pl : 0); return Object.assign({}, r, { surg: JSON.stringify(sg), queue: 'surgdone' }); });
-    if (owe > 0) { if (!ex1Valid(req.ex1)) return { ok: false, error: 'EX1|' + owe + '|' + (o.name || '') }; req._ex1owe = owe; } }
-  const r = await _s.apply(this, arguments); if (r && r.ok && req._ex1owe) await ex1Apply(db, o, req, 'ادامه ندادن جراحی').catch(e => console.error('ex1 apply', e && e.message)); return r; }; }
 /* c) new course: the new file remembers the old one and the old one lists the new */
 { const _q = queueAdd; queueAdd = async function (db, p, id) {
   const prev = tcut(p && p.prev, 60); const r = await _q.apply(this, arguments);

@@ -34,7 +34,6 @@ async function fx6bSgZero(db, id, req) {
 }
 /* A4: every plan the client opens carries its version (queue also reaches the client through ping) */
 const fx6bTag = d => { if (d && typeof d === 'object') d._v = String(d.updatedAt || ''); };
-{ const _q = queue; queue = async function () { const r = await _q.apply(this, arguments); try { if (r && Array.isArray(r.items)) r.items.forEach(it => fx6bTag(it.data)); } catch (e) { } return r; }; }
 { const _fp = fx4Post; fx4Post = async function (db, r, action, role) {
   r = await _fp(db, r, action, role);
   try { if (r && r.ok !== false) { const tag = d => { if (d && typeof d === 'object') d._v = String(d.updatedAt || ''); };
@@ -44,14 +43,6 @@ const fx6bTag = d => { if (d && typeof d === 'object') d._v = String(d.updatedAt
 { const _fs = fx4Short; fx4Short = async function (db, o, step) { const s = await _fs(db, o, step);
   if (s > 0 && s <= 1e6 && (step === 'surg' || step === 'dis')) { const d = parse(o.data, {}) || {}; if (!d.fx6b) return 0; }
   return s; }; }
-/* B6: discharge says why it is refused */
-{ const _dc = discharge; discharge = async function (db, req) {
-  const o = await getRow(db, req.id); if (o) { const sg = parse(o.surg, null);
-    if (o.queue === 'surgery') return { ok: false, error: 'این بیمار هنوز در کارتابل جراحی است؛ ترخیص بعد از ثبت جلسه‌ی جراحی ممکن است.' };
-    if (!sg || !(sg.sessions || []).length) return { ok: false, error: 'برای این بیمار جلسه‌ی جراحی ثبت نشده است؛ ترخیص بعد از ثبت جراحی ممکن است.' };
-    if (!(o.queue === 'surgdone' || o.queue === 'surgpart')) return { ok: false, error: 'این بیمار در مرحله‌ی ترخیص نیست (جراحی او بسته شده یا طرح دوباره باز شده است).' };
-    if (!sg.lastDay) return { ok: false, error: 'تاریخ آخرین جلسه‌ی جراحی این بیمار ثبت نشده است.' }; }
-  return _dc(db, req); }; }
 /* A7: stocked fixtures that the surgery catalog never reaches; map them (rename / merge) or mark them «خارج از فهرست» */
 INV_ACTIONS.invCat = 1;
 const FX6_INVX = 'fx6b:invx';

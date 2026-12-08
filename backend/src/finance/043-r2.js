@@ -16,10 +16,6 @@ async function fx7NetPlan(db, id, by, role, dry) {
   await db.batch(ops); FIN_FP = ''; FIN_SYNC_AT = 0;
   return { used, open, rest, settle: st };
 }
-{ const _sg = surgSave; surgSave = async (db, req) => { const r = await _sg(db, req);
-  if (r && r.ok) { try { const n = await fx7NetPlan(db, req.id, req.by || 'سیستم', 'surgery'); if (n.used) { r.settle = n.settle; r.fx7net = n.used; } } catch (e) { console.error('fix7d net', e && e.message); } } return r; }; }
-{ const _ss = surgStop; surgStop = async (db, req) => { const r = await _ss(db, req);
-  if (r && r.ok) { try { const n = await fx7NetPlan(db, req.id, req.by || 'سیستم', 'staff'); if (n.used) { r.settle = n.settle; r.fx7net = n.used; } } catch (e) { console.error('fix7d net', e && e.message); } } return r; }; }
 
 /* ---- settleDone: amounts (M7), closed day (M2), card terminal (B5), card-to-card (M3), netting of an earlier open refund (R2) ---- */
 { const _sd = settleDone; settleDone = async (db, req) => {

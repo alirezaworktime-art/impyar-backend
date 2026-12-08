@@ -1,5 +1,26 @@
 /* ---- flow4: partial surgery that the patient does not continue ---- */
 async function surgStop(db, req) {
+  /* ex1: what the patient still owes when he does not continue — asked first (EX1|owe|name), then waived or collected */
+  const o = await getRow(db, req.id);
+  let r = null;
+  if (o && o.queue === 'surgpart') { const owe = await ex1Owe(db, o, r => { const sg = parse(r.surg, null) || {}; const ac = Number(sg.actual), pl = Number(sg.planned); sg.diff = (Number.isFinite(ac) ? ac : 0) - (Number.isFinite(pl) ? pl : 0); return Object.assign({}, r, { surg: JSON.stringify(sg), queue: 'surgdone' }); });
+    if (owe > 0) { if (!ex1Valid(req.ex1)) r = { ok: false, error: 'EX1|' + owe + '|' + (o.name || '') }; else req._ex1owe = owe; } }
+  if (!r) {
+    /* fix7b A3: a prosthesis record without a stage does not stop the prosthesis start */
+    const id = String(req.id || ''), o7 = await getRow(db, id), stash = o7 && o7.queue === 'surgpart' ? await fx7bStash(db, o7) : null;
+    try { r = await surgStopCore(db, req); } catch (e) { if (stash) await fx7bUnstash(db, id, stash, false); throw e; }
+    if (stash) await fx7bUnstash(db, id, stash, !!(r && r.ok !== false));
+    /* r2 (fix7d): an open refund is netted against a new extra surgery cost */
+    if (r && r.ok) { try { const n = await fx7NetPlan(db, req.id, req.by || 'سیستم', 'staff'); if (n.used) { r.settle = n.settle; r.fx7net = n.used; } } catch (e) { console.error('fix7d net', e && e.message); } }
+    /* ex1 */
+    if (r && r.ok && req._ex1owe) await ex1Apply(db, o, req, 'ادامه ندادن جراحی').catch(e => console.error('ex1 apply', e && e.message));
+  }
+  /* m53a: the held impression task comes back */
+  try { if (r && r.ok && req && req.id) await m53Release(db, String(req.id)); } catch (e) { console.error('m53a stop', e && e.message); }
+  return r;
+}
+/* flow4 base: partial surgery that the patient does not continue */
+async function surgStopCore(db, req) {
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   if (o.queue !== 'surgpart') return { ok: false, error: 'این بیمار جراحی ناتمام ندارد.' };
   const sg = parse(o.surg, null) || {}, now = nowIso(), by = tcut(req.by, 60);

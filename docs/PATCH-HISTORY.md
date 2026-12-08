@@ -56,3 +56,22 @@
    the «nodis» task also closes by itself 60 days after the last surgery day (when no cost difference is open) — nobody discharges that late;
    «pweek» (call one week after delivery) closes when it is 30 days overdue, like «numb» and «week». ---------- */
 (step2 batch 7: its only code, the m53Tick wrapper, was folded into m53Tick in tasks/129-m53a.js)
+
+## surgery/099-m31.js
+
+/* ---- m31 (owner, 2026-11-16, before the surgery part goes live): «سایر درمان‌ها» of a surgery session — session.oth = [{ t: name, amt: toman }] (max 20 rows); the page adds the
+   amounts to the «actual» cost of the surgery. («فیل اولیه» needs no server change: it is the existing implant reason rs:'fail'.) ---- */
+(step2 batch 8: its only code, the m31 wrapper of surgSave, was folded into surgSave in surgery/007-pa5.js)
+
+## surgery/111-m42e.js
+
+/* ---------- m42e (surgery-day audit, item 3; 2026-11-17): the time of a surgery session came from the tablet clock, so a tablet with a wrong date put
+   the session, its invoice and its accounting voucher on a wrong day. A session time in the future (more than 10 minutes) or older than 7 days is
+   replaced by the server time; the tablet's value is kept in «clk». Sessions waiting in the tablet's offline queue (hours, a few days) keep their time. ---------- */
+(step2 batch 8: its only code, the m42e wrapper of surgSave, was folded into surgSave in surgery/007-pa5.js)
+
+## surgery/118-m46c.js
+
+/* ---------- m46c (owner, 2026-11-17): «سایر خدمات» of a surgery session — beside name and amount (session.oth, m31) every row can carry teeth, a count
+   and the doctor who did it: session.othx = [{ teeth, n, doc }], row i of othx belongs to row i of oth. ---------- */
+(step2 batch 8: its only code, the m46c wrapper of surgSave, was folded into surgSave in surgery/007-pa5.js)

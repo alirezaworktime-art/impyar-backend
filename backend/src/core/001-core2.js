@@ -132,6 +132,22 @@ function cleanPatient(p) { p = p || {}; return { name: tcut(p.name, 200), nid: t
 /* perf1: FNV-1a hash of a role's queue */
 const qHash = t => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36) + t.length.toString(36); };
 async function queue(db, ver, role, qh) {
+  /* fix7a: «جراحی خارج نوبت» of a past day that never reached the surgeon (fx7aTick) */
+  try { await fx7aTick(db); } catch (e) { console.error('fx7a tick', e && e.message); }
+  const r = await queueCore.apply(this, arguments);
+  /* fix6a: «سفارش لاب ثبت نشده» list (staff f6no, surgery labNeed) */
+  if (r && r.ok !== false && !r.same && (role === 'staff' || role === 'surgery')) { try { const L = await f6NoOrd(db); if (role === 'surgery') r.labNeed = L.map(x => { const y = Object.assign({}, x); delete y.phone; return y; }); else r.f6no = L; } catch (e) { console.error('fix6a noOrd', e && e.message); } }
+  /* fix6b A4: every plan the client opens carries its version */
+  try { if (r && Array.isArray(r.items)) r.items.forEach(it => fx6bTag(it.data)); } catch (e) { }
+  try { /* R8: the consultant's note when the plan came back to the plan doctor */
+    if (r && Array.isArray(r.items) && ['doctor', 'staff', 'manager'].includes(role)) { const ids = r.items.filter(x => x.queue === 'waiting' || x.queue === 'reviewing').map(x => x.id);
+      if (ids.length) { const b = await db.prepare(`SELECT id, json_extract(data,'$.fx7back.note') n, json_extract(data,'$.fx7back.by') w FROM plans WHERE id IN (${ids.map(() => '?').join(',')}) AND json_valid(data) AND json_extract(data,'$.fx7back.at')=queuedAt`).bind(...ids).all();
+        const m = {}; b.results.forEach(x => m[x.id] = (x.n || '') + (x.w ? ' (' + x.w + ')' : '')); r.items.forEach(x => { if (m[x.id]) x.back = m[x.id]; else delete x.back; }); } }
+  } catch (e) { console.error('fx7a back', e && e.message); }
+  return r;
+}
+/* queue base (perf1 cache, qh hash) without the fix layers above */
+async function queueCore(db, ver, role, qh) {
   const v = (await kvGet(db, 'qver')) || '0', sv = (await kvGet(db, 'sver')) || '0';
   if (ver && String(ver) === v) return { ok: true, same: true, ver: v, sv };
   const td = tehranDay(), ck = role + '|' + v + '|' + td, hit = Q_CACHE.get(ck);

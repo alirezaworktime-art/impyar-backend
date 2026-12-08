@@ -67,12 +67,6 @@ async function m53Release(db, id) {
       db.prepare('INSERT INTO appts (id,plan,name,phone,day,time,dur,kind,doc,note,st,sms,created,by,task) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(uuid(), o.id, o.name || '', ph, k.due, '', 30, 'impr', tcut(h.doc, 80), 'قالب‌گیری', 'set', '', now, 'خودکار', tid)); }
   ops.push(bump(db)); await db.batch(ops);
 }
-{ const _s53 = surgSave; surgSave = async function (db, req) { const r = await _s53.apply(this, arguments);
-  try { if (r && r.ok && req && req.id) { if (r.finished === false) await m53Hold(db, String(req.id)); else if (r.finished === true) await m53Release(db, String(req.id)); } } catch (e) { console.error('m53a impr', e && e.message); }
-  return r; }; }
-{ const _st53 = surgStop; surgStop = async function (db, req) { const r = await _st53.apply(this, arguments);
-  try { if (r && r.ok && req && req.id) await m53Release(db, String(req.id)); } catch (e) { console.error('m53a stop', e && e.message); }
-  return r; }; }
 /* (4) + (5) */
 async function m53Pros(db, id) {
   const o = await getRow(db, id); if (!o) return; const sg = parse(o.surg, null), ops = [];

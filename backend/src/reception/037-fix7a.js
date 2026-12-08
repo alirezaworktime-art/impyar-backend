@@ -42,15 +42,6 @@ async function fx7aTick(db) {
     if (ok) await fx7aEvent(db, o.id, '', 'جراحی امروز انجام نشد', 'روز ' + a.day + ' «جراحی امروز» داشت ولی به جراح ارجاع نشد؛ کار نوبت‌دهی جراحی برای پذیرش ساخته شد.');
   }
 }
-{ const _q7 = queue; queue = async function (db, ver, role) {
-  try { await fx7aTick(db); } catch (e) { console.error('fx7a tick', e && e.message); }
-  const r = await _q7.apply(this, arguments);
-  try { /* R8: the consultant's note when the plan came back to the plan doctor */
-    if (r && Array.isArray(r.items) && ['doctor', 'staff', 'manager'].includes(role)) { const ids = r.items.filter(x => x.queue === 'waiting' || x.queue === 'reviewing').map(x => x.id);
-      if (ids.length) { const b = await db.prepare(`SELECT id, json_extract(data,'$.fx7back.note') n, json_extract(data,'$.fx7back.by') w FROM plans WHERE id IN (${ids.map(() => '?').join(',')}) AND json_valid(data) AND json_extract(data,'$.fx7back.at')=queuedAt`).bind(...ids).all();
-        const m = {}; b.results.forEach(x => m[x.id] = (x.n || '') + (x.w ? ' (' + x.w + ')' : '')); r.items.forEach(x => { if (m[x.id]) x.back = m[x.id]; else delete x.back; }); } }
-  } catch (e) { console.error('fx7a back', e && e.message); }
-  return r; }; }
 /* A9: «فکر می‌کند» only for a plan the patient has not signed (or a changed plan waiting for a new signature) */
 { const _uc7 = fx4UndCheck; fx4UndCheck = async function (db, req) {
   const r = await _uc7.apply(this, arguments); if (r) return r;
@@ -63,11 +54,6 @@ async function fx7aUndTidy(db, id, lost) {
   await db.batch([closeTasks(db, id, lost ? ['book', 'reno', 'impr', 'labready', 'uncover'] : ['book'], lost ? 'انصراف قطعی' : 'بیمار مردد شد'), bump(db)]);
   return ca;
 }
-/* A7a: a prosthesis-only patient is never referred to surgery */
-{ const _ts7 = toSurgery; toSurgery = async function (db, id) {
-  const o = await getRow(db, id);
-  if (o && fx7aPOnly(o) && o.queue !== 'surgery') return { ok: false, error: 'این بیمار «فقط پروتز» است (ایمپلنت جای دیگر کاشته شده)؛ ارجاع به جراحی ندارد. برای کار پروتز از «ارجاع به پزشک…» قالب‌گیری یا مرحله‌ی پروتز را بزنید.' };
-  return _ts7.apply(this, arguments); }; }
 /* A13: confirming the same plan twice (two tabs, double tap) is not an «edit» */
 { const _cf7 = confirm; confirm = async function (db, req) {
   const rec = req && req.record, o0 = rec && rec.id ? await getRow(db, String(rec.id)) : null;
