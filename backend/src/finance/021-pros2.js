@@ -685,6 +685,7 @@ async function perf(db, req) {
 /* -- simple accounting -- */
 const EXP_CAT = ['salary', 'rent', 'supply', 'lab', 'implant', 'ads', 'bills', 'equip', 'other'];
 async function expAdd(db, req, role) {
+  { const e = fx7AmtErr(req.e && req.e.amount, 'هزینه'); if (e) return { ok: false, error: e }; } /* M7: the amount is digits only */
   const e = req.e || {}, amount = Math.max(0, Math.min(1e13, parseInt(toEnD(e.amount).replace(/[^\d]/g, ''), 10) || 0));
   if (!isDay(e.day)) return { ok: false, error: 'تاریخ را درست وارد کنید.' }; if (!amount) return { ok: false, error: 'مبلغ را وارد کنید.' };
   { const set = await finSet(db); if (set.lockDay && e.day <= set.lockDay) return { ok: false, error: 'این دوره‌ی حسابداری بسته شده است.' }; }
@@ -701,9 +702,14 @@ async function cashDay(db, req) {
   const rfc = (await db.prepare(`SELECT COALESCE(SUM(amount),0) s FROM refunds WHERE st='paid' AND method='cash' AND paidAt>=? AND paidAt<?`).bind(a, b).first() || {}).s || 0;
   const sum = f => py.results.filter(p => p.st !== 'del').filter(f).reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const cashIn = sum(p => p.kind === 'cash'), cardIn = sum(p => p.kind === 'card'), chq = py.results.filter(p => p.kind === 'chq' && p.st !== 'del'), cashOut = ex.results.filter(e => e.pay === 'cash').reduce((s, e) => s + e.amount, 0) + Number(rfc);
-  return { ok: true, day, cashIn, cardIn, chqN: chq.length, chqSum: chq.reduce((s, p) => s + (Number(p.amount) || 0), 0), cashOut, expected: cashIn - cashOut, pays: py.results, exps: ex.results, closed: cl.results[0] || null };
+  const r = { ok: true, day, cashIn, cardIn, chqN: chq.length, chqSum: chq.reduce((s, p) => s + (Number(p.amount) || 0), 0), cashOut, expected: cashIn - cashOut, pays: py.results, exps: ex.results, closed: cl.results[0] || null };
+  /* dm6: the cash drawer of a day: a float given from the drawer leaves it, a float returned comes back (received money and expenses are not changed) */
+  try { if (r && r.ok) { await dm6Init(db);
+      const p = (await db.prepare("SELECT kind, COALESCE(SUM(amount),0) s FROM dm6_petty WHERE day=? AND del=0 AND src='cash' GROUP BY kind").bind(r.day).all()).results, g = Number((p.find(x => x.kind === 'give') || {}).s) || 0, b = Number((p.find(x => x.kind === 'back') || {}).s) || 0;
+      r.pettyOut = g; r.pettyIn = b; r.cashOut += g; r.expected = r.expected - g + b; } } catch (e) { console.error('dm6 cashDay', e && e.message); } return r;
 }
 async function cashClose(db, req, role) {
+  { const e = fx7AmtErr(req.counted, 'شمارش صندوق'); if (e) return { ok: false, error: e }; } /* M7: the counted amount is digits only */
   { const day0 = isDay(req.day) ? req.day : tehranDay(), set = await finSet(db); if (set.lockDay && day0 <= set.lockDay) return { ok: false, error: 'این دوره‌ی حسابداری بسته شده است.' };
     if (role !== 'accountant' && await db.prepare('SELECT day FROM cash WHERE day=?').bind(day0).first()) return { ok: false, error: 'صندوق این روز قبلاً بسته شده است؛ بستن دوباره فقط با حسابدار ممکن است.' }; }
   const c = await cashDay(db, req), counted = Math.max(0, parseInt(toEnD(req.counted).replace(/[^\d]/g, ''), 10) || 0);
@@ -764,6 +770,14 @@ const pAmt = v => Math.max(0, nAmt(v));
 const normN = s => String(s || '').replace(/دکتر|^د\.|د\./g, '').replace(/[\s‌.]/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
 let FIN_INIT = false;
 async function finInit(db) {
+  const r = await finInitCore(db);
+  /* m43d: temporary prosthesis services «روکش موقت Essix» / «روکش موقت دنچر» (once per process; tried again after an error) */
+  if (!M43D_READY) { M43D_READY = true; try { const s = await settings(db), P = (s && s.prices) || {}, tmp = await db.prepare(`SELECT ord FROM fin_svc WHERE name=?`).bind(M1_ARC_NM.tmp).first(), ord = (tmp && Number(tmp.ord)) || 900;
+    await db.batch([['svm43es', M43D_ES, 'tmp_es'], ['svm43dn', M43D_DN, 'tmp_dn']].map(([id, n, k]) => db.prepare('INSERT OR IGNORE INTO fin_svc (id,name,cat,price,rule,ord,active) SELECT ?,?,?,?,?,?,1 WHERE NOT EXISTS (SELECT 1 FROM fin_svc WHERE name=?)').bind(id, n, 'p', m14N((P[k] || {}).price) || 0, 'doctor', ord, n))); } catch (e) { M43D_READY = false; console.error('m43d init', e && e.message); } }
+  return r;
+}
+/* finInit's own tables and seed (called only by finInit) */
+async function finInitCore(db) {
   if (FIN_INIT) return; FIN_INIT = true;
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS fin_acc (code TEXT PRIMARY KEY, name TEXT, type TEXT, parent TEXT, sys INTEGER DEFAULT 0, active INTEGER DEFAULT 1)`),
@@ -815,6 +829,10 @@ const partyOfPlan = plan => String(plan || '').startsWith('x:') ? String(plan) :
 /* operational records → vouchers (payments, cheques received, expenses, cash close), idempotent by signature */
 let FIN_SYNC_AT = 0, FIN_FP = '';
 async function finSync(db, force) {
+  /* M3: the collected cheque goes into the bank account of its payee (payee → bank account map and the lock day are read first) */
+  if (!force && Date.now() - FIN_SYNC_AT < 5000) return;
+  await fx7Init(db);
+  try { const m = {}; (await db.prepare(`SELECT name, acc FROM fin_bank WHERE kind='bank' AND active=1`).all()).results.forEach(b => { if (!m[b.name]) m[b.name] = b.acc; }); FX7_PACC = m; FX7_LOCK = (await finSet(db)).lockDay || ''; } catch (e) { }
   if (!force && Date.now() - FIN_SYNC_AT < 5000) return; FIN_SYNC_AT = Date.now();
   const [f1, f2, f3, f4] = await db.batch([db.prepare(`SELECT COUNT(*) n, MAX(upd) u, SUM(amount) s, SUM(CASE st WHEN 'ok' THEN 1 WHEN 'bounce' THEN 2 ELSE 0 END) k FROM pays`), db.prepare('SELECT COUNT(*) n, MAX(at) u, SUM(del) d, SUM(amount) s FROM exp'), db.prepare('SELECT COUNT(*) n, MAX(at) u, SUM(diff) d FROM cash'), db.prepare(`SELECT COUNT(*) n, MAX(upd) u, SUM(amount) s FROM refunds WHERE st='paid'`)]);
   const f5 = await db.prepare(`SELECT COUNT(*) n, MAX(updatedAt) u, SUM(total) t FROM plans WHERE id >= 'arc-' AND id < 'arc.'`).first(); /* perf2: paper files */
@@ -903,10 +921,13 @@ async function finCatSave(db, req) {
     ops.push(kvSet(db, 'finSet', JSON.stringify(n))); }
   else return { ok: false, error: 'نوع نامعتبر' };
   for (let i = 0; i < ops.length; i += 80) await db.batch(ops.slice(i, i + 80));
-  return { ok: true };
+  const r = { ok: true };
+  /* m43c: a changed service or payee writes the share rules into fin_fee again */
+  try { if (r && r.ok !== false && req && (req.t === 'svc' || req.t === 'payee')) await m43Mat(db); } catch (e) { console.error('m43 cat', e && e.message); } return r;
 }
 /* ---- invoices (visit bills) ---- */
 async function finSuggest0(db, req) {
+  await m43Init(db); /* m43c: implants of a live surgery session are invoiced on their own brand row (before: Iranian and Root went to the Korean row) */
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const day = isDay(req.day) ? req.day : tehranDay(), s = await settings(db), d = parse(o.data, {}), h = d.h || {}, sg = parse(o.surg, {}) || {}, pr = parse(o.pros, null);
   const [sv, pe] = await db.batch([db.prepare('SELECT * FROM fin_svc WHERE active=1'), db.prepare('SELECT * FROM fin_payee WHERE active=1')]);
@@ -932,7 +953,21 @@ async function finSuggest0(db, req) {
       if (l.k === 'tryin') add('امتحان رزین', 1, who, 'امتحان پروتز'); if (l.k === 'rabt') add('امتحان رزین اباتمنت', 1, who, 'امتحان پروتز'); });
     out.forEach(l => { if (!/مجدد/.test(l.name) || l.init) return; const f0 = pr.log.find(z => z.k === (/قالبگیری/.test(l.name) ? 'impr' : 'deliv') && !z.rep), w = (f0 && payee(f0.by)) || doc; if (w) l.init = w.id; }); }
   const bal = await db.prepare('SELECT COALESCE(SUM(dr-cr),0) b FROM fin_line WHERE live=1 AND acc=? AND party=?').bind('1106', partyOfPlan(o.id)).first();
-  return { ok: true, lines: out, patient: { plan: o.id, name: o.name || '', nid: o.nid || h.nid || '', phone: h.phone || '', doc: h.doc || '' }, balance: bal.b };
+  const r = { ok: true, lines: out, patient: { plan: o.id, name: o.name || '', nid: o.nid || h.nid || '', phone: h.phone || '', doc: h.doc || '' }, balance: bal.b };
+  if (!r || r.ok === false || !Array.isArray(r.lines)) return r;
+  /* m11: pontics on the surgery day are the surgeon's (never split to assistants) and get a «پوینتیک» line on the visit bill (reads the plan and settings again) */
+  try {
+    const o = await getRow(db, req.id); if (!o) return r; const day = isDay(req.day) ? req.day : tehranDay(), sg = parse(o.surg, {}) || {}, d = parse(o.data, {}) || {}, h = d.h || {}, s = await settings(db);
+    let n = 0, by = '';
+    for (const ses of (sg.sessions || [])) { if (tehranDay(ses.at) !== day) continue; const x = (ses.s || {}).pon; if (!x) continue; const k = Array.isArray(x.sel) ? x.sel.length : Object.values(x.sel || {}).filter(Boolean).length; if (k) { n += k; by = by || ses.by || ''; } }
+    if (!n) return r;
+    const [sv, pe] = await db.batch([db.prepare("SELECT * FROM fin_svc WHERE active=1"), db.prepare('SELECT * FROM fin_payee WHERE active=1')]);
+    const svc = sv.results.find(x => normN(x.name) === normN('پوینتیک')); if (!svc || r.lines.some(l => l.svc === svc.id)) return r;
+    const payee = nm => { const k = normN(nm); return k ? pe.results.find(p => normN(p.name) === k || (k.length > 3 && (normN(p.name).includes(k) || k.includes(normN(p.name))))) : null; };
+    const w = payee(by) || payee(s.surgeon) || payee(h.doc);
+    r.lines.push({ svc: svc.id, name: svc.name, qty: n, payee: w ? w.id : '', why: 'پوینتیک (جراح)' });
+  } catch (e) { }
+  return r;
 }
 async function finInvCalc(db, x) {
   const [sv, pe, fe] = await db.batch([db.prepare('SELECT * FROM fin_svc'), db.prepare('SELECT * FROM fin_payee'), db.prepare('SELECT * FROM fin_fee')]);
@@ -954,9 +989,47 @@ async function finInvCalc(db, x) {
   let discD = pAmt(x.discD); if (discD > feeSum) return { err: 'تخفیف سهم پزشک بیشتر از جمع سهم پزشکان در این صورتحساب است.' };
   if (discC + discD > total) return { err: 'جمع تخفیف‌ها بیشتر از هزینه‌ی خدمات است.' };
   let left = discD; lines.forEach((l, i) => { const share = feeSum ? (i === lines.length - 1 ? left : Math.round(discD * l.fee / feeSum)) : 0; l.feeNet = l.fee - Math.min(share, l.fee); left -= Math.min(share, l.fee); });
-  return { lines, total, discC, discD, parts, net: total - discC - discD + parts, fees: lines.reduce((a, l) => a + l.feeNet, 0) };
+  const c = { lines, total, discC, discD, parts, net: total - discC - discD + parts, fees: lines.reduce((a, l) => a + l.feeNet, 0) };
+  if (!c || c.err || !Array.isArray(c.lines)) return c;
+  /* M5: the doctors' discount is shared only over lines with a doctor share; the remainder goes to the last of those */
+  { const L = c.lines.filter(l => (Number(l.fee) || 0) > 0), feeSum = L.reduce((s, l) => s + l.fee, 0), dd = Number(c.discD) || 0;
+  c.lines.forEach(l => { l.feeNet = Number(l.fee) || 0; });
+  if (dd > 0 && feeSum > 0) { let left = Math.min(dd, feeSum);
+    L.forEach((l, i) => { let s = i === L.length - 1 ? left : Math.round(dd * l.fee / feeSum); s = Math.max(0, Math.min(s, l.fee, left)); l.feeNet = l.fee - s; left -= s; });
+    for (const l of L.slice().reverse()) { if (left <= 0) break; const s = Math.min(l.feeNet, left); l.feeNet -= s; left -= s; } } }
+  c.fees = c.lines.reduce((s, l) => s + l.feeNet, 0); return c;
 }
 async function finInvSave(db, req, role) {
+  /* pk4: the automatic invoice drops the price: put the typed amount (or 0 for «مجدد») back */
+  try { const x = req && req.inv; if (req && req.by === 'خودکار' && x && Array.isArray(x.lines)) x.lines.forEach(l => { const m = /#pk4:amt=(\d+)/.exec(String(l && l.why || '')); if (m) { const a = Number(m[1]), q = Math.max(1, Number(l.qty) || 1); l.price = Math.round(a / q); l.amtFix = a; if (!a) l.fee0 = 1; } }); } catch (e) { console.error('pk4 finInvSave', e && e.message); }
+  /* pk2: the automatic invoice drops the price; put the typed re-implant tariff back by tooth */
+  try { const x = req && req.inv; if (req && req.by === 'خودکار' && x && x.plan && !String(x.plan).startsWith('x:') && Array.isArray(x.lines) && x.lines.some(l => l && /#pk2:/.test(String(l.why || '')))) {
+    const o = await getRow(db, x.plan); const sg = o ? (parse(o.surg, {}) || {}) : {}, R = pk2Redo(sg, isDay(x.day) ? x.day : tehranDay());
+    x.lines.forEach(l => { const m = /#pk2:([A-Z]{2}\d)/.exec(String(l.why || '')); if (m && R[m[1]] && (l.price === '' || l.price === undefined)) { l.price = R[m[1]].rp; l.qty = 1; l.fee0 = 1; } }); } } catch (e) { console.error('pk2 finInvSave', e && e.message); }
+  /* pk1: the surgical guide line gets the consultant's price per jaw; the discount: on the automatic invoice(s) of the plan, what is still left of the consultant's amount — clinic share, doctor share (capped by the doctors' fees), or split in proportion */
+  try { const x = req && req.inv; if (req && req.by === 'خودکار' && x && x.plan && !String(x.plan).startsWith('x:')) {
+    const o = await getRow(db, x.plan), d = o ? (parse(o.data, {}) || {}) : {}; const g = o ? pk1Gd(d) : null, sg = o ? pk1Sgd(d) : null;
+    if (sg && Array.isArray(x.lines)) { const sid = await pk1SgdSvc(db); x.lines.forEach(l => { if (l && l.svc === sid && (l.price === '' || l.price === undefined)) { l.price = sg.a; l.qty = sg.n; } }); }
+    if (g) { const c = await finInvCalc(db, Object.assign({}, x, { discC: 0, discD: 0 })); if (!c.err && c.lines && c.lines.length) {
+      const others = (await db.prepare(`SELECT id, discC, discD FROM fin_inv WHERE plan=? AND st='ok' AND by='خودکار' AND note LIKE ?`).bind(x.plan, '%' + PK1_TAG + '%').all()).results.filter(v => v.id !== x.id);
+      const used = others.reduce((a, v) => a + (Number(v.discC) || 0) + (Number(v.discD) || 0), 0), rem = Math.max(0, g.amt - used), total = c.total, feeSum = c.lines.reduce((a, l) => a + (l.fee || 0), 0);
+      let dC = 0, dD = 0;
+      if (rem > 0 && total > 0) { if (g.w === 'c') dC = Math.min(total, rem); else if (g.w === 'd') { dD = Math.min(feeSum, rem); dC = Math.min(total - dD, rem - dD); } else { dD = Math.min(feeSum, Math.round(rem * feeSum / total)); dC = Math.min(total - dD, rem - dD); } }
+      x.discC = dC; x.discD = dD; const base = String(x.note || '').replace(new RegExp(' · ' + PK1_TAG + '[^·]*'), '').trim();
+      x.note = dC + dD > 0 ? (base ? base + ' · ' : '') + PK1_TAG + (g.why ? ' (' + g.why + ')' : '') + ': ' + (dC + dD) : base; } } } } catch (e) { console.error('pk1 finInvSave', e && e.message); }
+  /* M5 (fix7d M7): amounts digits only, a closed day refuses payments (not for the accountant), a card needs a card reader or account, payments mapped; after the save the cross-service cache is reset and the plan's transfers fixed */
+  await fx7Init(db); const x = req.inv || {};
+  const e = fx7AmtList(x.pays, 'دریافت') || fx7AmtErr(x.discC, 'تخفیف کلینیک') || fx7AmtErr(x.discD, 'تخفیف پزشک') || fx7AmtErr(x.parts, 'فروش قطعات'); if (e) return { ok: false, error: e };
+  const P = Array.isArray(x.pays) ? x.pays.filter(p => p && p.amount) : [];
+  if (P.length && role !== 'accountant' && await fx7Closed(db, tehranDay())) return { ok: false, error: FX7_CLOSED(tehranDay()) };
+  for (const p of P) if (p.kind === 'card' && !p.pos && !FIN1_ACC.includes(p.acct)) return { ok: false, error: 'کارتخوان (یا حساب کارت‌به‌کارت) را انتخاب کنید.' };
+  const pays = []; for (const p of (Array.isArray(x.pays) ? x.pays : [])) pays.push(await fx7MapPay(db, p));
+  const out = await finInvSaveCore(db, Object.assign({}, req, { inv: Object.assign({}, x, { pays }) }), role); FX7_X = null;
+  if (out && out.ok && x.plan) { try { await fx7FixXfer(db, String(x.plan)); } catch (z) { } }
+  return out;
+}
+/* finInvSave's own rule (called only by finInvSave) */
+async function finInvSaveCore(db, req, role) {
   const x = req.inv || {}, set = await finSet(db), day = isDay(x.day) ? x.day : '';
   if (!day) return { ok: false, error: 'تاریخ صورتحساب را درست بنویسید.' };
   let plan = tcut(x.plan, 60), pname = tcut(x.pname, 120);
@@ -998,6 +1071,11 @@ async function finInvSave(db, req, role) {
   return { ok: true, id };
 }
 async function finInvVoid(db, req) {
+  const r = await finInvVoidCore(db, req); FX7_X = null; /* M5: the M4 cache of other services is rebuilt */
+  return r;
+}
+/* finInvVoid's own rule (called only by finInvVoid) */
+async function finInvVoidCore(db, req) {
   const o = await db.prepare('SELECT * FROM fin_inv WHERE id=?').bind(String(req.iid || '')).first(); if (!o || o.st === 'void') return { ok: false, error: 'صورتحساب پیدا نشد.' };
   const set = await finSet(db); if (set.lockDay && o.day <= set.lockDay) return { ok: false, error: 'دوره‌ی این صورتحساب بسته شده است.' };
   if (!tcut(req.note, 200)) return { ok: false, error: 'علت ابطال را بنویسید.' };

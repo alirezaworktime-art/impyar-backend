@@ -13,7 +13,6 @@ async function q10Mig(db) {
   }
   await kvSet(db, 'q10Mig', nowIso()).run();
 }
-{ const _s = fin1Seed; fin1Seed = async function (db) { const r = await _s.apply(this, arguments); try { await q10Mig(db); } catch (e) { console.error('q10 mig', e && e.message); } return r; }; }
 /* a typed payee is accepted (and remembered for the note / payee field); «*» alone is refused */
 const q10Payee = req => { const p = req && req.pay; if (!p || p.kind !== 'chq') return ''; const pe = tcut(p.payee, 60); if (!pe) return ''; if (pe === '*') return 'نام گیرنده‌ی چک را بنویسید.'; if (pe.length < 2) return 'نام گیرنده‌ی چک کوتاه است.'; if (!FIN1_PAYEE.includes(pe)) FIN1_PAYEE.push(pe); return ''; };
 { const _a = payAdd; payAdd = async function (db, req) { const e = q10Payee(req); if (e) return { ok: false, error: e }; return _a.apply(this, arguments); }; }

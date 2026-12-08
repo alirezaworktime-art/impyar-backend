@@ -9,28 +9,6 @@ const pk4Roles = pt => { const a = Object.keys(pt).filter(t => pt[t] === 'a'), p
 const PK4_SVC = { impr: ['قالبگیری پایه', 'قالبگیری پوینتیک', 'قالبگیری مجدد پایه', 'قالبگیری مجدد پوینتیک'], deliv: ['تحویل پایه', 'تحویل پوینتیک', 'تحویل مجدد پایه', 'تحویل مجدد پوینتیک'], crimpr: ['قالبگیری روکش دندانی'], rscr: ['امتحان رزین'], rabt: ['امتحان رزین اباتمنت'], cem: ['چسب مجدد'], fix: ['اصلاحیه'], ng: ['قالبگیری نایت‌گارد'], essix: ['قالبگیری پایه ESSIX- PMMA'], pmma: ['قالبگیری پایه ESSIX- PMMA'], sgd: ['قالبگیری سرجیکال گاید'], pmmail: ['قالبگیری PMMA ایمدیت لود'] };
 async function pk4Svc(db, name, cat, rule) { let s = await db.prepare('SELECT id, name FROM fin_svc WHERE name=?').bind(name).first(); if (s) return s;
   const id = 'svpk4' + Buffer.from(name).toString('hex').slice(0, 24); await db.prepare('INSERT OR IGNORE INTO fin_svc (id,name,cat,price,rule,ord,active) VALUES (?,?,?,?,?,?,1)').bind(id, name, cat || 'p', 0, rule || 'doctor', 995).run(); return { id, name }; }
-{ const _f = finSuggest; finSuggest = async function (db, req) {
-  const r = await _f.apply(this, arguments); if (!r || r.ok === false) return r;
-  try { const o = await getRow(db, req.id); if (!o) return r; const pr = parse(o.pros, null); const day = isDay(req.day) ? req.day : tehranDay();
-    const S = (pr && Array.isArray(pr.sess) ? pr.sess : []).filter(s => s && s.ty && PK4_TY[s.ty] && tehranDay(s.at) === day); if (!S.length) return r;
-    const old = new Set(['قالبگیری پایه', 'قالبگیری پوینتیک', 'قالبگیری مجدد پایه', 'قالبگیری مجدد پوینتیک', 'تحویل پایه', 'تحویل پوینتیک', 'تحویل مجدد پایه', 'تحویل مجدد پوینتیک', 'امتحان رزین', 'امتحان رزین اباتمنت']);
-    const lines = (r.lines || []).filter(l => !old.has(l.name) && !/#pk4/.test(String(l.why || '')));
-    const pe = (await db.prepare('SELECT id, name, kind FROM fin_payee WHERE active=1').all()).results, s0 = await settings(db), h = (parse(o.data, {}) || {}).h || {};
-    const payee = n => { const k = normN(n); return k ? pe.find(p => normN(p.name) === k || (k.length > 3 && (normN(p.name).includes(k) || k.includes(normN(p.name))))) : null; };
-    const clinic = pe.find(p => p.kind === 'clinic'), docDef = payee(s0.prosDoc) || payee(h.doc) || null;
-    for (const s of S) { const who = payee(s.by) || docDef, pt = s.pt || {}, na = Object.values(pt).filter(v => v === 'a').length, np = Object.values(pt).filter(v => v === 'p').length, N = PK4_SVC[s.ty] || [], tag = '#pk4:' + (s.amt ? 'amt=' + s.amt : s.redo ? 'amt=0' : 'cat');
-      const why = PK4_TY[s.ty] + (Object.keys(pt).length ? ' | ' + pk4Roles(pt) : '') + (s.redo ? ' | مجدد' : '') + (s.cem ? ' | چسب ' + (PK4_CEM[s.cem] || s.cem) : '') + ' | ' + tag;
-      const first = (pr.sess || []).find(z => z && z.ty === s.ty && !z.redo), init = first ? (payee(first.by) || docDef) : null;
-      const push = async (name, qty, rule) => { if (!qty) return; const sv = await pk4Svc(db, name, 'p', rule); const l = { svc: sv.id, name: sv.name, qty, payee: who ? who.id : '', why }; if (rule === 'clinic') l.init = (init || who || clinic || {}).id || ''; if (s.amt) { l.price = Math.round(s.amt / qty); l.amtFix = s.amt; } if (s.redo && !(s.re2 && s.amt)) { l.price = 0; l.amtFix = 0; l.fee0 = 1; } lines.push(l); };
-      if (s.ty === 'impr' || s.ty === 'deliv' || s.ty === 'deliv2') { if (s.amt) await push(N[0], Math.max(1, na) , 'doctor'); else { await push(s.redo ? N[2] : N[0], Math.max(1, na), s.redo ? 'clinic' : 'doctor'); await push(s.redo ? N[3] : N[1], np, s.redo ? 'clinic' : 'doctor'); } }
-      else await push(N[0], 1, 'doctor'); }
-    r.lines = lines;
-  } catch (e) { console.error('pk4 finSuggest', e && e.message); }
-  return r; }; }
-/* the automatic invoice drops the price: put the typed amount (or 0 for «مجدد») back */
-{ const _s = finInvSave; finInvSave = async function (db, req, role) {
-  try { const x = req && req.inv; if (req && req.by === 'خودکار' && x && Array.isArray(x.lines)) x.lines.forEach(l => { const m = /#pk4:amt=(\d+)/.exec(String(l && l.why || '')); if (m) { const a = Number(m[1]), q = Math.max(1, Number(l.qty) || 1); l.price = Math.round(a / q); l.amtFix = a; if (!a) l.fee0 = 1; } }); } catch (e) { console.error('pk4 finInvSave', e && e.message); }
-  return _s.apply(this, arguments); }; }
 
 
 

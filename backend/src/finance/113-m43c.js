@@ -17,8 +17,6 @@ async function m43Init(db) { if (M43_READY) return; await finInit(db);
     if (ops.length) await db.batch(ops); } catch (e) { console.error('m43 init', e && e.message); }
   M43_READY = true; }
 try { M1_BR.ir = M43_IR; M14_BR.ir = M43_IR; } catch (e) { }
-/* implants of a live surgery session are invoiced on their own brand row (before: Iranian and Root went to the Korean row) */
-{ const _fs43 = finSuggest0; finSuggest0 = async function (db, req) { await m43Init(db); return _fs43.apply(this, arguments); }; }
 const m43Amt = (r, price) => { const v = Number(r.val) || 0; return r.mode === 'p' ? Math.round((Number(price) || 0) * Math.min(100, Math.max(0, v)) / 100) : Math.max(0, Math.round(v)); };
 /* write the rules into fin_fee: an exception for the doctor, else the rule for all doctors; a service without any rule keeps its old per-doctor amounts */
 async function m43Mat(db) { await m43Init(db);
@@ -52,8 +50,5 @@ async function m43Apply(db, req) { await m43Init(db); const after = tcut(req.aft
   for (const v of results) { try { if (!v.plan || String(v.plan).startsWith('x:') || await fx7Closed(db, v.day)) { skip++; continue; } await xlAuto(db, v.plan, v.day, 'خودکار'); done++; } catch (e) { skip++; console.error('m43 apply', e && e.message); } }
   try { FIN_FP = ''; FIN_SYNC_AT = 0; } catch (e) { }
   return { ok: true, done, skip, next: results.length === lim ? results[results.length - 1].id : '' }; }
-/* a changed patient tariff moves the percent shares with it */
-{ const _ms43 = m14Sync; m14Sync = async function (db) { const r = await _ms43.apply(this, arguments); try { await m43Mat(db); } catch (e) { console.error('m43 sync', e && e.message); } return r; }; }
-{ const _cs43 = finCatSave; finCatSave = async function (db, req) { const r = await _cs43.apply(this, arguments); try { if (r && r.ok !== false && req && (req.t === 'svc' || req.t === 'payee')) await m43Mat(db); } catch (e) { console.error('m43 cat', e && e.message); } return r; }; }
 Object.assign(MGR_ACTIONS, { m43Get: 1, m43Save: 1, m43Apply: 1 }); AUDIT_SKIP.m43Get = 1; AUDIT_SKIP.m43Apply = 1;
 /* arc6Route: the m43c layer was folded into archive/036-arc6.js */

@@ -62,6 +62,9 @@ function inv2InOps(db, S, it, n, price, FC, x) {
 function inv2Day(v) { const td = tehranDay(); if (!v) return td; if (!isDay(v) || v > td || v < addDays(-30)) return ''; return v; }
 async function inv2Sup(db, id) { if (!id) return null; return db.prepare('SELECT * FROM inv_sup WHERE id=?').bind(tcut(id, 60)).first(); }
 async function invMove(db, req) {
+  /* fix7e: a stock move with a wrong count is refused before the item is looked up (no empty item is created) */
+  { const type = ['in', 'out', 'adj', 'ret', 'waste'].includes(req && req.type) ? req.type : '';
+    if (type && req && !req.item && req.spec) { const n = parseInt(toEnD(req.n), 10); if (!isFinite(n) || n < 0 || n > 100000 || (type !== 'adj' && n === 0)) return { ok: false, error: 'تعداد را درست وارد کنید.' }; } }
   const type = ['in', 'out', 'adj', 'ret', 'waste'].includes(req.type) ? req.type : '';
   if (!type) return { ok: false, error: 'نوع جابه‌جایی مشخص نیست.' };
   let it = null;

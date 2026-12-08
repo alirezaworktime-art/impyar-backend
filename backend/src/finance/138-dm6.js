@@ -88,8 +88,4 @@ async function dm6RouteCore(db, req, role) { await dm6Init(db); const op = Strin
   return { ok: false, error: 'دستور ناشناخته.' }; }
 for (const A of [STAFF_ACTIONS, SURG_ACTIONS, INV_ACTIONS, ACC_ACTIONS, MGR_ACTIONS]) A.dm6 = 1; /* the action is open to these logins; dm6Route decides per operation */
 /* arc6Route: the dm6 layer was folded into archive/036-arc6.js */
-/* the cash drawer of a day: a float given from the drawer leaves it, a float returned comes back (received money and expenses are not changed) */
-{ const _cd6 = cashDay; cashDay = async function (db, req) { const r = await _cd6.apply(this, arguments); try { if (r && r.ok) { await dm6Init(db);
-      const p = (await db.prepare("SELECT kind, COALESCE(SUM(amount),0) s FROM dm6_petty WHERE day=? AND del=0 AND src='cash' GROUP BY kind").bind(r.day).all()).results, g = Number((p.find(x => x.kind === 'give') || {}).s) || 0, b = Number((p.find(x => x.kind === 'back') || {}).s) || 0;
-      r.pettyOut = g; r.pettyIn = b; r.cashOut += g; r.expected = r.expected - g + b; } } catch (e) { console.error('dm6 cashDay', e && e.message); } return r; }; }
 /* handle: the dm6 hand-over layer was folded into core/022-xl3.js */

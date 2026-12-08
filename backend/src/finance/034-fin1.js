@@ -4,6 +4,12 @@ const FIN1_OLD = [];
 const FIN1_PAYEE = ['کلینیک', 'دکتر آرش نیک‌منش'];
 const FIN1_CT = { sayad: 'چک صیادی', digi: 'چک دیجیتال' };
 async function fin1Seed(db) {
+  const r = await fin1SeedCore(db);
+  try { await q10Mig(db); } catch (e) { console.error('q10 mig', e && e.message); } /* q10: account renames of the old records (once) — runs also when the seed was done before */
+  return r;
+}
+/* fin1Seed's own seed (called only by fin1Seed) */
+async function fin1SeedCore(db) {
   if (await kvGet(db, 'fin1Seed')) return;
   for (const n of FIN1_ACC) { const ex = await db.prepare(`SELECT id FROM fin_bank WHERE kind='pos' AND name=?`).bind(n).first(); if (!ex) await finCatSave(db, { t: 'bank', x: { name: n, kind: 'pos' } }); }
   for (const n of FIN1_OLD) await db.prepare(`UPDATE fin_bank SET active=0 WHERE kind='pos' AND name=?`).bind(n).run();

@@ -124,3 +124,15 @@
 
 /* ---- W2: deleting / bouncing a payment that a refund relies on: warn, then cancel the open refund by the same amount ---- */
 (step2 batch 11: its only code was the W2 wrapper of fx4PaySet; folded into fx4PaySet in finance/026-fx4.js, the old body kept as fx4PaySetCore)
+
+## finance/047-m5.js
+
+/* ---- M5: the doctors' discount is shared only over lines with a doctor share; the remainder goes to the last of those ---- */
+/* step2 batch 11: the M5 cache reset of fx4InvVoid was folded into finance/026-fx4.js */
+(step2 batch 12: its only code was the M5 wrappers of finInvCalc (doctor discount spread), finInvSave (fix7d amount / closed-day / card checks, payment mapping, cache reset, transfer fix) and finInvVoid (cache reset); folded into finance/021-pros2.js — finInvSave and finInvVoid keep the old bodies as finInvSaveCore / finInvVoidCore)
+
+## finance/049-m7.js
+
+/* ---- M7 for the cash box and expenses; B4: «سایر کلینیک‌ها» cheque status must be one of the three ---- */
+/* oc: the B4 cheque-status check was folded into other-clinics/032-oc1.js */
+(step2 batch 12: its only code was the M7 amount checks of cashClose and expAdd; folded into finance/021-pros2.js)

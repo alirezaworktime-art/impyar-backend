@@ -14,7 +14,9 @@ async function m14Sync(db) {
   Object.entries(M14_BR).forEach(([b, n]) => { const v = m14N(((P.imp || {}).bp || {})[b]); if (v) want[normN(n)] = v; });
   let np = 0; sv.results.forEach(x => { const v = want[normN(x.name)]; if (v && Number(x.price) !== v) { ops.push(db.prepare('UPDATE fin_svc SET price=? WHERE id=?').bind(v, x.id)); np++; } });
   for (let i = 0; i < ops.length; i += 80) await db.batch(ops.slice(i, i + 80));
-  return { payees: add.length, prices: np };
+  const r = { payees: add.length, prices: np };
+  /* m43c: a changed patient tariff moves the percent shares with it */
+  try { await m43Mat(db); } catch (e) { console.error('m43 sync', e && e.message); } return r;
 }
 /* setSettings: m14Sync after a saved settings change folded into core/001-core2.js */
 async function m14Cat(db, req, role) {
