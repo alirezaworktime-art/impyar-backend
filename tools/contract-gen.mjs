@@ -16,6 +16,12 @@
 //    (wrappers), `const N = ...`. The routers are handle, arc6Route and finHandle (+ all their wrappers). The order a
 //    request meets them: handle wrappers (latest part first) → handle up to the arc6Route call (pre-login actions, login,
 //    role gates) → arc6Route wrappers (latest first) → arc6Route → the rest of handle (switch) → finHandle wrappers → finHandle.
+//    Two layouts are read the same way. Old: the base is `function N` and the wrappers are re-assignments. Folded (the
+//    wrappers merged into one definition): `function N` calls `NCore(..)` / `NCore.apply(this, arguments)`; then N is
+//    the wrapper layer, NCore the base, and inside NCore the lines above an indented `/* <x> base` comment are wrapper
+//    layers too (arc6RouteCore). A call `F.apply(this, arguments)` / `F.call(..)` counts as a call of F with the
+//    caller's own arguments (req included). Action maps: `const M = { k: v }` / `Object.assign(M, {..})` / `M.k = v`
+//    / `delete M.k`, /* comments */ left out of the values.
 //    Every place an action name is compared (req.action / a === 'x', [..].includes(a), case 'x':) is a "site":
 //      dispatch = returns a handler result · cond = returns, but only under an extra condition · guard = returns {ok:false}
 //      hook = only side effects. The first unconditional dispatch/guard in that order is the action's "handler".
@@ -67,6 +73,9 @@ function parenEnd(t, i) { // t[i] === '(' → index of the matching ')', strings
 function calls(t) { const out = [];
   for (const m of t.matchAll(/([A-Za-z_$][\w$]*)\s*\(/g)) { const prev = t[m.index - 1]; if (prev === '.' || !FN[m[1]]) continue;
     const s = m.index + m[0].length - 1, e = parenEnd(t, s); out.push({ name: m[1], args: t.slice(s + 1, e) }); }
+  // N.apply(this, arguments) / N.call(..): the folded layers hand their own arguments (req included) to the inner layer
+  for (const m of t.matchAll(/([A-Za-z_$][\w$]*)\.(?:apply|call)\s*\(/g)) { const prev = t[m.index - 1]; if (prev === '.' || !FN[m[1]]) continue;
+    const s = m.index + m[0].length - 1, e = parenEnd(t, s); out.push({ name: m[1], args: t.slice(s + 1, e) }); }
   return out; }
 const reqFields = t => [...t.matchAll(/\breq\.([A-Za-z]\w*)/g), ...t.matchAll(/\breq\[\s*'([A-Za-z]\w*)'\s*\]/g)].map(m => m[1])
   .concat(...[...t.matchAll(/(?:const|let)\s*\{([^}]*)\}\s*=\s*req\b/g)].map(m => m[1].split(',').map(x => x.trim().split(/[:=\s]/)[0]).filter(Boolean)));
@@ -90,12 +99,19 @@ function opsIn(lines, c) { const out = []; let sw = false; // [[op, lineIndexInF
 const ROUTERS = ['handle', 'arc6Route', 'finHandle'];
 const defOf = n => (FN[n] || []).find(c => c.kind === 'fn'), wrapsOf = n => (FN[n] || []).filter(c => c.kind === 'wrap').sort((a, b) => b.pi - a.pi || b.start - a.start);
 for (const n of ROUTERS) if (!defOf(n)) { console.error('contract-gen: router ' + n + ' not found'); process.exit(2); }
-const H = defOf('handle'), HL = body(H);
+// folded layout: a router N whose body calls NCore(...) / NCore.apply(...) is the outer layer (= its old wrappers) and
+// NCore holds the rest; inside NCore an indented `/* <x> base` comment line starts the old base (lines above it = inner
+// wrapper layers). Without NCore the old layout is read: N is the base and its re-assignments are the wrappers.
+const coreOf = n => { const c = defOf(n + 'Core'); return c && body(defOf(n)).some(l => new RegExp('\\b' + n + 'Core(?:\\.apply)?\\(').test(l)) ? c : null; };
+function layers(n) { const d = defOf(n), core = coreOf(n), W = wrapsOf(n).map(c => [c, c.start, c.end, n + '-wrapper']);
+  if (!core) return { W, base: [[d, d.start, d.end, n]], B: d };
+  const k = body(core).findIndex((l, j) => j > 0 && /^\s+\/\*\s*[\w$]+ base\b/.test(l)), b = k > 0 ? core.start + k : core.start;
+  return { W: [[d, d.start, d.end, n + '-wrapper'], ...(b > core.start ? [[core, core.start, b - 1, n + '-wrapper']] : []), ...W], base: [[core, b, core.end, n]], B: core }; }
+const LH = layers('handle'), LA = layers('arc6Route'), LF = layers('finHandle');
+const H = LH.B, HL = body(H);
 const iAuth = H.start + HL.findIndex(l => /req\.password/.test(l)), iArc = H.start + HL.findIndex(l => /arc6Route\(\s*db\s*,\s*req/.test(l));
 const segs = [ // [construct, fromLine, toLine, phase]
-  ...wrapsOf('handle').map(c => [c, c.start, c.end, 'handle-wrapper']),
-  [H, H.start, iArc - 1, 'handle'], ...wrapsOf('arc6Route').map(c => [c, c.start, c.end, 'arc6Route-wrapper']), [defOf('arc6Route'), defOf('arc6Route').start, defOf('arc6Route').end, 'arc6Route'],
-  [H, iArc, H.end, 'handle'], ...wrapsOf('finHandle').map(c => [c, c.start, c.end, 'finHandle-wrapper']), [defOf('finHandle'), defOf('finHandle').start, defOf('finHandle').end, 'finHandle']];
+  ...LH.W, [H, H.start, iArc - 1, 'handle'], ...LA.W, ...LA.base, [H, iArc, H.end, 'handle'], ...LF.W, ...LF.base];
 const aVar = c => body(c).some(l => /\ba\s*=\s*(?:String\()?\(?\s*req(?:\s*&&\s*req)?\.action/.test(l));
 function mentions(l, useA, inSwitch) { const out = [], A = useA ? '(?:req\\.action|\\ba)' : 'req\\.action';
   for (const m of l.matchAll(new RegExp(A + '\\s*(===|!==|==|!=)\\s*' + QN, 'g'))) out.push({ n: m[2], i: m.index, neg: m[1][0] === '!' });
@@ -146,7 +162,7 @@ const finFall = HL.some(l => /default:.*\^fin\[A-Z\].*finHandle\(/.test(l));
 // ---------------------------------------------------------------- closures (fields/ops: functions called with req; money: every callee)
 const memoR = {}, memoA = {};
 function closure(texts, withReq, memo) { const seen = new Set(), todo = [];
-  const push = t => { for (const k of calls(t)) if ((!withReq || /\breq\b/.test(k.args)) && !seen.has(k.name) && !ROUTERS.includes(k.name)) { seen.add(k.name); todo.push(k.name); } };
+  const push = t => { for (const k of calls(t)) if ((!withReq || /\breq\b|\barguments\b/.test(k.args)) && !seen.has(k.name) && !ROUTERS.includes(k.name)) { seen.add(k.name); todo.push(k.name); } };
   texts.forEach(push);
   while (todo.length) { const n = todo.shift(); if (!memo[n]) memo[n] = FN[n].map(c => body(c).join('\n')); memo[n].forEach(push); }
   return [...seen].sort(); }
@@ -160,7 +176,7 @@ function mapVal(v) { v = v.trim(); let m;
   if ((m = /^'([^']*)'$|^"([^"]*)"$/.exec(v))) return m[1] ?? m[2];
   return v.replace(/"([^"'\\]*)"/g, "'$1'").replace(/\s+/g, ' ').replace(/\s*([,()[\]{}:;=<>!&|?+*/-])\s*/g, '$1'); }
 const ENTRY = /['"]?(\w+)['"]?\s*:\s*(\[[^\]]*\]|'[^']*'|"[^"]*"|[^,}]+)/g;
-for (const F of FILES) for (const l of F.lines) {
+for (const F of FILES) for (const l0 of F.lines) { const l = l0.replace(/\/\*[\s\S]*?\*\//g, ' '); // a /* note */ is no part of a value
   for (const m of l.matchAll(/(?:const|let)\s+([A-Z][A-Z0-9_]*)\s*=\s*\{([^{}]*(?:\[[^\]]*\][^{}]*)*)\}/g)) { const o = MAPS[m[1]] = {};
     for (const e of m[2].matchAll(ENTRY)) o[e[1]] = mapVal(e[2]); }
   for (const m of l.matchAll(/Object\.assign\(\s*([A-Z][A-Z0-9_]*)\s*,\s*\{([^}]*)\}/g)) { const o = MAPS[m[1]] = MAPS[m[1]] || {};
