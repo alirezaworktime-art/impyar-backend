@@ -19,5 +19,4 @@ async function m42Shared(db, req) { await m42Init(db); const off = await m42Off(
     if (turnOff) off[role] = { at: nowIso(), by: tcut(req.by, 60) }; else delete off[role];
     await kvSet(db, 'pwoff', JSON.stringify(off)).run(); PW_CACHE.clear(); req.st = role; req.note = turnOff ? 'رمز مشترک خاموش شد' : 'رمز مشترک روشن شد'; }
   return { ok: true, roles: M42_SHARED, off: Object.fromEntries(M42_SHARED.map(r => [r, off[r] ? 1 : 0])), count: cnt }; }
-AUDIT_SKIP.pwSharedGet = 1;
 /* arc6Route: the m42 layer was folded into archive/036-arc6.js */

@@ -1,5 +1,5 @@
 /* ---------- mgr2: management reports (manager only; counts and sums, no patient names) ---------- */
-const MR_KINDS = ['funnel', 'conv', 'lost', 'times', 'monthly', 'svc', 'rev', 'paym', 'ar', 'chq', 'refund', 'settle', 'pl', 'svcrev', 'disc', 'imp', 'fail', 'prost', 'prosnow', 'lab', 'rpr', 'appt', 'heat', 'task', 'perf', 'att'];
+const MR_KINDS = ['funnel', 'conv', 'lost', 'times', 'monthly', 'svc', 'rev', 'paym', 'ar', 'chq', 'refund', 'settle', 'pl', 'svcrev', 'disc', 'imp', 'fail', 'prost', 'prosnow', 'lab', 'rpr', 'appt', 'heat', 'task', 'perf', 'att', 'asst']; /* asst: pa5 */
 const MR_NONE = ['ar', 'prosnow'];
 const MR_HM = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hour12: false });
 const mrDay = iso => (iso ? tehranDay(iso) : '');
@@ -214,6 +214,17 @@ MR.att = async (db, q) => {
     const i = mins(x.inAt), o = mins(x.outAt); if (i !== null) { a.ins += i; a.inn++; } if (o !== null) { a.outs += o; a.outn++; } else a.noout++;
     const d = x.inAt && x.outAt ? mrDays(x.inAt, x.outAt) : null; if (d !== null) a.hrs += d * 24; });
   return { rows: Object.values(A).map(a => ({ name: a.name, role: a.role, days: a.days, hrs: Math.round(a.hrs * 10) / 10, avg: a.days - a.noout ? Math.round(a.hrs / (a.days - a.noout) * 10) / 10 : null, noout: a.noout, inm: a.inn ? Math.round(a.ins / a.inn) : null, outm: a.outn ? Math.round(a.outs / a.outn) : null })) };
+};
+/* manager report: work per assistant per section (units), and the failures with their re-implant dates (pa5; moved from surgery/007-pa5.js) */
+MR.asst = async (db, q) => {
+  const a = tehStart(q.from), b = tehStart(addDays(1, q.to));
+  const rows = (await db.prepare(`SELECT id, surg, pros FROM plans WHERE surg IS NOT NULL OR pros IS NOT NULL`).all()).results, A = {}, F = { open: 0, due: 0, re: 0, wait: 0 };
+  rows.forEach(o => { const sg = parse(o.surg, null) || {}, pr = parse(o.pros, null);
+    (sg.sessions || []).forEach(ses => { const at = ses.savedAt || ses.at || ''; if (!(at >= a && at < b)) return; const S = ses.s || {};
+      Object.keys(S).forEach(id => { if (P5_SOLO.includes(id)) return; const w = p5Who(ses, id); if (!w) return; Object.entries(w).forEach(([name, keys]) => { if (!keys.length) return; const k = name + '|' + id, x = A[k] || (A[k] = { by: name, sec: id, n: 0, ses: 0, pl: new Set() }); x.n += keys.length; x.ses++; x.pl.add(o.id); }); }); });
+    ((pr && pr.fails) || []).forEach(f => { if (!f.cont) return; if (f.end) F.re++; else if (f.removed) F.due++; else F.wait++; });
+    if (pr && pr.stage === 'fail') F.open++; });
+  return { rows: Object.values(A).map(x => ({ by: x.by, sec: x.sec, n: x.n, ses: x.ses, pl: x.pl.size })), fails: F };
 };
 async function mgrReport(db, req) {
   const kind = MR_KINDS.includes(req.kind) ? req.kind : ''; if (!kind) return { ok: false, error: 'نوع گزارش نامعتبر است.' };

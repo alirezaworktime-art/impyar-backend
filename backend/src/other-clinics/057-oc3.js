@@ -2,7 +2,7 @@
    clinic's own name), «انجام کار» (the clinic's services mapped to plan sections, priced by the clinic tariff, editable per session;
    one implant tariff per clinic, no brand / size) and «پروتز» (prosthesis sections + the oc2 stages). Income stays in oc_work;
    nothing here touches appointments, tasks or inventory (owner). ---- */
-const OC3_SECS = ['ext', 'imp', 'gbr', 'sin', 'alv', 'pon', 'surg', 'sub', 'aox', 'vip', 'crw', 'ram', 'ovd', 'fgg', 'tmp', 'cbct', 'anes'];
+const OC3_SECS = ['ext', 'imp', 'gbr', 'sin', 'alv', 'pon', 'surg', 'sub', 'aox', 'vip', 'crw', 'ram', 'ovd', 'fgg', 'tmp', 'cbct', 'anes', 'cons']; /* cons: m19, «رضایت‌نامه» card */
 const OC3_PROS = ['crw', 'pon', 'tmp', 'ovd', 'aox'];
 const OC3_SEC = v => { v = String(v || ''); return OC3_SECS.includes(v) ? v : ''; };
 let OC3_OK = false;

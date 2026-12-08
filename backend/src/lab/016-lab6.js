@@ -64,7 +64,8 @@ async function l6StartParts(db, req) {
 }
 /* orders list with Hani filters */
 const L6_STAT = { wait: "l.st IN ('new','recv')", doing: "l.st='making' AND COALESCE(json_extract(l.data,'$.cur.all'),0)=0", staffdone: "l.st='making' AND json_extract(l.data,'$.cur.all')=1", done: "l.st='ready'", deliv: "l.st='done'", redo: "l.st='redo'",
-  cancelInv: "l.st='cancel' AND EXISTS (SELECT 1 FROM lab_inv i WHERE i.lab=l.id AND i.st<>'void')", cancelNo: "l.st='cancel' AND NOT EXISTS (SELECT 1 FROM lab_inv i WHERE i.lab=l.id AND i.st<>'void')" };
+  cancelInv: "l.st='cancel' AND EXISTS (SELECT 1 FROM lab_inv i WHERE i.lab=l.id AND i.st<>'void')", cancelNo: "l.st='cancel' AND NOT EXISTS (SELECT 1 FROM lab_inv i WHERE i.lab=l.id AND i.st<>'void')",
+  mrj: "json_extract(l.data,'$.mrj') IS NOT NULL" }; /* mrj: m25 returned orders */
 async function l6List(db, req) {
   await l5Backfill(db);
   const v = String(req.view || 'all'), W = [], B = [];

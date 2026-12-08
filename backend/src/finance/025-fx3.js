@@ -1,5 +1,5 @@
 /* ---- fx3: payment gate (warning + logged reason + collection task), payment fixes ---- */
-const FX3_G = { toSurgery: 1, discharge: 1, prosSet: 1, prosSess: 1, apptSet: 1 };
+const FX3_G = { toSurgery: 1, discharge: 1, prosSet: 1, prosSess: 1, apptSet: 1, sendDoc: 1 }; /* sendDoc: fx5 sendDoc gate */
 const FX3_SL = { surg: 'ارجاع به جراحی', dis: 'ترخیص', deliv: 'تحویل پروتز' };
 const FX3_OPEN = pr => pr && pr.stage && !['done', 'tmpd', 'heal', 'tmpx', 'fail', 'pause'].includes(pr.stage);
 /* fx3Step — folded (step2 batch 6): fx3StepCore (the fx3 base: which payment-gated step this request is) → fix7a A12 → fix7b A5 / W1 */

@@ -3,14 +3,14 @@
    the doctor approves. Login = tile «تعامل لابراتوار و پزشک» + username + password; the client sends 'lf|<user>|<password>' so these short passwords never
    match another section. Roles lfdoc / lflab only reach this section; the manager sees everything (read only) and changes the two passwords. ---- */
 const LF_DEF = {}; /* dm1: no built-in passwords */
-P7_KV.push('lfdoc', 'lflab');
-const LF_NAME = { lfdoc: 'دکتر سارا رهنما', lflab: 'لابراتوار' };
+const LF_NAME = { lfdoc: 'دکتر سارا رهنما', lflab: 'لابراتوار', lfnazer: 'ناظر' }; /* lfnazer: m20 observer */
 const LF_L = {
   clinics: ['کلینیک نمونه'],
   parts: ['اباتمنت', 'کار نهایی', 'Essix', 'PMMA', 'رزین پیچ‌شونده', 'رزین اباتمنت'],
   issues: ['کوتاه بودن فینیش', 'کانتکت باز', 'اکلوژن نامناسب', 'رنگ نامناسب', 'عدم نشست', 'شکستگی / ترک', 'فرم و آناتومی', 'ایراد پیچ / اتصال', 'سایر'],
   causes: ['قالب‌گیری', 'مواد', 'تکنسین', 'ارسال / حمل', 'خطای پزشک', 'سایر'],
-  outcomes: ['اصلاح شد', 'ساخت مجدد', 'بدون ایراد لابراتوار'] };
+  outcomes: ['اصلاح شد', 'ساخت مجدد', 'بدون ایراد لابراتوار'],
+  labIssues: ['قالب‌گیری نامناسب', 'اسکن ناقص یا بی‌کیفیت', 'ثبت بایت نادرست', 'دستور کار ناقص یا نامشخص', 'رنگ مشخص نشده', 'تراش / فینیش‌لاین نامشخص', 'تأخیر در ارسال کار', 'سایر'] }; /* labIssues: m20, the lab's own issue kinds */
 /* who may do what, from which state → to which state */
 const LF_ACT = {
   toDoc: { role: 'lflab', from: ['lab'], to: 'doc', label: 'پاسخ لابراتوار — بازگرداندن به پزشک' },

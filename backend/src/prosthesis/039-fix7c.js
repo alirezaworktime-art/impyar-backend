@@ -1,8 +1,7 @@
 /* ---- fix7c: prosthesis and lab flow (journey review 2026-11-04: rv3 A1–A9, B1–B4; walker W7–W9; owner R6, R7) ----
    wraps: labNew, labSet, fx4Gate, handle. lab6 and l5AutoInv were folded into lab/016 and lab/015 in step2 batch 4;
    prosSess, prosAct0, prosMap, prosSet, p5AfterSurg, pr2ApptDone, patientView and prosList into their base definitions in step2 batch 5;
-   fx5Tidy (tasks/027), apptSave (core/003) and apptSet (surgery/007) in step2 batch 6. Adds the lab order purpose «tmp» (temporary) to PR2_FOR. */
-if (!PR2_FOR.includes('tmp')) PR2_FOR.push('tmp'); /* fix7c: A2 */
+   fx5Tidy (tasks/027), apptSave (core/003) and apptSet (surgery/007) in step2 batch 6. The lab order purpose «tmp» (temporary) was folded into PR2_FOR (finance/021-pros2.js). */
 const F7C_EARLY = ['tmpx', 'tmpd'];
 const F7C_FOR = { fix: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], tmp1: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], aox: ['jig', 'frame', 'tryin', 'deliv'], ovd: ['bite', 'tryin', 'deliv'] };
 const F7C_FL = { tryin: 'رزین پیچ‌شونده', rabt: 'رزین اباتمنت', deliv: 'کار نهایی', abut: 'اباتمنت', frame: 'فریم', jig: 'جیگ', bite: 'موم و بایت', tmp: 'پروتز موقت' };

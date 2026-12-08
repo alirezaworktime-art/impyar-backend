@@ -62,7 +62,7 @@ async function lab4Find(db, req) {
   return { ok: true, items: results.map(l4Item) };
 }
 /* «رزین پیچ‌شونده» tab: fixed short process (owner): اسکن کیلینیک → طراحی رزین → پرینت رزین → رزین پیچ شونده → QC → ارسال به کلینیک */
-const L4_RS = 990001, L4_RS_STEPS = [29, 5, 6, 21, 42, 7];
+const L4_RS = 990001, L4_RS_STEPS = [29, 5, 6, 21, 7]; /* m36: step 42 removed */
 let L4_OK = false;
 async function lab4Init(db) {
   if (L4_OK) return; await l2Init(db);

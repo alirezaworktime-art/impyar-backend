@@ -1,7 +1,6 @@
 /* ---- fx1: file number after surgery, notes on every stage, archive of paper files ---- */
 const FX_ST = { reg: 'پذیرش', plan: 'طرح درمان', cons: 'مشاوره', surg: 'جراحی', sut: 'بخیه و ترخیص', unc: 'آنکاوری', impr: 'قالب‌گیری', lab: 'لابراتوار', try: 'امتحان پروتز', deliv: 'تحویل پروتز', chk: 'چکاپ و پیگیری', arc: 'بایگانی (پرونده‌ی کاغذی)', other: 'سایر' };
-const FX_W = { staff: 1, doctor: 1, consultant: 1, surgery: 1, accountant: 1 };
-Object.assign(EV_CAT, { fxNote: 'plan', fxFile: 'plan', fxArc: 'plan' });
+const FX_W = { staff: 1, doctor: 1, consultant: 1, surgery: 1, accountant: 1, lab: 1 }; /* lab: pk3, the lab writes notes */
 let FX_READY = false;
 let NT2_MIG = false; /* nt2 */
 async function fxInit(db) {

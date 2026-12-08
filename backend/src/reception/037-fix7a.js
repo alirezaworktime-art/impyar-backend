@@ -50,8 +50,7 @@ async function fx7aUndTidy(db, id, lost) {
   return ca;
 }
 /* A13: confirming the same plan twice (two tabs, double tap) is not an «edit» — folded into confirm, finance/021-pros2.js (step2 batch 13) */
-/* history titles */
-Object.assign(EV_CAT, { fx7aLeft: 'plan', fx7aBack: 'plan', fx7aName: 'plan' });
+/* history titles: folded into EV_CAT, tasks/018-flow4.js */
 /* evTitle: folded into tasks/018-flow4.js */
 /* R4: reception «بیمار رفت» — a patient in the plan doctor's or the consultant's cartable becomes undecided with a phone follow-up tomorrow */
 async function fx7aLeft(db, req, role) {

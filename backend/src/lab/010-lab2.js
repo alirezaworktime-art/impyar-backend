@@ -1,6 +1,6 @@
 /* ---------- lab2: lab workflow inside the lab cartable (departments → processes → steps, workbench, returns, files) ---------- */
 const L2_SEED = {"d":[[101,"اسکن",{"upload":1},1,1],[102,"طراحی",{"upload":1},1,2],[103,"ساخت",{},1,3],[104,"پرداخت",{},1,4],[105,"ارسال کار نهایی",{},1,5]],"p":[[101,"پروسه‌ی نمونه",[[101,0],[102,0],[103,0],[104,0],[105,0]],1]],"w":[[101,"نوع کار نمونه",101,1,1]],"c":["A1","A2","A3","A3.5","B1","B2","C1","D2"],"s":[]};
-const L2_FK = ['scan', 'design', 'photo', 'other'];
+const L2_FK = ['scan', 'design', 'photo', 'other', 'ophoto', 'pphoto']; /* ophoto, pphoto: m36 */
 const L2_EXT = /\.(stl|ply|obj|zip|rar|7z|dcm|3oxz|constructioninfo|jpg|jpeg|png|webp|heic|pdf|mp4|mov|html|htm|txt|webm|ogg|oga|m4a|mp3|wav|aac)$/i;
 const L2_CH = 1450000, L2_MAXF = 120 * 1024 * 1024;
 let L2_READY = false, L2_DC = null;

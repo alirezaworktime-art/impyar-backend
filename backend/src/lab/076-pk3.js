@@ -1,5 +1,4 @@
 /* ---- pk3 (owner request, 2026-11-09): the lab reads the notes addressed to it on its order cards and can write a note (stage «لابراتوار», only its own notes editable) ---- */
-FX_W.lab = 1;
 async function pk3Attach(db, items) {
   await fxInit(db); const plans = [...new Set(items.map(x => x && x.plan).filter(Boolean))].slice(0, 400); if (!plans.length) return;
   const q = `SELECT id, plan, at, stage, by, kind, text, img, author, tos FROM fx_note WHERE del=0 AND tos LIKE '%"lab"%' AND plan IN (${plans.map(() => '?').join(',')}) ORDER BY at DESC`;

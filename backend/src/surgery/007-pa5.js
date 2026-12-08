@@ -1,5 +1,5 @@
 /* ---------- pa5: assistant per tooth in surgery sessions; implant failure per abutment at uncovering or any prosthesis stage, with a future re-implant appointment ---------- */
-const P5_SOLO = ['imp', 'ovd', 'aox', 'sub'];
+const P5_SOLO = ['imp', 'ovd', 'aox', 'sub', 'pon']; /* pon: m11, pontics on the surgery day are the surgeon's */
 /* units of a section = the selected keys (teeth, items, quadrants); ses.st[sec][key] = the assistant who did that unit */
 const p5Units = s => { if (!s || typeof s !== 'object') return []; const on = v => Array.isArray(v) ? v : Object.keys(v || {}).filter(k => v[k]); return [...on(s.sel), ...on(s.isel)]; };
 const p5CleanSt = st => { const out = {}; if (!st || typeof st !== 'object') return out; Object.keys(st).slice(0, 30).forEach(id => { const m = st[id]; if (!m || typeof m !== 'object' || P5_SOLO.includes(id)) return; const o = {}; Object.keys(m).slice(0, 64).forEach(k => { const v = tcut(m[k], 60); if (v) o[tcut(k, 12)] = v; }); if (Object.keys(o).length) out[id] = o; }); return out; };
@@ -309,15 +309,4 @@ async function finSuggest(db, req) {
   } catch (e) { console.error('pk4 finSuggest', e && e.message); }
   return r;
 }
-/* manager report: work per assistant per section (units), and the failures with their re-implant dates */
-MR_KINDS.push('asst');
-MR.asst = async (db, q) => {
-  const a = tehStart(q.from), b = tehStart(addDays(1, q.to));
-  const rows = (await db.prepare(`SELECT id, surg, pros FROM plans WHERE surg IS NOT NULL OR pros IS NOT NULL`).all()).results, A = {}, F = { open: 0, due: 0, re: 0, wait: 0 };
-  rows.forEach(o => { const sg = parse(o.surg, null) || {}, pr = parse(o.pros, null);
-    (sg.sessions || []).forEach(ses => { const at = ses.savedAt || ses.at || ''; if (!(at >= a && at < b)) return; const S = ses.s || {};
-      Object.keys(S).forEach(id => { if (P5_SOLO.includes(id)) return; const w = p5Who(ses, id); if (!w) return; Object.entries(w).forEach(([name, keys]) => { if (!keys.length) return; const k = name + '|' + id, x = A[k] || (A[k] = { by: name, sec: id, n: 0, ses: 0, pl: new Set() }); x.n += keys.length; x.ses++; x.pl.add(o.id); }); }); });
-    ((pr && pr.fails) || []).forEach(f => { if (!f.cont) return; if (f.end) F.re++; else if (f.removed) F.due++; else F.wait++; });
-    if (pr && pr.stage === 'fail') F.open++; });
-  return { rows: Object.values(A).map(x => ({ by: x.by, sec: x.sec, n: x.n, ses: x.ses, pl: x.pl.size })), fails: F };
-};
+/* MR.asst (manager report per assistant): folded into manager/006-mgr2.js */

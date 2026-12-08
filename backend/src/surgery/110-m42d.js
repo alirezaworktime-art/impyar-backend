@@ -72,5 +72,4 @@ async function m42dEdit(db, req, role) {
   req.action = 'surgSave'; req.session = req2.session; req.finish = req2.finish; req.note = 'ویرایش جلسه‌ی ' + n; req._m42dEdit = { n, before: B2 };
   return Object.assign({}, r, { edit: 1 });
 }
-AUDIT_SKIP.surgEditList = 1;
 /* arc6Route: the m42d layer was folded into archive/036-arc6.js */

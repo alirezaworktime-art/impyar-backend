@@ -1,2 +1,0 @@
-/* ---- m25 (owner, 2026-11-13): lab cartable like the lab's own site (Hani), order lists: (1) «مرجوع سفارش» — a sent / delivered order is marked as returned by the doctor, free or with a cost paid by the account or by the lab; (2) «سفارشات تجدیدشده» as Hani's table: one row per renewal with its date and who renewed it ---- */
-try { L6_STAT.mrj = "json_extract(l.data,'$.mrj') IS NOT NULL"; } catch (e) { console.error('m25 init', e && e.message); }

@@ -166,5 +166,3 @@ async function ocBase(db, req) {
   }
   return { ok: false, error: 'درخواست نامعتبر' };
 }
-
-P7_KV.push('oclin'); P7_FIELDS.push(['ocPw', 'oclin', 'سایر کلینیک‌ها']);

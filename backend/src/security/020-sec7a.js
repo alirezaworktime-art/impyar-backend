@@ -1,9 +1,9 @@
 /* ---- sec7a: password hashing (PBKDF2-SHA256, salted), shared role passwords in kv ---- */
 /* stored format: p2$<iter>$<saltHex>$<hashHex>; legacy values are sha256('ipk|'+pw) and are rewritten to p2 on the next successful login */
 const P7_ITER = 100000;
-const P7_KV = ['surgery', 'inventory', 'lab', 'manager', 'staff', 'doctor', 'consultant'];
+const P7_KV = ['surgery', 'inventory', 'lab', 'manager', 'staff', 'doctor', 'consultant', 'oclin', 'lfdoc', 'lflab', 'lfnazer']; /* oclin: oc1; lfdoc, lflab: lf1; lfnazer: m20 observer */
 const P7_SHARED = { staff: 1, doctor: 1, consultant: 1 };
-const P7_FIELDS = [['surgPw', 'surgery', 'دستیار جراحی'], ['invPw', 'inventory', 'انباردار'], ['labPw', 'lab', 'لابراتوار'], ['mgrPw', 'manager', 'مدیر'], ['staffPw', 'staff', 'منشی'], ['docPw', 'doctor', 'پزشک'], ['consPw', 'consultant', 'مشاور']];
+const P7_FIELDS = [['surgPw', 'surgery', 'دستیار جراحی'], ['invPw', 'inventory', 'انباردار'], ['labPw', 'lab', 'لابراتوار'], ['mgrPw', 'manager', 'مدیر'], ['staffPw', 'staff', 'منشی'], ['docPw', 'doctor', 'پزشک'], ['consPw', 'consultant', 'مشاور'], ['ocPw', 'oclin', 'سایر کلینیک‌ها']]; /* ocPw: oc1 */
 const p7hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 async function p7Derive(pw, saltHex, iter) {
   const salt = new Uint8Array(saltHex.match(/../g).map(x => parseInt(x, 16)));

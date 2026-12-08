@@ -11,5 +11,4 @@ async function m51Dup(db, req, role) {
     out.nid = (q.results || []).map(r => ({ id: r.id, name: r.name || '', f: r.f == null ? '' : String(r.f) })); }
   return out;
 }
-AUDIT_SKIP.m51Dup = 1;
 /* arc6Route: the m51a layer was folded into archive/036-arc6.js */

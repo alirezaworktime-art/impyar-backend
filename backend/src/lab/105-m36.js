@@ -4,8 +4,6 @@
 const M36_FIN = /ارسال\s*کار\s*نهایی/, M36_DROP = /^\s*qc\s*$|مجوز\s*خروج/i;
 const m36Fin = s => M36_FIN.test(String((s && (s.dname || s.name)) || ''));
 const m36Real = id => !!id && id !== 'shared' && id !== 'system';
-{ const i = L4_RS_STEPS.indexOf(42); if (i >= 0) L4_RS_STEPS.splice(i, 1); }
-for (const k of ['ophoto', 'pphoto']) if (!L2_FK.includes(k)) L2_FK.push(k);
 let M36_MIG = false;
 /* after any change of the steps of one order: «ارسال کار نهایی» closes itself, a waiting step with exactly one person in its department goes to that person */
 async function m36After(db, lid, o) {

@@ -127,7 +127,7 @@ async function fx4RefundCancel(db, req, role) {
   return { ok: true, plan: x.plan, amount: Number(x.amount) || 0 };
 }
 /* doctor and surgery do not see money: parts, surgery amounts and money task texts are removed */
-const FX4_SGM = ['planned', 'actual', 'diff', 'refund', 'settledDiff', 'waived', 'waiveNote', 'settleNote', 'fx4ac'];
+const FX4_SGM = ['planned', 'actual', 'diff', 'refund', 'settledDiff', 'waived', 'waiveNote', 'settleNote', 'fx4ac', 'm52d']; /* m52d: m52a surgery-part cash discount */
 function fx4Strip(r) {
   if (!r || typeof r !== 'object') return r;
   if (r.data && typeof r.data === 'object') { r.data = Object.assign({}, r.data); delete r.data.parts; delete r.data.fx4chg; delete r.data.ctot; if (r.data.arc && typeof r.data.arc === 'object') { r.data.arc = Object.assign({}, r.data.arc); delete r.data.arc.vt; if (Array.isArray(r.data.arc.visits)) r.data.arc.visits = r.data.arc.visits.map(v => Object.assign({}, v, { cost: 0, paid: 0 })); } }

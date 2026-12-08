@@ -141,3 +141,21 @@
 
 /* ---- W2: a refund is paid only from money the patient still has with the clinic; closed day (M2) ---- */
 /* step2 batch 11: the W2 amount check of fx4Refund was folded into finance/026-fx4.js */
+
+## finance/086-m11.js
+
+/* ---- m11 (owner, 2026-11-11): pontics on the surgery day are the surgeon's (never split to assistants) and get a «پوینتیک» line on the visit bill ---- */
+
+## other-clinics/090-m19.js
+
+/* ---- m19 (owner, 2026-11-12) «سایر کلینیک‌ها» plan: what the doctor marks is no longer dropped on save — the «رضایت‌نامه» card, options with a long name (key cut at 12 letters), the implant «موارد خاص» rows and the All on X long-type description ---- */
+
+## lab/094-m25.js
+
+/* ---- m25 (owner, 2026-11-13): lab cartable like the lab's own site (Hani), order lists: (1) «مرجوع سفارش» — a sent / delivered order is marked as returned by the doctor, free or with a cost paid by the account or by the lab; (2) «سفارشات تجدیدشده» as Hani's table: one row per renewal with its date and who renewed it ---- */
+
+## lab/091-m20.js
+
+/* ---- m20 (owner, 2026-11-12) «تعامل لابراتوار و پزشک»: (1) the lab can also open a case — an issue it has with the doctor's work (data.from = 'lab', starts at «منتظر پاسخ پزشک», its own list of issue kinds LF_L.labIssues); (2) a third login, user «Nazer» (role lfnazer, «ناظر»): sees every case and the report, changes nothing. Until the manager sets its password, the observer's password is the first password of user «doctor» of this section (no new secret in the code). ---- */
+/* p7Login: the observer login folded into security/020-sec7a.js */
+/* members batch 2: LF_L.labIssues, LF_NAME.lfnazer and P7_KV lfnazer were folded into lab/067-lf1.js and security/020-sec7a.js */
