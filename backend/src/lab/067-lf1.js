@@ -4,7 +4,6 @@
    match another section. Roles lfdoc / lflab only reach this section; the manager sees everything (read only) and changes the two passwords. ---- */
 const LF_DEF = {}; /* dm1: no built-in passwords */
 P7_KV.push('lfdoc', 'lflab');
-MGR_ACTIONS.lfPw = 1; MGR_ACTIONS.lf = 1;
 const LF_NAME = { lfdoc: 'دکتر سارا رهنما', lflab: 'لابراتوار' };
 const LF_L = {
   clinics: ['کلینیک نمونه'],

@@ -104,5 +104,4 @@ async function fx7aIntakeClaim(db, req) {
   if (r.plan && (await getRow(db, r.plan))) return { ok: false, error: 'این فرم را همکارتان همین حالا پذیرش کرد؛ بیمار در صف هست.', id: r.plan };
   return { ok: false, error: 'این فرم حذف یا بسته شده است؛ صفحه را تازه کنید.' };
 }
-Object.assign(STAFF_ACTIONS, { fx7aLeft: 1, fx7aName: 1 });
 /* arc6Route: the fix7a layer was folded into archive/036-arc6.js */

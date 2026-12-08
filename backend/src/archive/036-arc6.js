@@ -308,4 +308,3 @@ async function arc6After(out, req, env) {
   } catch (e) { console.error('arc6After', e && e.message); }
   return out;
 }
-Object.assign(STAFF_ACTIONS, { arc6Meta: 1 }); Object.assign(ACC_ACTIONS, { arc6Meta: 1, fxArc: 1 }); Object.assign(SURG_ACTIONS, { arc6Meta: 1 }); Object.assign(DOC_ACTIONS, { arc6Meta: 1 }); Object.assign(MGR_ACTIONS, { arc6Meta: 1 });

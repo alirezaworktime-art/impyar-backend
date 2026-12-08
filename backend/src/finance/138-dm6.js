@@ -86,6 +86,5 @@ async function dm6RouteCore(db, req, role) { await dm6Init(db); const op = Strin
   if (op === 'docGet') { const d = await db.prepare('SELECT id, title, mime, data, role FROM dm6_doc WHERE id=? AND del=0').bind(String(req.did || '')).first(); if (!d || (!fin && d.role !== role)) return { ok: false, error: 'این مدرک پیدا نشد.' }; return { ok: true, file: { id: d.id, name: d.title, mime: d.mime, data: d.data } }; }
   if (op === 'docDel') { if (!fin) return { ok: false, error: 'حذف مدرک با مدیر یا حسابدار است.' }; const r = await db.prepare('UPDATE dm6_doc SET del=1 WHERE id=? AND del=0').bind(String(req.did || '')).run(); if (!r.meta.changes) return { ok: false, error: 'این مدرک پیدا نشد.' }; await bump(db).run(); return { ok: true }; }
   return { ok: false, error: 'دستور ناشناخته.' }; }
-for (const A of [STAFF_ACTIONS, SURG_ACTIONS, INV_ACTIONS, ACC_ACTIONS, MGR_ACTIONS]) A.dm6 = 1; /* the action is open to these logins; dm6Route decides per operation */
 /* arc6Route: the dm6 layer was folded into archive/036-arc6.js */
 /* handle: the dm6 hand-over layer was folded into core/022-xl3.js */

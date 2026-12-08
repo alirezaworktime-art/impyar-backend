@@ -11,4 +11,3 @@ async function q9Allow(db, req, role) {
     db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, nowIso(), tcut(who, 60), role, 'q9Allow', 'fin', 'ارجاع به جراحی بدون تعیین تکلیف مالی (تأیید مدیریت)', tcut((short > 0 ? 'مانده ' + short + ' تومان — ' : '') + why, 300)), bump(db)]);
   return { ok: true, short };
 }
-STAFF_ACTIONS.q9Allow = 1;

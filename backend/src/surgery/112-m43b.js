@@ -39,5 +39,4 @@ async function m43bFix(db, req, role) {
   req.note = 'اصلاح جلسه‌ی ' + n + ' توسط مدیر';
   return out;
 }
-MGR_ACTIONS.surgFix = 1;
 /* arc6Route: the m43b layer was folded into archive/036-arc6.js */

@@ -50,5 +50,5 @@ async function m43Apply(db, req) { await m43Init(db); const after = tcut(req.aft
   for (const v of results) { try { if (!v.plan || String(v.plan).startsWith('x:') || await fx7Closed(db, v.day)) { skip++; continue; } await xlAuto(db, v.plan, v.day, 'خودکار'); done++; } catch (e) { skip++; console.error('m43 apply', e && e.message); } }
   try { FIN_FP = ''; FIN_SYNC_AT = 0; } catch (e) { }
   return { ok: true, done, skip, next: results.length === lim ? results[results.length - 1].id : '' }; }
-Object.assign(MGR_ACTIONS, { m43Get: 1, m43Save: 1, m43Apply: 1 }); AUDIT_SKIP.m43Get = 1; AUDIT_SKIP.m43Apply = 1;
+AUDIT_SKIP.m43Get = 1; AUDIT_SKIP.m43Apply = 1;
 /* arc6Route: the m43c layer was folded into archive/036-arc6.js */

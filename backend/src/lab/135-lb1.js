@@ -46,6 +46,5 @@ async function lb(db, req, role) {
   }
   return { ok: false, error: 'عملیات ناشناخته' };
 }
-STAFF_ACTIONS.lb = 1; MGR_ACTIONS.lb = 1;
 /* arc6Route: the lb1 layer was folded into archive/036-arc6.js */
 

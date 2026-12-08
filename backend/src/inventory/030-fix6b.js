@@ -30,7 +30,6 @@ const fx6bTag = d => { if (d && typeof d === 'object') d._v = String(d.updatedAt
 /* step2 batch 11: the fix6b A4 version-tag layer of fx4Post was folded into finance/026-fx4.js */
 /* A2: plans confirmed before fix6b — a rounding gap of up to 1,000,000 toman does not stop surgery / discharge (step2 batch 11: folded into fx4Short, finance/026-fx4.js) */
 /* A7: stocked fixtures that the surgery catalog never reaches; map them (rename / merge) or mark them «خارج از فهرست» */
-INV_ACTIONS.invCat = 1;
 const FX6_INVX = 'fx6b:invx';
 async function fx6bInvCat(db, req, role) {
   if (role !== 'inventory') return { ok: false, error: 'این بخش با ورود انباردار است.' };

@@ -53,7 +53,7 @@ async function m54Close(db, req, role) {
     m54Ev(db, id, who, role, 'm54Close', txt, note), bump(db)]);
   return { ok: true, c };
 }
-STAFF_ACTIONS.m54Pat = 1; STAFF_ACTIONS.m54Surg = 1; STAFF_ACTIONS.m54Close = 1; SURG_ACTIONS.m54Pat = 1; SURG_ACTIONS.m54Surg = 1; DOC_ACTIONS.m54Pat = 1; DOC_ACTIONS.m54Surg = 1; MGR_ACTIONS.m54Pat = 1; ACC_ACTIONS.m54Pat = 1; AUDIT_SKIP.m54Pat = 1;
+AUDIT_SKIP.m54Pat = 1;
 /* arc6Route: the m54a layer was folded into archive/036-arc6.js */
 /* tick */
 /* m53Tick: folded into tasks/129-m53a.js */

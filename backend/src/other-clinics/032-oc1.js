@@ -1,7 +1,6 @@
 /* ---- oc1 (owner, 2026-11-04): «سایر کلینیک‌ها» — the surgeon's own work at other clinics (works per patient, received money, balance per clinic).
    Own books in rial; nothing here touches the clinic's accounting. Login: shared role password «oclin» (set by the manager); the accountant sees the same view. ---- */
 const OC_ACTIONS = { ping: 1, oc: 1 };
-ACC_ACTIONS.oc = 1;
 const OC_SVC0 = [['imp', 'IMP'], ['gbr', 'GBR'], ['hard', 'نسج سخت'], ['ext', 'ext عقل'], ['ridge', 'ریج اسپلیت'], ['open', 'OPEN'], ['close', 'CLOSE']];
 const OC_SEED = []; /* dm1: no other-clinics seed */
 const OC_KIND = { tr: 'انتقال به حساب', pour: 'واریز به پور', chq: 'چک', cash: 'نقد' };

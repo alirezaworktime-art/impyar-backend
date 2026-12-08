@@ -22,5 +22,4 @@ async function pl10Brand(db, req, role) {
     db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, now, tcut(who, 60), role, 'pl10Brand', 'fin', 'برند بیمار انتخاب شد', tcut('برند ' + ({ ir: 'ایرانی', ko: 'کره‌ای', it: 'ایتالیایی', sw: 'سوئیسی', rt: 'Root' })[b] + ' · جمع طرح ' + total, 300)), bump(db)]);
   return { ok: true, brand: b, total };
 }
-STAFF_ACTIONS.pl10Brand = 1;
 /* queue0: the pl10 owe layer was folded into core/001-core2.js */

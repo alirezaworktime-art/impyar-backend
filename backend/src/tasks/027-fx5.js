@@ -1,6 +1,5 @@
 /* ---- fx5: full-sweep fixes (2026-11-03): sendDoc gate, approvals after success, task/appointment tidy, surgery not done, backup in parts ---- */
 FX3_G.sendDoc = 1;
-STAFF_ACTIONS.fx5SurgCancel = 1; SURG_ACTIONS.fx5SurgCancel = 1;
 const fx5PonlyNew = pros => { const p = parse(pros, null); return !!(p && p.pOnly && p.stage === 'impr' && (p.log || []).length <= 1); };
 const FX5_LV = { suture: 1, uncover: 2, impr: 3 };
 /* fx5Tidy — folded (step2 batch 6): fix7c pre-read → fix7b B2 pre-read → fx5TidyCore (the fx5 base) → fix7b B2 post → fix7c post */

@@ -251,5 +251,3 @@ async function fx4UndCheckCore(db, req) {
   if (fx4Treated(o)) return { ok: false, error: 'این بیمار درمان را شروع کرده است؛ «بیمار مردد است» برای او ممکن نیست. برای درمان تازه طرح جدید بسازید.' };
   return null;
 }
-
-STAFF_ACTIONS.fx4Allow = 1; MGR_ACTIONS.fx4Allow = 1; ACC_ACTIONS.fx4Refund = 1; ACC_ACTIONS.fx4RefundCancel = 1;

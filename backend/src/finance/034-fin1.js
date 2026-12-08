@@ -22,4 +22,3 @@ function fin1Pay(p, r) {
   if (parts.length) r.note = tcut(parts.concat(r.note ? [r.note] : []).join(' · '), 300);
   return r;
 }
-STAFF_ACTIONS.payAdd = 1; STAFF_ACTIONS.paySet = 1; /* fin1: reception receives the patient's money */

@@ -31,5 +31,5 @@ async function m52SurgDisc(db, req, role) {
     db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, now, who, role, 'm52SurgDisc', 'fin', op === 'on' ? 'تخفیف نقدی پارت جراحی' : 'برداشتن تخفیف نقدی پارت جراحی', tcut((op === 'on' ? pct + '٪ از پارت جراحی ' + S + ' = ' : 'برگشت ') + a + ' تومان', 300)), bump(db)]);
   return { ok: true, on: op === 'on' ? 1 : 0, amt: a };
 }
-STAFF_ACTIONS.m52SurgDisc = 1; AUDIT_SKIP.m52SurgDisc = 1; FX4_SGM.push('m52d');
+AUDIT_SKIP.m52SurgDisc = 1; FX4_SGM.push('m52d');
 /* arc6Route: the m52a layer was folded into archive/036-arc6.js */

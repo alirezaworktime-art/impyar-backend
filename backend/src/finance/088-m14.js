@@ -31,7 +31,6 @@ async function m14Save(db, req, role) {
   if (req.t === 'payee') { const n = tcut(String((req.x || {}).name || '').trim(), 80); if (!n) return { ok: false, error: 'نام را بنویسید.' }; const e = (await db.prepare('SELECT id, name FROM fin_payee').all()).results.find(p => normN(p.name) === normN(n)); if (e) return { ok: true, id: e.id, dup: 1 }; }
   return finCatSave(db, { t: req.t, x: req.x || {} });
 }
-Object.assign(MGR_ACTIONS, { m14Cat: 1, m14Save: 1 });
 
 
 
