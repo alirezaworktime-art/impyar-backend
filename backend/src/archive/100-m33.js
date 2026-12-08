@@ -2,18 +2,7 @@
    so a namesake can be told apart; (2) manager: «حذف کامل پرونده» from the archive — the patient and every row tied to it go to a 30-day trash
    (m33_trash) and can be put back; implants taken from stock for that patient go back to stock (and out again on restore). Reached through m1Rep ops
    ptInfo / ptDel / ptTrash / ptRest (manager only). ---- */
-{ const _s = arc6Save; arc6Save = async function (db, req, role) {
-  const r = await _s.apply(this, arguments);
-  try { if (r && r.ok === false && r.ack === 'dup' && Array.isArray(r.dup) && r.dup.length) {
-    const a = (req && req.arc) || {}, nn = normN(a.name), ph = a6Ph(a.phone), ni = String(a.nid || '').replace(/[^\d]/g, '');
-    const parts = [];
-    for (const d of r.dup.slice(0, 5)) { const o = await getRow(db, d.id); if (!o) continue; const x = parse(o.data, {}) || {}, h = x.h || {};
-      const p = a6Ph(h.phone), n2 = String(o.nid || h.nid || '').replace(/[^\d]/g, ''), why = [];
-      if (nn && normN(o.name) === nn) why.push('نام'); if (ph.length === 10 && p === ph) why.push('موبایل'); if (ni.length >= 8 && n2 === ni) why.push('کد ملی');
-      const f = d.f || h.file || h.pfile || '', day = String(o.createdAt || '').slice(0, 10);
-      parts.push([o.name || d.name || '', f ? 'پرونده ' + f : 'بدون شماره پرونده', p ? 'موبایل …' + p.slice(-4) : 'بدون موبایل', n2 ? 'کد ملی …' + n2.slice(-3) : '', day ? 'ثبت ' + day : '', why.length ? 'یکسان: ' + why.join(' و ') : ''].filter(Boolean).join('، ')); }
-    if (parts.length) r.error = 'A6DUP|' + parts.join(' ؛ '); } } catch (e) { console.error('m33 dup', e && e.message); }
-  return r; }; }
+/* arc6Save (the «بیمار مشابه» answer): folded into archive/083-m2.js */
 
 let M33_READY = false;
 async function m33Init(db) { if (M33_READY) return; await db.prepare('CREATE TABLE IF NOT EXISTS m33_trash (id TEXT PRIMARY KEY, plan TEXT, name TEXT, file TEXT, at TEXT, by TEXT, info TEXT, data TEXT)').run(); M33_READY = true; }

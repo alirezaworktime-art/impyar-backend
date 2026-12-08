@@ -64,15 +64,21 @@ function a6Pays(P, td) {
 }
 const a6PayNote = p => tcut('پرداخت قبلی (' + (ARC6_M[p.meth] || '') + (p.meth === 'xfer' && p.bank ? ' به حساب ' + p.bank : '') + ')' + (p.note ? ' — ' + p.note : ''), 300);
 /* balance of a v6 paper file: implied (unknown) earlier payments when the file says settled / gives the remaining debt */
+/* M1 + B1: the implied earlier payment of a paper file is fixed from the payments made before the file was entered;
+   payments made later lower the debt (a settled file then shows a credit) */
+/* m41b (owner, 2026-11-17): a paper file whose earlier payments are more than its cost after discount leaves the patient in credit
+   (the owner's new rule; it replaces the 22 Aban rule that raised the file total to the payments). Only when the file neither says «حساب تسویه است»
+   nor gives a remaining debt: those two still fix the balance the file states. */
 async function arc6Sync(db, id) {
   const o = await getRow(db, String(id || '')); if (!o) return; const d = parse(o.data, {}) || {}, a = d.arc; if (!a || !a.v6) return;
-  const [p, r] = await db.batch([db.prepare(`SELECT kind, amount, st FROM pays WHERE plan=? AND st<>'del'`).bind(o.id), db.prepare(`SELECT COALESCE(SUM(amount),0) s FROM refunds WHERE plan=? AND st='paid'`).bind(o.id)]);
-  let paid = 0; for (const x of p.results) { const v = Number(x.amount) || 0; if (x.st === 'ok') paid += v; else if (x.st === 'wait' && x.kind === 'chq') paid += v; }
-  paid -= Number((r.results[0] || {}).s) || 0;
+  const entry = tehranDay(a.at || o.createdAt) || tehranDay();
+  const p = await db.prepare(`SELECT kind, amount, st, at FROM pays WHERE plan=? AND st<>'del'`).bind(o.id).all();
+  let paid = 0; for (const x of p.results) { if (!(x.kind === 'arc' || tehranDay(x.at) < entry)) continue; const v = Number(x.amount) || 0; if (x.st === 'ok') paid += v; else if (x.st === 'wait' && x.kind === 'chq') paid += v; }
   const net = Number(a.net) || 0, rem = a.rem == null || a.rem === '' ? null : Number(a.rem) || 0;
-  const imp = a.settled ? Math.max(0, net - paid) : rem != null ? Math.max(0, net - paid - rem) : 0, m22want = paid + (!a.settled && rem != null ? rem : 0), vt = Math.max(net - imp, m22want > net ? m22want : 0), m22over = vt - (net - imp);
-  if (a.imp === imp && a.vt === vt && (Number(a.over) || 0) === m22over && (d.fx4c || Number(o.total) === vt)) return;
-  a.imp = imp; a.vt = vt; a.over = m22over;
+  const stated = !!a.settled || rem != null;
+  const imp = a.settled ? Math.max(0, net - paid) : rem != null ? Math.max(0, net - paid - rem) : 0, want = paid + (!a.settled && rem != null ? rem : 0), vt = Math.max(net - imp, stated && want > net ? want : 0), over = vt - (net - imp);
+  if (a.imp === imp && a.vt === vt && (Number(a.over) || 0) === over && (d.fx4c || Number(o.total) === vt)) return;
+  a.imp = imp; a.vt = vt; a.over = over;
   const ops = [db.prepare('UPDATE plans SET data=?, updatedAt=? WHERE id=?').bind(JSON.stringify(d), nowIso(), o.id), bump(db)];
   if (!d.fx4c) ops.push(db.prepare('UPDATE plans SET total=? WHERE id=?').bind(vt, o.id));
   await db.batch(ops); FIN_FP = ''; FIN_SYNC_AT = 0;
@@ -188,8 +194,32 @@ async function arc6Save0(db, req, role) {
   await arc6Sync(db, pid); FIN_FP = ''; FIN_SYNC_AT = 0;
   return { ok: true, id: pid, money };
 }
-/* «مالی بیماران»: a payment dated before today is an earlier payment — not in today's cash box; posted against 3103 like paper payments */
+/* «مالی بیماران»: a payment dated before today is an earlier payment — not in today's cash box */
+/* R12 + B3: an earlier-dated payment of a normal patient is cash/POS money of that day (not 3103); a closed day is the accountant's */
 async function arc6PastPay(db, req, role) {
+  await fx7Init(db);
+  const e = fx7AmtErr(req.pay && req.pay.amount); if (e) return { ok: false, error: e };
+  const o = await getRow(db, String(req.id || '')); if (!o) return arc6PastPayPaper(db, req, role);
+  const d = parse(o.data, {}) || {}, paper = String(o.id).startsWith('arc-') || !!(d.h && d.h.arc), q0 = req.pay || {}, day = q0.day, td = tehranDay();
+  if (isDay(day) && day < td && role !== 'accountant' && (!paper || q0.kind === 'chq') && await fx7Closed(db, day)) return { ok: false, error: FX7_CLOSED(day) };
+  if (paper) return arc6PastPayPaper(db, req, role);
+  if (!isDay(day) || day >= td || day < '1990-01-01') return { ok: false, error: 'تاریخ پرداخت درست نیست.' };
+  const set = await finSet(db); if (set.lockDay && day <= set.lockDay) return { ok: false, error: 'این تاریخ در دوره‌ی بسته‌شده‌ی حسابداری است (' + set.lockDay + ').' };
+  const q = await fx7MapPay(db, q0), p = cleanPay(q);
+  if (!p.kind) return { ok: false, error: 'نوع پرداخت را انتخاب کنید.' }; if (!p.amount) return { ok: false, error: 'مبلغ را وارد کنید.' };
+  if (p.kind === 'chq' && !p.due) return { ok: false, error: 'تاریخ سررسید چک را درست وارد کنید.' }; { const e1 = id1Chq(p); if (e1) return { ok: false, error: e1 }; }
+  if (p.pos && !(await fx7PosOk(db, p.pos))) return { ok: false, error: 'کارتخوان انتخاب‌شده پیدا نشد.' };
+  const id = tcut(req.pid, 60) || ('pp-' + (tcut(req.sendId, 50) || uuid())), at = day + 'T08:30:00.000Z', now = nowIso();
+  const ex = await db.prepare('SELECT plan FROM pays WHERE id=?').bind(id).first(); if (ex) return ex.plan === o.id ? { ok: true, id, dup: true } : { ok: false, error: 'شناسه‌ی پرداخت تکراری است.' };
+  const meth = p.kind === 'chq' ? 'chq' : p.kind === 'cash' ? 'cash' : q._xfer ? 'xfer' : 'pos';
+  await db.batch([db.prepare('INSERT OR IGNORE INTO pays (id,plan,name,kind,part,amount,due,no,bank,st,at,by,note,upd,pos,meth,acct,payee,ctype) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, o.id, o.name || '', p.kind, p.part || 's', p.amount, p.due, p.no, p.bank, p.kind === 'chq' ? 'wait' : 'ok', at, p.by, tcut('دریافت در ' + pr2J(day) + (p.note ? ' — ' + p.note : ''), 300), now, p.pos || '', meth,
+      q._xfer || '', p.kind === 'chq' && FIN1_PAYEE.includes(q.payee) ? q.payee : '', p.kind === 'chq' && FIN1_CT[q.ctype] ? q.ctype : ''), bump(db)]);
+  FIN_FP = ''; FIN_SYNC_AT = 0;
+  return { ok: true, id, past: day };
+}
+/* the arc6 base, for a paper file or a patient not found: posted against 3103 like paper payments; called only by arc6PastPay */
+async function arc6PastPayPaper(db, req, role) {
   await arc6Init(db);
   const o = await getRow(db, String(req.id || '')); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const q = req.pay || {}, day = q.day, td = tehranDay();

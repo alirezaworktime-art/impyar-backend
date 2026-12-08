@@ -108,3 +108,14 @@
 /* ---------- m54c (owner, 2026-11-18): the extra fields of m54a are not needed: m54Pat «set» and m54Surg are refused, and «get» gives only the
    closed state of the file (kv m54p: / m54s: are no longer read or written). Closing a file (m54Close) stays. ---------- */
 (step2 batch 9: its only code, the m54c wrapper of arc6Route, was folded into arc6Route (arc6RouteCore) in archive/036-arc6.js)
+
+## finance/041-r12.js
+
+/* ---- R12 + B3: an earlier-dated payment of a normal patient is cash/POS money of that day (not 3103); a closed day is the accountant's ---- */
+(step2 batch 10: its only code, the R12 wrapper of arc6PastPay, was folded into arc6PastPay in archive/036-arc6.js; the arc6 base is now arc6PastPayPaper)
+
+## archive/042-m1.js
+
+/* ---- M1 + B1: the implied earlier payment of a paper file is fixed from the payments made before the file was entered;
+   payments made later lower the debt (a settled file then shows a credit) ---- */
+(step2 batch 10: its code was the M1 replacement of arc6Sync (superseded by m41b; folded into arc6Sync in archive/036-arc6.js) and the fix7d M7 amount-check wrapper of arc6Save (folded into arc6SaveBase in archive/083-m2.js))
