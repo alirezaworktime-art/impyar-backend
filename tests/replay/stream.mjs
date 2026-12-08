@@ -3,7 +3,7 @@
 // usage: node tests/replay/stream.mjs [--bundle <file>] [--suites all|none|<a,b,...>] [--no-golden] [--out <file.jsonl>] [--stats-only]
 //   --bundle   the bundle that serves while recording (default dist/worker.js)
 //   --suites   all (default: tools/test-all.mjs, 9 suites, ~8 min) | none | comma list of suite files, e.g. dm5/t-dm5.mjs,sec/t-sec1.mjs
-//   --no-golden  skip tests/golden/snap.mjs (it runs as label "replay-rec" → tests/golden/out/replay-rec, ~2-3 min)
+//   --no-golden  skip tests/golden/snap.mjs + flows.mjs (label "replay-rec" → tests/golden/out/replay-rec[.flows], ~30 min)
 //   --out      default tests/replay/streams/full.jsonl (overwritten). Keep streams out of git (README.md).
 //   --stats-only  record nothing; only print the statistics (and md5) of the existing --out file
 // then: node tests/replay/replay.mjs tests/replay/streams/full.jsonl <bundleA> <bundleB>
@@ -25,6 +25,7 @@ if (!statsOnly) {
   if (suites === 'all') console.log(run([path.join(root, 'tools/test-all.mjs'), bundle], root, 'tools/test-all.mjs').split('\n').filter(l => /ALL OK|FAILED|EVERY/.test(l)).join('\n'));
   else if (suites !== 'none') for (const f of suites.split(',')) { const o = run([path.basename(f)], path.join(root, 'tests', path.dirname(f)), f); if (!/ALL OK\s*$/.test(o)) { bad++; console.log('    (no ALL OK) ' + f) } }
   if (golden) run([path.join(root, 'tests/golden/snap.mjs'), 'replay-rec'], root, 'tests/golden/snap.mjs replay-rec');
+  if (golden) run([path.join(root, 'tests/golden/flows.mjs'), 'replay-rec'], root, 'tests/golden/flows.mjs replay-rec');
 }
 // stats
 if (!fs.existsSync(out)) { console.log('no stream: ' + out); process.exit(2) }
