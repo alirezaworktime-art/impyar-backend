@@ -1,5 +1,5 @@
 /* ---- fix7c: prosthesis and lab flow (journey review 2026-11-04: rv3 A1–A9, B1–B4; walker W7–W9; owner R6, R7) ----
-   wraps: labNew, labSet, fx4Gate, handle. lab6 and l5AutoInv were folded into lab/016 and lab/015 in step2 batch 4;
+   no wrappers left: labNew, labSet (core/003-fix5.js), fx4Gate (finance/026-fx4.js) and handle (core/022-xl3.js) hold the fix7c parts. lab6 and l5AutoInv were folded into lab/016 and lab/015 in step2 batch 4;
    prosSess, prosAct0, prosMap, prosSet, p5AfterSurg, pr2ApptDone, patientView and prosList into their base definitions in step2 batch 5;
    fx5Tidy (tasks/027), apptSave (core/003) and apptSet (surgery/007) in step2 batch 6. The lab order purpose «tmp» (temporary) was folded into PR2_FOR (finance/021-pros2.js). */
 const F7C_EARLY = ['tmpx', 'tmpd'];

@@ -7,154 +7,123 @@ The frontend scripts have their own map in the frontend repo (docs/MODULES.md th
 ## Backend (`backend/src/<feature>/`) — by feature
 | feature | parts | KB |
 |---|---|---|
-| appointments | 3 | 10 |
-| archive | 19 | 82 |
-| consultant | 6 | 18 |
-| core | 6 | 166 |
-| finance | 27 | 269 |
-| inventory | 5 | 96 |
-| lab | 18 | 220 |
-| manager | 1 | 25 |
-| other-clinics | 5 | 37 |
-| plan | 3 | 4 |
-| prosthesis | 7 | 42 |
-| reception | 4 | 18 |
-| security | 4 | 12 |
-| surgery | 14 | 68 |
-| tasks | 8 | 77 |
+| appointments | 3 | 9 |
+| archive | 13 | 86 |
+| consultant | 4 | 13 |
+| core | 6 | 186 |
+| finance | 20 | 271 |
+| inventory | 5 | 94 |
+| lab | 15 | 220 |
+| manager | 1 | 26 |
+| other-clinics | 4 | 37 |
+| plan | 1 | 3 |
+| prosthesis | 7 | 36 |
+| reception | 2 | 12 |
+| security | 3 | 11 |
+| surgery | 7 | 63 |
+| tasks | 8 | 72 |
 | ui | 1 | 0 |
 
 ## Backend load order
 | # | feature | file | KB |
 |---|---|---|---|
 | 1 | core | `000-core.js` | 1.5 |
-| 2 | core | `001-core2.js` | 32.7 |
+| 2 | core | `001-core2.js` | 41.2 |
 | 3 | finance | `002-fix5.js` | 1.4 |
-| 4 | core | `003-fix5.js` | 90.3 |
-| 5 | inventory | `004-inv2.js` | 20.4 |
+| 4 | core | `003-fix5.js` | 95.5 |
+| 5 | inventory | `004-inv2.js` | 20.9 |
 | 6 | inventory | `005-inv3.js` | 61.6 |
-| 7 | manager | `006-mgr2.js` | 24.9 |
-| 8 | surgery | `007-pa5.js` | 27.9 |
+| 7 | manager | `006-mgr2.js` | 26.2 |
+| 8 | surgery | `007-pa5.js` | 38.1 |
 | 9 | consultant | `008-pa6.js` | 1.8 |
 | 10 | inventory | `009-pa9.js` | 2.1 |
-| 11 | lab | `010-lab2.js` | 47.2 |
+| 11 | lab | `010-lab2.js` | 47.3 |
 | 12 | appointments | `011-appt1.js` | 2.7 |
 | 13 | appointments | `012-appt2.js` | 5.5 |
 | 14 | prosthesis | `013-lab3.js` | 18.6 |
 | 15 | lab | `014-lab4.js` | 9.3 |
 | 16 | lab | `015-lab5.js` | 53.3 |
-| 17 | lab | `016-lab6.js` | 42.7 |
-| 18 | lab | `017-lab7.js` | 12.0 |
-| 19 | tasks | `018-flow4.js` | 29.3 |
+| 17 | lab | `016-lab6.js` | 42.8 |
+| 18 | lab | `017-lab7.js` | 14.6 |
+| 19 | tasks | `018-flow4.js` | 31.3 |
 | 20 | security | `019-sec6.js` | 2.8 |
-| 21 | security | `020-sec7a.js` | 5.3 |
-| 22 | finance | `021-pros2.js` | 148.3 |
-| 23 | core | `022-xl3.js` | 35.8 |
-| 24 | archive | `023-fx1.js` | 16.8 |
+| 21 | security | `020-sec7a.js` | 5.5 |
+| 22 | finance | `021-pros2.js` | 163.7 |
+| 23 | core | `022-xl3.js` | 42.3 |
+| 24 | archive | `023-fx1.js` | 16.5 |
 | 25 | archive | `024-fx2.js` | 0.9 |
 | 26 | finance | `025-fx3.js` | 5.4 |
-| 27 | finance | `026-fx4.js` | 16.2 |
-| 28 | tasks | `027-fx5.js` | 10.4 |
+| 27 | finance | `026-fx4.js` | 25.4 |
+| 28 | tasks | `027-fx5.js` | 11.8 |
 | 29 | core | `028-perf2.js` | 1.8 |
-| 30 | prosthesis | `029-fix6a.js` | 4.0 |
-| 31 | inventory | `030-fix6b.js` | 9.2 |
+| 30 | prosthesis | `029-fix6a.js` | 3.4 |
+| 31 | inventory | `030-fix6b.js` | 6.9 |
 | 32 | ui | `031-ux5.js` | 0.3 |
-| 33 | other-clinics | `032-oc1.js` | 13.0 |
+| 33 | other-clinics | `032-oc1.js` | 18.5 |
 | 34 | archive | `033-arc3.js` | 2.9 |
-| 35 | finance | `034-fin1.js` | 1.4 |
+| 35 | finance | `034-fin1.js` | 1.6 |
 | 36 | archive | `035-arc4.js` | 0.2 |
-| 37 | archive | `036-arc6.js` | 28.5 |
-| 38 | reception | `037-fix7a.js` | 13.4 |
-| 39 | surgery | `038-fix7b.js` | 13.3 |
-| 40 | prosthesis | `039-fix7c.js` | 9.7 |
-| 41 | finance | `040-fix7d.js` | 7.7 |
-| 42 | finance | `041-r12.js` | 2.7 |
-| 43 | archive | `042-m1.js` | 1.9 |
-| 44 | finance | `043-r2.js` | 5.3 |
-| 45 | finance | `044-w2.js` | 1.5 |
-| 46 | finance | `045-w2.js` | 3.1 |
-| 47 | finance | `046-m4.js` | 1.6 |
-| 48 | finance | `047-m5.js` | 2.2 |
-| 49 | finance | `048-m3.js` | 0.7 |
-| 50 | finance | `049-m7.js` | 0.7 |
-| 51 | tasks | `050-fix7e.js` | 1.4 |
-| 52 | security | `051-ux6.js` | 0.3 |
-| 53 | lab | `052-lab8.js` | 16.6 |
-| 54 | lab | `053-lab5.js` | 0.4 |
-| 55 | other-clinics | `054-oc2.js` | 13.6 |
-| 56 | archive | `055-arc8.js` | 2.9 |
-| 57 | reception | `056-pl9.js` | 1.0 |
-| 58 | other-clinics | `057-oc3.js` | 7.5 |
-| 59 | other-clinics | `058-id1.js` | 2.2 |
-| 60 | consultant | `059-pl10.js` | 5.7 |
-| 61 | prosthesis | `060-pl11.js` | 0.9 |
-| 62 | finance | `062-ex1.js` | 5.0 |
-| 63 | archive | `063-arc9.js` | 0.4 |
-| 64 | archive | `064-arc10.js` | 0.9 |
-| 65 | lab | `067-lf1.js` | 15.4 |
-| 66 | archive | `068-arc11.js` | 0.3 |
-| 67 | archive | `069-arc13.js` | 2.3 |
-| 68 | archive | `070-arc14.js` | 0.2 |
-| 69 | archive | `073-arc16.js` | 0.2 |
-| 70 | finance | `074-pk1.js` | 4.5 |
-| 71 | finance | `075-pk2.js` | 2.9 |
-| 72 | lab | `076-pk3.js` | 1.0 |
-| 73 | prosthesis | `077-pk4.js` | 6.1 |
-| 74 | plan | `078-q7.js` | 3.3 |
-| 75 | finance | `079-q9.js` | 1.9 |
-| 76 | finance | `080-q10.js` | 2.3 |
-| 77 | inventory | `081-a17.js` | 3.0 |
-| 78 | finance | `082-m1.js` | 10.8 |
-| 79 | archive | `083-m2.js` | 3.7 |
-| 80 | finance | `084-m5.js` | 3.8 |
-| 81 | reception | `085-m10.js` | 0.8 |
-| 82 | finance | `086-m11.js` | 1.6 |
-| 83 | consultant | `087-m12.js` | 1.4 |
-| 84 | finance | `088-m14.js` | 3.5 |
-| 85 | tasks | `089-m18.js` | 2.4 |
-| 86 | other-clinics | `090-m19.js` | 0.3 |
-| 87 | lab | `091-m20.js` | 1.0 |
-| 88 | prosthesis | `092-m22.js` | 1.3 |
-| 89 | lab | `093-m23.js` | 1.7 |
-| 90 | lab | `094-m25.js` | 0.5 |
-| 91 | lab | `095-m26.js` | 0.7 |
-| 92 | lab | `096-m27.js` | 1.1 |
-| 93 | archive | `097-m29.js` | 4.9 |
-| 94 | lab | `098-m30.js` | 0.5 |
-| 95 | surgery | `099-m31.js` | 1.1 |
-| 96 | archive | `100-m33.js` | 10.3 |
-| 97 | finance | `102-m35.js` | 9.5 |
-| 98 | surgery | `103-m35.js` | 1.3 |
-| 99 | finance | `104-m35.js` | 0.4 |
-| 100 | lab | `105-m36.js` | 9.4 |
-| 101 | lab | `107-m40.js` | 2.5 |
-| 102 | archive | `108-m41b.js` | 2.7 |
-| 103 | security | `109-m42.js` | 3.3 |
-| 104 | surgery | `110-m42d.js` | 12.3 |
-| 105 | surgery | `111-m42e.js` | 0.9 |
-| 106 | surgery | `112-m43b.js` | 6.0 |
-| 107 | finance | `113-m43c.js` | 8.1 |
-| 108 | prosthesis | `114-m43d.js` | 1.7 |
-| 109 | surgery | `115-m44a.js` | 0.9 |
-| 110 | surgery | `116-m45a.js` | 2.1 |
-| 111 | surgery | `117-m45b.js` | 0.3 |
-| 112 | surgery | `118-m46c.js` | 1.2 |
-| 113 | plan | `120-m48a.js` | 0.3 |
-| 114 | reception | `122-m50a.js` | 2.4 |
-| 115 | consultant | `123-m50b.js` | 4.0 |
-| 116 | surgery | `124-m50c.js` | 0.2 |
-| 117 | surgery | `125-m50d.js` | 0.2 |
-| 118 | surgery | `126-m50e.js` | 0.1 |
-| 119 | archive | `127-m51a.js` | 1.6 |
-| 120 | consultant | `128-m52a.js` | 4.4 |
-| 121 | tasks | `129-m53a.js` | 10.9 |
-| 122 | tasks | `131-m54a.js` | 8.2 |
-| 123 | consultant | `132-m54b.js` | 0.8 |
-| 124 | archive | `133-m54c.js` | 0.8 |
-| 125 | plan | `134-m55a.js` | 0.1 |
-| 126 | lab | `135-lb1.js` | 5.1 |
-| 127 | appointments | `136-dm3.js` | 1.9 |
-| 128 | tasks | `137-dm5.js` | 1.9 |
-| 129 | finance | `138-dm6.js` | 16.9 |
-| 130 | tasks | `139-dm8.js` | 12.9 |
-| 131 | core | `140-entry.js` | 3.5 |
+| 37 | archive | `036-arc6.js` | 36.7 |
+| 38 | reception | `037-fix7a.js` | 9.8 |
+| 39 | surgery | `038-fix7b.js` | 6.4 |
+| 40 | prosthesis | `039-fix7c.js` | 9.2 |
+| 41 | finance | `040-fix7d.js` | 7.3 |
+| 42 | finance | `043-r2.js` | 2.4 |
+| 43 | finance | `046-m4.js` | 0.9 |
+| 44 | finance | `048-m3.js` | 0.3 |
+| 45 | tasks | `050-fix7e.js` | 0.6 |
+| 46 | lab | `052-lab8.js` | 16.6 |
+| 47 | lab | `053-lab5.js` | 0.4 |
+| 48 | other-clinics | `054-oc2.js` | 10.9 |
+| 49 | archive | `055-arc8.js` | 2.9 |
+| 50 | other-clinics | `057-oc3.js` | 6.8 |
+| 51 | other-clinics | `058-id1.js` | 0.8 |
+| 52 | consultant | `059-pl10.js` | 2.9 |
+| 53 | prosthesis | `060-pl11.js` | 0.6 |
+| 54 | finance | `062-ex1.js` | 3.2 |
+| 55 | archive | `063-arc9.js` | 0.4 |
+| 56 | archive | `064-arc10.js` | 0.9 |
+| 57 | lab | `067-lf1.js` | 15.7 |
+| 58 | archive | `069-arc13.js` | 2.4 |
+| 59 | finance | `074-pk1.js` | 1.3 |
+| 60 | finance | `075-pk2.js` | 1.1 |
+| 61 | lab | `076-pk3.js` | 0.9 |
+| 62 | prosthesis | `077-pk4.js` | 3.0 |
+| 63 | plan | `078-q7.js` | 2.8 |
+| 64 | finance | `079-q9.js` | 1.9 |
+| 65 | finance | `080-q10.js` | 1.9 |
+| 66 | inventory | `081-a17.js` | 3.0 |
+| 67 | finance | `082-m1.js` | 11.0 |
+| 68 | archive | `083-m2.js` | 10.1 |
+| 69 | finance | `084-m5.js` | 3.8 |
+| 70 | finance | `088-m14.js` | 3.8 |
+| 71 | tasks | `089-m18.js` | 1.3 |
+| 72 | prosthesis | `092-m22.js` | 0.9 |
+| 73 | lab | `093-m23.js` | 1.7 |
+| 74 | lab | `095-m26.js` | 0.7 |
+| 75 | lab | `096-m27.js` | 1.1 |
+| 76 | archive | `100-m33.js` | 9.0 |
+| 77 | finance | `102-m35.js` | 9.5 |
+| 78 | surgery | `103-m35.js` | 0.9 |
+| 79 | lab | `105-m36.js` | 9.2 |
+| 80 | lab | `107-m40.js` | 1.7 |
+| 81 | archive | `108-m41b.js` | 1.3 |
+| 82 | security | `109-m42.js` | 2.7 |
+| 83 | surgery | `110-m42d.js` | 10.3 |
+| 84 | surgery | `112-m43b.js` | 5.8 |
+| 85 | finance | `113-m43c.js` | 6.8 |
+| 86 | prosthesis | `114-m43d.js` | 0.6 |
+| 87 | surgery | `115-m44a.js` | 0.9 |
+| 88 | surgery | `116-m45a.js` | 0.5 |
+| 89 | reception | `122-m50a.js` | 1.8 |
+| 90 | consultant | `123-m50b.js` | 3.8 |
+| 91 | archive | `127-m51a.js` | 1.4 |
+| 92 | consultant | `128-m52a.js` | 4.2 |
+| 93 | tasks | `129-m53a.js` | 10.1 |
+| 94 | tasks | `131-m54a.js` | 7.1 |
+| 95 | lab | `135-lb1.js` | 4.8 |
+| 96 | appointments | `136-dm3.js` | 0.9 |
+| 97 | tasks | `137-dm5.js` | 0.8 |
+| 98 | finance | `138-dm6.js` | 18.4 |
+| 99 | tasks | `139-dm8.js` | 9.2 |
+| 100 | core | `140-entry.js` | 3.5 |

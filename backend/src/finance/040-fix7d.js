@@ -1,7 +1,8 @@
 /* ---- fix7d: money across the patient journey (rv4 M1–M7, B1–B5; rv2 A2 = owner R2; rv5 W2; owner R11, R12) ----
-   wrapped (binding reassigned below): cleanPay0 (no), payAdd, arc6PastPay, arc6Save, arc6Sync, settleDone, refundPay, fx4Refund, fx4PaySet,
-   finInvCalc, finInvSave, finInvVoid, fx4InvVoid, fx4BalCalc, fx4Bal, fx4Lists, fx4Short, finSync, surgSave, surgStop, cashClose, expAdd, oc.
-   edited by anchor: finSync (pays SELECT gets payee; cheque collect voucher goes to the payee's bank account). */
+   no wrappers left: the fix7d parts now live in the base definitions — payAdd (core/003-fix5.js; cleanPay0 was not wrapped); refundPay, finInvCalc, finInvSave,
+   finInvVoid, finSync, cashClose, expAdd (finance/021-pros2.js); fx4Refund, fx4PaySet, fx4InvVoid, fx4BalCalc, fx4Bal, fx4Lists, fx4Short (finance/026-fx4.js);
+   arc6PastPay, arc6Sync (archive/036-arc6.js); arc6Save (archive/083-m2.js); settleDone (lab/017-lab7.js); surgSave (surgery/007-pa5.js); surgStop (tasks/018-flow4.js); oc (other-clinics/032-oc1.js).
+   finSync (pays SELECT gets payee; cheque collect voucher goes to the payee's bank account) is in finance/021-pros2.js. */
 const FX7_AMT_MSG = 'فقط رقم بنویسید — بدون اعشار، منفی یا حرف (جداکننده‌ی هزارگان مجاز است).';
 /* fix7d M7: an amount is digits only (Persian/Arabic digits and thousand separators accepted); '' / missing is left to the caller */
 function fx7AmtErr(v, label) {

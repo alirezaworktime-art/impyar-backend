@@ -181,3 +181,42 @@
 /* ---- m30 (owner, 2026-11-14, test of the published version): (1) a «فیلد شدن ایمپلنت» line is not a service of the fee table — it no longer shows in the doctors' work report as an
    unmatched service; (2) a department with «ارسال برای تست»: when a finished step is opened again, a NEW «ارسال جهت تست» is needed before it can be completed (labs.data.reop[<step>] = time of the reopening) ---- */
 /* members batch 3: m29's M1_ARC.ifail (deleted again here) is no longer added: M1_ARC in finance/082-m1.js never has ifail; ARC6_K.ifail is in archive/036-arc6.js */
+
+## security/051-ux6.js
+
+/* ---- ux6 (owner, 2026-11-04): consultant has no cash box (cashDay: manager + accountant, cashClose: accountant — the manager's rights unchanged);
+   the plan doctor no longer sends to surgery (toSurgery out of DOC_ACTIONS); client-side removals are in the page (marker «ux6:»). ---- */
+
+## archive/073-arc16.js
+
+/* ---- arc16 (owner, 2026-11-09): re-implant sessions (imp.ri 1/2) keep the typed tariff (per implant, default 0); only a «مجدد» prosthesis step is free ---- */
+
+## surgery/117-m45b.js
+
+/* ---------- m45b (owner, 2026-11-17): discharge has no 60-day limit any more (four places above were changed in place); pr2InDis keeps day 60 so
+   prosthesis rows of a never-discharged patient still appear after two months. ---------- */
+
+/* m46a: page only — the referral uses the existing toSurgery action and its checks */
+
+/* m46b: page only */
+
+## plan/120-m48a.js
+
+/* ---------- m48a (owner, 2026-11-18): page only — money separators, general-dentist consult flag, larger «درمان‌های انتخاب نشده», comments in the PDFs, «نتیجه‌ی مشاوره» asked again after an error. No server change. ---------- */
+
+## surgery/124-m50c.js
+
+/* ---------- m50c (owner, 2026-11-18): page only — «فیل اولیه» moved to the end of the treatment row of the surgery sheet. No server change. ---------- */
+
+## surgery/125-m50d.js
+
+/* ---------- m50d (owner, 2026-11-18): page only — surgery day defaults («آخرین جلسه» ticked, «چک بی‌حسی» unticked). No server change. ---------- */
+
+## surgery/126-m50e.js
+
+/* ---------- m50e (owner, 2026-11-18): page only — the implant window of the surgery day keeps the last brand picked. No server change. ---------- */
+
+## plan/134-m55a.js
+
+/* ---------- m55a: page only (the plan price is computed in the page) ---------- */
+

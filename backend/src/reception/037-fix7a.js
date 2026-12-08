@@ -1,5 +1,6 @@
 /* ---- fix7a (owner, 2026-11-04): patient journey, admission → consultant outcome → surgery booking (review rv1 A1–A13, walker W3/W10; decisions R3 R4 R5 R8).
-   Wrappers only (no edits of older lines): queue, fx4UndCheck, toSurgery, confirm, evTitle, arc6Route (new actions fx7aLeft / fx7aBack / fx7aName + online-form claim).
+   No wrappers left: the fix7a parts live in queue (core/001-core2.js), fx4UndCheck (finance/026-fx4.js), toSurgery (core/003-fix5.js), confirm (finance/021-pros2.js),
+   evTitle (tasks/018-flow4.js) and arc6Route (archive/036-arc6.js) (new actions fx7aLeft / fx7aBack / fx7aName + online-form claim).
    apptSave, apptSet0, bookLost, bookUndo, undecided (core/003), undecidedSet (consultant/008), queueReopen (finance/021) and fx3Step (finance/025) were folded into their base definitions in step2 batch 6. ---- */
 const FX7A_BK = ['surg', 'tooth', 'soft'];
 const FX7A_CART = ['waiting', 'reviewing', 'consult', 'consulting'];
