@@ -1,2 +1,3 @@
 #!/bin/bash
-exit 0
+# fake getent: every name resolves, unless FAKE_NODNS=1
+[ "${FAKE_NODNS:-0}" = 1 ] && exit 2; exit 0

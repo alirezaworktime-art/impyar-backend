@@ -14,6 +14,7 @@ env_map() { # sets K (instance folder name) and URL for environment $1; 1 = unkn
     staging)    K=staging; URL=https://staging.impyar.ir;;
     demo)       K=demo;    URL=https://demo.impyar.ir;;
     production) K=production; URL=https://impyar.ir;;
+    imp-*)      [[ "$1" =~ ^imp-[a-z][a-z0-9]{1,19}$ ]] || return 1; K=$1; URL=https://${1#imp-}.impyar.ir;;   # one clinic (setup-clinic.sh)
     *) return 1;;
   esac
   D=$ROOT/opt/clinics/$K; DB=$D/data/clinic.db; BK=$D/backups; R=$D/deploy; APP=$D/app; ENVF=$ROOT/etc/clinics/$K.env

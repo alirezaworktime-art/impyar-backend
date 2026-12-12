@@ -9,6 +9,9 @@
 | `demo` | demo | demo.impyar.ir (نمونه ندارد تا مالک `setup-demo-run` را بزند) | `demo` (تازه) | 8808 | `staging` |
 | `production` | production | **impyar.ir** (روت دامنه؛ الان سایت لندینگ آنجاست). تصمیم مالک 2026-12-04: نمونه **بعد از رفتن لندینگ به landing.impyar.ir** ساخته می‌شود، دیتابیس اول = **کپی staging** | `production` (هنوز نیست) | تعیین می‌شود | `staging` |
 
+| `production` (همان) | کلینیک taj | taj.impyar.ir | `imp-taj` (تازه، دیتابیس خالی) | 8811 | همان build که production می‌گیرد |
+| `production` (همان) | کلینیک روشن‌طلب (نسخه‌ی IMPYar) | roshantalab.impyar.ir | `imp-roshantalab` (تازه، دیتابیس خالی) | 8812 | همان build که production می‌گیرد |
+
 `main` هیچ ساب‌دامنه‌ای ندارد (فقط CI). `landing.impyar.ir` و `sayer.impyar.ir` مخزن و انتشار خودشان را دارند (اینجا نیستند).
 سرور: Azardata (همان سرور فعلی). هر محیط پوشه، سرویس `clinic@<نمونه>`، پورت، دیتابیس و secret خودش را دارد و به هیچ نمونه‌ی دیگری دست نمی‌زند.
 
@@ -42,6 +45,18 @@
   که demo را پوشش می‌دهد؛ عوض نمی‌شود). impyar.ir و www دست نمی‌خورند: اگر `impyar-root` اسم demo.impyar.ir را هم دارد فقط همان اسم از
   server_name برداشته می‌شود (بکاپ، و چک که بقیه‌ی فایل یکسان است). فایل قدیمی و غیرفعال `clinic-demo` کنار گذاشته می‌شود. هر خطا → همه برمی‌گردد.
   بعد مالک `ENABLED=yes` را در environment demo می‌گذارد؛ از آن به بعد PR از staging به demo منتشر می‌کند (فقط md5ی که روی staging است).
+- **یک کلینیک تازه (یک بار برای هر کلینیک، با بله‌ی مالک؛ تصمیم 2026-12-12)**: روی شاخه‌ی production، Run workflow → `setup-clinic-check`
+  با `clinic` = اسم ساب‌دامنه (مثلاً `taj`) و `port` (مثلاً 8811)، بعد `setup-clinic-run` با تایپ `SETUP` (`deploy/server/setup-clinic.sh`).
+  نمونه‌ی `imp-<اسم>` = کد production (همان md5 که staging تمام کرده)، **دیتابیس خالی** (جدول‌ها و تعرفه‌ی پیش‌فرض را خود برنامه می‌سازد)،
+  **بدون هیچ رمز و حساب** (کد رمز داخلی ندارد؛ چک می‌شود)، env خودش با secretهای تازه که روی سرور ساخته می‌شوند (چاپ نمی‌شوند)، سرویس
+  `clinic@imp-<اسم>`، فایل nginx خودش `clinic-imp-<اسم>` (noindex)، گواهی Let's Encrypt خودش (`certbot certonly --nginx`؛ اگر گواهی معتبر هست
+  همان). سایت‌های دیگر دست نمی‌خورند (کد https آن‌ها قبل و بعد مقایسه می‌شود). اگر یک فایل nginx قدیمیِ فعال همین اسم را سرو کند
+  check می‌ایستد؛ فقط با بله‌ی مالک `SETUP-TAKEOVER`: فقط لینک sites-enabled آن به پوشه‌ی بکاپ می‌رود (فایلش، نمونه، دیتا و سرویسش
+  دست نمی‌خورند). پیش‌نیاز: رکورد A در آروان. هر خطا → همه برمی‌گردد (پوشه کنار گذاشته می‌شود، پاک نمی‌شود).
+  رمزها: فقط مالک، با `.bat` همان کلینیک در `Desktop\Clinics\_tools` (`رمز-تاج.bat`، `رمز-روشن‌طلب-impyar.bat`) که
+  `/opt/clinics/tools/impyar-setpw.sh imp-<اسم>` را اجرا می‌کند (رمز مدیر، منشی، پزشک، مشاور لازم؛ بقیه اختیاری؛ PBKDF2 مثل خود برنامه).
+  **هر deploy به production** (`deploy-production.sh`) بعد از سبز شدن production همان build را به همه‌ی `imp-*` هم می‌دهد، هر کدام با قفل،
+  بکاپ، health، چک داده، برگشت و BLOCKED خودش؛ خطای یک کلینیک به production و کلینیک‌های دیگر کاری ندارد ولی run قرمز می‌شود.
 - **بدون Actions**: `deploy\deploy.ps1 dev|staging|demo` همان اسکریپت سرور را اجرا می‌کند.
 - **اپ اندروید** (`android.yml` در tablet، مثل yazd ولی با کلید امضای ثابت): Run workflow روی main → APK امضاشده در GitHub Release
   (`app-v<نسخه>-<شماره>`)؛ ورودی: نسخه و سایتی که اپ باز می‌کند (پیش‌فرض `https://staging.impyar.ir/`، تصمیم مالک 2026-12-04). چیزی در مخزن commit نمی‌شود.

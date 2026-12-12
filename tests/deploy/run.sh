@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/deploy/run.sh — runs deploy/server/{deploy,rollback,preflight,rename-to-dev-staging,setup-production,setup-demo}.sh against a FAKE
+# tests/deploy/run.sh — runs deploy/server/{deploy,rollback,preflight,rename-to-dev-staging,setup-production,setup-demo,setup-clinic,deploy-production}.sh against a FAKE
 # server in a temp folder: fake sqlite3 (node:sqlite), fake systemctl/journalctl (one node process per instance,
 # tests/deploy/fake/app.mjs), fake flock, install, chown, nginx, certbot, getent, curl (127.0.0.1 only). Nothing outside the temp
 # folder is touched; no server, no network. The fake database has the shape of the real one where it matters (plans.updatedAt,
@@ -14,7 +14,7 @@
 # was killed is cleaned up (its fake services stopped, its temp folder removed) by the next run.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); B=$(cd "$HERE/../.." && pwd); S=$B/deploy/server
-ALL="deploy data dbmissing demo-rollback rename production demo-setup"
+ALL="deploy data dbmissing demo-rollback rename production demo-setup clinic-setup"
 STATE=${IMPYAR_TEST_STATE:-${TMPDIR:-/tmp}/impyar-deploy-tests}; mkdir -p "$STATE"; touch "$STATE/failed"
 
 # ---- which sections
@@ -378,6 +378,78 @@ echo '// app ok' > $R/staging/app/worker.js; systemctl restart clinic@staging; w
 run env FAKE_NGINX_FAIL_AFTER=1 bash $S/setup-demo.sh run $((PORTBASE+35)); want_rc 1 "setup demo, nginx test fails with the new file: stop"
 is "$(md5 $NG/sites-available/impyar-root)/$(md5 $NG/sites-available/clinic-demo)" "$RM/$OM" "setup demo nginx failure: impyar-root and old clinic-demo as before"
 [ ! -e $R/demo ] && [ ! -e $NG/sites-enabled/clinic-demo ] && ok "setup demo nginx failure: demo removed" || bad "setup demo nginx undo"
+unset SKIP_NGINX_CHECK
+}
+
+oldsite() { # an old enabled nginx file $1 serving names $2.. (an earlier clinic on that subdomain), to port 1
+  local f=$1; shift; printf 'server {\n  listen 80;\n  server_name %s;\n  location / { proxy_pass http://127.0.0.1:1; }\n}\n' "$*" > $NG/sites-available/$f
+  ln -s $NG/sites-available/$f $NG/sites-enabled/$f; }
+s_clinic_setup() {
+echo "== setup clinic (one time per clinic): <name>.impyar.ir = a NEW empty instance imp-<name>; production deploys update it"
+export IMPYAR_ROOT=$T/r-clinic; R=$IMPYAR_ROOT/opt/clinics; NG=$IMPYAR_ROOT/etc/nginx; SP=$((PORTBASE+40)); PP=$((PORTBASE+41)); TP=$((PORTBASE+42)); KP=$((PORTBASE+43))
+mkinst staging $SP staging; waitup staging; dep staging 1.3.1; want_rc 0 "staging on a checked build"; mkroot
+export SKIP_NGINX_CHECK=1
+run bash $S/setup-clinic.sh check taj $TP; want_rc 1 "setup clinic before production exists: stop"
+run bash $S/setup-production.sh run $PP; want_rc 0 "production set up (the clinic takes its code)"
+printf 'IMPORT_KEY=prodkey\nBACKUP_HASH=prodhash\n' >> $IMPYAR_ROOT/etc/clinics/production.env
+PM=$(md5 $R/production/app/worker.js)
+dep imp-taj 1.3.1; want_rc 1 "deploy imp-taj before its setup: refused"
+run bash $S/setup-clinic.sh check staging $TP; want_rc 2 "setup clinic: a name of another site refused"
+run bash $S/setup-clinic.sh check Taj $TP; want_rc 2 "setup clinic: a bad name refused"
+run bash $S/setup-clinic.sh check taj $SP; want_rc 1 "setup clinic: port of staging → stop"
+run bash $S/setup-clinic.sh check taj $PP; want_rc 1 "setup clinic: port of production → stop"
+oldsite clinic-taj taj.impyar.ir; OM=$(md5 $NG/sites-available/clinic-taj)
+run bash $S/setup-clinic.sh check taj $TP; want_rc 1 "setup clinic: an old enabled file serves the name → stop"; want "with 'takeover'" "setup clinic: says how to take it over"
+run bash $S/setup-clinic.sh check taj $TP takeover; want_rc 0 "setup clinic check with takeover"; want "stops serving taj.impyar.ir" "setup clinic check: says what the takeover does"
+oldsite other taj.impyar.ir x.impyar.ir
+run bash $S/setup-clinic.sh check taj $TP takeover; want_rc 1 "setup clinic: old file serving the name AND others → stop even with takeover"; rm -f $NG/sites-enabled/other $NG/sites-available/other
+run env FAKE_NODNS=1 bash $S/setup-clinic.sh run taj $TP takeover; want_rc 1 "setup clinic run without DNS: stop"; want "DNS of taj.impyar.ir" "setup clinic: DNS reason"
+[ ! -e $R/imp-taj ] && [ -L $NG/sites-enabled/clinic-taj ] && [ ! -e $NG/sites-available/clinic-imp-taj ] && ok "setup clinic without DNS / check: nothing created, old file still enabled" || bad "setup clinic check changed something"
+run bash $S/setup-clinic.sh run taj $TP takeover; want_rc 0 "setup clinic run (taj, takeover)"; want SETUP-CLINIC-DONE "setup clinic: done"
+is "$(cat $R/imp-taj/deploy/ENV)" imp-taj "setup clinic: instance marked imp-taj"
+is "$(systemctl is-active clinic@imp-taj)/$(systemctl is-active clinic@production)/$(systemctl is-active clinic@staging)" active/active/active "setup clinic: clinic, production and staging active"
+is "$(md5 $R/imp-taj/app/worker.js)" "$PM" "setup clinic: worker = the one production runs"
+is "$(dbq imp-taj 'select count(*) from plans')/$(dbq imp-taj "select count(*) from kv where k like 'pw:%'")" 0/0 "setup clinic: empty database, no password"
+is "$(cat $R/imp-taj/deploy/last-plans)/$(cat $R/imp-taj/deploy/deployed.md5)" "0/$PM" "setup clinic: deploy records written"
+EF=$IMPYAR_ROOT/etc/clinics/imp-taj.env
+grep -qx "PORT=$TP" $EF && grep -qx "DB_FILE=/opt/clinics/imp-taj/data/clinic.db" $EF && ! grep -q /opt/clinics/production $EF && ok "setup clinic: env has its own port and paths" || bad "clinic env paths"
+grep -qE '^IMPORT_KEY=[0-9a-f]{48}$' $EF && grep -qE '^BACKUP_HASH=[0-9a-f]{64}$' $EF && ! grep -q prodkey $EF && ! grep -q prodhash $EF && ok "setup clinic: its own new secrets (not production's)" || bad "clinic secrets"
+[ -L $NG/sites-enabled/clinic-imp-taj ] && grep -q setup-clinic.sh $NG/sites-available/clinic-imp-taj && grep -q "127.0.0.1:$TP" $NG/sites-available/clinic-imp-taj && grep -q 'live/taj.impyar.ir/fullchain.pem' $NG/sites-available/clinic-imp-taj && grep -q noindex $NG/sites-available/clinic-imp-taj && ok "setup clinic: own nginx file, its port, own certificate, noindex" || bad "clinic nginx file"
+grep -E 'server_name' $NG/sites-available/clinic-imp-taj | grep -qvE 'server_name taj\.impyar\.ir;' && bad "setup clinic: file names more than taj" || ok "setup clinic: file serves taj.impyar.ir only"
+grep -q -- "--cert-name taj.impyar.ir" $IMPYAR_ROOT/fake/certbot.log && ok "setup clinic: certificate made by certbot certonly" || bad "certbot not called"
+[ ! -e $NG/sites-enabled/clinic-taj ] && is "$(md5 $NG/sites-available/clinic-taj)" "$OM" "setup clinic takeover: old link off, old file unchanged"
+ls $IMPYAR_ROOT/root/impyar-setup-imp-taj-*/clinic-taj.enabled-link >/dev/null 2>&1 && ok "setup clinic takeover: old link kept in the backup folder" || bad "old link kept"
+[ -L $NG/sites-enabled/clinic-production ] && [ -f $IMPYAR_ROOT/fake/imp-taj.enabled ] && ok "setup clinic: production file still on, clinic@imp-taj enabled" || bad "links / enabled"
+run bash $S/setup-clinic.sh run taj $TP; want_rc 0 "setup clinic again: safe"; want "already set up" "setup clinic again: nothing to do"
+run bash $S/setup-clinic.sh check roshantalab $TP; want_rc 1 "setup clinic: port of the first clinic → stop"
+NC=$(grep -c certonly $IMPYAR_ROOT/fake/certbot.log); mkdir -p $IMPYAR_ROOT/etc/letsencrypt/live/roshantalab.impyar.ir
+MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -keyout $IMPYAR_ROOT/etc/letsencrypt/live/roshantalab.impyar.ir/privkey.pem -out $IMPYAR_ROOT/etc/letsencrypt/live/roshantalab.impyar.ir/fullchain.pem -days 60 -subj /CN=r -addext subjectAltName=DNS:roshantalab.impyar.ir >/dev/null 2>&1
+run bash $S/setup-clinic.sh run roshantalab $KP; want_rc 0 "setup clinic run (roshantalab, certificate already there)"; want "valid, reused" "setup clinic: existing certificate reused"
+is "$(grep -c certonly $IMPYAR_ROOT/fake/certbot.log)" "$NC" "setup clinic: no new certificate when one is valid"
+run bash $S/preflight.sh imp-taj; want_rc 0 "preflight imp-taj (a new, empty clinic)"
+# production deploys carry the clinics along
+cp $R/staging/app/worker.js $T/c1.mjs; run bash $S/deploy-production.sh 1.3.1 "$(md5 $T/c1.mjs)" $T/c1.mjs; want_rc 0 "deploy production+clinics of the same build"; want "ALL CLINICS DONE (2)" "deploy production+clinics: both clinics looked at"
+dep staging 1.3.2; want_rc 0 "staging takes a new build"
+sqlite3 $R/imp-taj/data/clinic.db "insert into plans values ('t1','x',100,'open','{}','u1'); insert into pays values ('ty','t1',50,'ok','cash','u1')"; echo 1 > $R/imp-taj/deploy/last-plans
+cp $R/staging/app/worker.js $T/c2.mjs; M2=$(md5 $T/c2.mjs); run bash $S/deploy-production.sh 1.3.2 "$M2" $T/c2.mjs; want_rc 0 "deploy production+clinics of a new build"
+is "$(md5 $R/production/app/worker.js)/$(md5 $R/imp-taj/app/worker.js)/$(md5 $R/imp-roshantalab/app/worker.js)" "$M2/$M2/$M2" "deploy production+clinics: all three run the new build"
+ls $R/imp-taj/backups/deploy-1.3.2-*.db >/dev/null 2>&1 && ok "deploy production+clinics: the clinic got its own backup" || bad "clinic backup"
+is "$(dbq imp-taj 'select sum(amount) from pays')" 50 "deploy production+clinics: clinic data unchanged"
+dep imp-taj 9.9.7; want_rc 1 "deploy of a build staging does not run to a clinic: refused"
+echo "x" > $R/imp-roshantalab/deploy/BLOCKED; dep staging 1.3.3; cp $R/staging/app/worker.js $T/c3.mjs; M3=$(md5 $T/c3.mjs)
+run bash $S/deploy-production.sh 1.3.3 "$M3" $T/c3.mjs; want_rc 1 "deploy production+clinics with one clinic blocked: exit 1"; want "FAILED clinics: imp-roshantalab" "deploy production+clinics: names the failed clinic"
+is "$(md5 $R/production/app/worker.js)/$(md5 $R/imp-taj/app/worker.js)/$(md5 $R/imp-roshantalab/app/worker.js)" "$M3/$M3/$M2" "one clinic failing: production and the other clinic updated, it keeps its code"
+rm -f $R/imp-roshantalab/deploy/BLOCKED
+dep staging 1.3.4 "// FAKE_HEALTH500"; want_rc 1 "staging refuses a bad build"; cp $R/production/app/worker.js $T/c4.mjs
+echo "// app 1.3.4" > $T/c5.mjs; run bash $S/deploy-production.sh 1.3.4 "$(md5 $T/c5.mjs)" $T/c5.mjs; want_rc 1 "deploy production of a build staging did not finish: refused"
+is "$(md5 $R/imp-taj/app/worker.js)" "$M3" "production refused → clinics left as they are"
+# a failure after the start undoes everything, and a taken-over link comes back
+oldsite clinic-amin amin.impyar.ir; OM=$(md5 $NG/sites-available/clinic-amin)
+run env FAKE_CERTBOT_FAIL=1 bash $S/setup-clinic.sh run amin $((PORTBASE+44)) takeover; want_rc 1 "setup clinic, no certificate: stop"; want "undone" "setup clinic failure: undone"
+[ ! -e $R/imp-amin ] && [ ! -f $IMPYAR_ROOT/etc/clinics/imp-amin.env ] && [ ! -e $NG/sites-enabled/clinic-imp-amin ] && [ ! -e $NG/sites-available/clinic-imp-amin ] && ok "setup clinic failure: instance and its nginx file removed" || bad "setup clinic undo"
+[ -L $NG/sites-enabled/clinic-amin ] && is "$(md5 $NG/sites-available/clinic-amin)" "$OM" "setup clinic failure: old file enabled again, unchanged"
+ls -d $IMPYAR_ROOT/root/impyar-setup-imp-amin-*/imp-amin-folder.failed >/dev/null 2>&1 && ok "setup clinic failure: the folder kept aside, not deleted" || bad "folder kept aside"
+is "$(systemctl is-active clinic@imp-taj)/$(systemctl is-active clinic@production)" active/active "setup clinic failure: other instances still running"
 unset SKIP_NGINX_CHECK
 }
 

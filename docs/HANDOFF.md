@@ -7,6 +7,12 @@
   - سرور: آدرس و پورت ssh در `deploy/server.local.json` (git-ignored؛ نمونه: `deploy/server.local.json.example`)، فقط کلید، key=`dev`، پورت 8806، سرویس `clinic@dev`، nginx `clinic-dev`.
 - demo.impyar.ir: قرار است دمو برای کلینیک‌ها شود، ولی الان مال `implant-staging` (پورت 8788) است — **دست نزن** تا مالک بگوید.
 - staging: key=`staging`، پورت 8807، سرویس روشن با 1.0.1، https://staging.impyar.ir (DNS و گواهی خودش، nginx `clinic-staging`).
+- **کلینیک‌های IMPYar (تصمیم مالک 2026-12-12)**: هر کلینیک یک نمونه‌ی جدا با ساب‌دامنه‌ی خودش، دیتابیس خالی، رمزهای جدا (`deploy/server/setup-clinic.sh`،
+  Run workflow `setup-clinic-check/run` روی شاخه‌ی production؛ docs/DEPLOY.md). **taj.impyar.ir** → `imp-taj` پورت 8811؛ **roshantalab.impyar.ir** →
+  `imp-roshantalab` پورت 8812 (نمونه‌ی **جدید**؛ داده و بکاپ و پوشه‌ی روشن‌طلب قدیمی دست نمی‌خورند). رکوردهای A در آروان مثل impyar.ir (ابری خاموش)،
+  2026-12-12. رمزها فقط با `Desktop\Clinics\_tools\رمز-تاج.bat` و `رمز-روشن‌طلب-impyar.bat` (→ `/opt/clinics/tools/impyar-setpw.sh`).
+  هر deploy به production همان build را به همه‌ی `imp-*` هم می‌دهد (`deploy-production.sh`، بکاپ و چک داده‌ی هر کدام جدا).
+  کلید بکاپ (C6) هنوز در کد است، پس دانلود بکاپ این کلینیک‌ها هم با همان کلید مشترک باز است تا C6 عوض شود.
 - سایت‌های دیگر (روشنطلب 8801، باصری 8802، سایر 8805، رازان) و alavi: خارج از این پروژه — **دست نزن**.
 
 ## سورس: سه مخزن در `Desktop\IMPYar\repos\` (از 2026-12-04)

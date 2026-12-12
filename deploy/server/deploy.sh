@@ -18,7 +18,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 ENV=${1:-}; VER=${2:-}; MD5=${3:-}; F=${4:-}; BUILT=${5:-0}
-env_map "$ENV" || { echo "usage: deploy.sh dev|staging|demo|production <version> <md5> <file> [built]"; exit 2; }
+env_map "$ENV" || { echo "usage: deploy.sh dev|staging|demo|production|imp-<clinic> <version> <md5> <file> [built]"; exit 2; }
 [[ "$VER" =~ ^[0-9A-Za-z.+-]{1,40}$ ]] && [[ "$MD5" =~ ^[0-9a-f]{32}$ ]] && [[ "$BUILT" =~ ^[0-9]{1,12}$ ]] || { echo "bad version, md5 or build time"; exit 2; }
 fail() { echo "FAILED: $*"; [ -n "${PRIV:-}" ] && p "FAILED: $*"; exit 1; }
 marked "$ENV" || { echo "FAILED: no instance marked '$ENV' on this server (nothing changed). dev/staging: run the rename first; demo/production: not set up yet"; exit 1; }
@@ -35,7 +35,7 @@ flock -n 9 || { echo "another deploy of $ENV is running: waiting for it (max 30 
 # ---- 1. the file (nothing on the server changes in this step)
 [ -f "$F" ] || fail "no uploaded file"
 [ "$(md5sum "$F" | cut -d' ' -f1)" = "$MD5" ] || fail "md5 of the uploaded file is not $MD5"
-if [ "$ENV" = demo ] || [ "$ENV" = production ]; then
+if [ "$ENV" = demo ] || [ "$ENV" = production ] || [[ "$ENV" == imp-* ]]; then   # imp-*: a clinic (setup-clinic.sh)
   STG=$ROOT/opt/clinics/staging
   # staging must have FINISHED this build with every check green (not mid-deploy, not interrupted, not blocked):
   # wait for a running staging deploy, look, then let staging go again

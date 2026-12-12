@@ -1,2 +1,9 @@
 #!/bin/bash
-echo "fake certbot $*" >> $IMPYAR_ROOT/fake/certbot.log; exit ${FAKE_CERTBOT_FAIL:-0}
+# fake certbot: logs its arguments; 'certonly --cert-name <n>' makes a real self-signed certificate for <n> (so the scripts'
+# openssl checks run) unless FAKE_CERTBOT_FAIL is set
+echo "fake certbot $*" >> $IMPYAR_ROOT/fake/certbot.log
+[ -n "${FAKE_CERTBOT_FAIL:-}" ] && exit $FAKE_CERTBOT_FAIL
+n=""; while [ $# -gt 0 ]; do [ "$1" = --cert-name ] && n=$2; shift; done
+if [ -n "$n" ]; then L=$IMPYAR_ROOT/etc/letsencrypt/live/$n; mkdir -p $L
+  MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -keyout $L/privkey.pem -out $L/fullchain.pem -days 90 -subj /CN=$n -addext "subjectAltName=DNS:$n" >/dev/null 2>&1; fi
+exit 0
