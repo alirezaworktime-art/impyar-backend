@@ -12,7 +12,10 @@
 # 0 log errors · every money row of the backup still there and unchanged, otherwise code rolled back, backup kept, BLOCKED.
 # Run-workflow button: deploy | preflight (changes nothing) | rollback-code | rollback-all (DB too; type ROLLBACK) |
 #   setup-production-check / setup-production-run (branch production only, one time: impyar.ir = a copy of staging; type SETUP) |
-#   setup-demo-check / setup-demo-run (branch demo only, one time: demo.impyar.ir = a copy of staging; type SETUP).
+#   setup-demo-check / setup-demo-run (branch demo only, one time: demo.impyar.ir = a copy of staging; type SETUP) |
+#   setup-clinic-check / setup-clinic-run (branch production only, one time per clinic: <clinic>.impyar.ir = a NEW instance
+#   imp-<clinic> on <port> with an EMPTY database, production's code, own certificate; type SETUP, or SETUP-TAKEOVER when an old
+#   nginx file serves that name). A production deploy then updates every clinic instance too (deploy-production.sh).
 # preflight and the rollbacks need no build (they work even when the branch does not build).
 # Needs, in the Environment named like the branch (dev / staging / demo / production), in EACH repo that triggers it:
 #   secrets SSH_KEY, SSH_HOST, SSH_PORT, KNOWN_HOSTS (secrets, so they are masked in the public log); variable URL_HOST;
@@ -26,10 +29,18 @@ on:
       action:
         description: 'deploy | preflight (check, change nothing) | rollback-code | rollback-all (code AND database: entries since the last deploy are removed, a safety copy is kept)'
         type: choice
-        options: [deploy, preflight, rollback-code, rollback-all, setup-production-check, setup-production-run, setup-demo-check, setup-demo-run]
+        options: [deploy, preflight, rollback-code, rollback-all, setup-production-check, setup-production-run, setup-demo-check, setup-demo-run, setup-clinic-check, setup-clinic-run]
         default: deploy
       confirm:
-        description: 'for rollback-all type ROLLBACK, for setup-production-run / setup-demo-run type SETUP'
+        description: 'for rollback-all type ROLLBACK, for setup-production-run / setup-demo-run / setup-clinic-run type SETUP (setup-clinic-run over an old nginx file: SETUP-TAKEOVER)'
+        type: string
+        default: ''
+      clinic:
+        description: 'setup-clinic only: the clinic name = the subdomain (taj → taj.impyar.ir, instance imp-taj)'
+        type: string
+        default: ''
+      port:
+        description: 'setup-clinic only: its own free port (8811, 8812, ...)'
         type: string
         default: ''
   workflow_call:
@@ -111,6 +122,7 @@ jobs:
           case "$ACT" in
             setup-production-*) [ "$BR" = production ] || { echo "setup-production runs only on the production branch"; exit 1; }; echo "$BR: one-time setup"; exit 0;;
             setup-demo-*) [ "$BR" = demo ] || { echo "setup-demo runs only on the demo branch"; exit 1; }; echo "$BR: one-time setup"; exit 0;;
+            setup-clinic-*) [ "$BR" = production ] || { echo "setup-clinic runs only on the production branch"; exit 1; }; echo "$BR: one-time clinic setup"; exit 0;;
           esac
           case "$BR" in demo|production) [ "$ENABLED" = yes ] || { echo "$BR is closed (Environment variable ENABLED is not 'yes'): the owner opens it when its site is set up"; exit 1; };; esac
           echo "$BR open"
@@ -141,11 +153,14 @@ jobs:
           MD5: ${{ needs.build.outputs.md5 }}
           BUILT: ${{ needs.build.outputs.built }}
           ID: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event.repository.name }}
+          CLINIC: ${{ inputs.clinic }}
+          CPORT: ${{ inputs.port }}
         run: |
           set -uo pipefail
           ACT=${ACT:-deploy}; U=/root/impyar-up/$ID
           case "$ACT" in
-            deploy) CMD="deploy.sh $E $VER $MD5 $U/worker-$VER-$MD5.mjs ${BUILT:-0}";;
+            deploy) CMD="deploy.sh $E $VER $MD5 $U/worker-$VER-$MD5.mjs ${BUILT:-0}"
+              [ "$E" = production ] && CMD="deploy-production.sh $VER $MD5 $U/worker-$VER-$MD5.mjs ${BUILT:-0}";;   # production, then each clinic
             preflight) CMD="preflight.sh $E";;
             rollback-code) CMD="rollback.sh $E code";;
             rollback-all) [ "$CONFIRM" = ROLLBACK ] || { echo "rollback-all puts the database back to before the last deploy (a safety copy is kept): type ROLLBACK in 'confirm'"; exit 1; }
@@ -156,13 +171,17 @@ jobs:
             setup-demo-check) CMD="setup-demo.sh check";;
             setup-demo-run) [ "$CONFIRM" = SETUP ] || { echo "setup-demo-run makes demo.impyar.ir a copy of staging (one time): type SETUP in 'confirm'"; exit 1; }
               CMD="setup-demo.sh run";;
+            setup-clinic-*) [[ "${CLINIC:-}" =~ ^[a-z][a-z0-9]{1,19}$ ]] && [[ "${CPORT:-}" =~ ^[0-9]{4,5}$ ]] || { echo "type the clinic name (a-z 0-9) and its port"; exit 1; }
+              if [ "$ACT" = setup-clinic-check ]; then CMD="setup-clinic.sh check $CLINIC $CPORT"
+              else case "$CONFIRM" in SETUP) CMD="setup-clinic.sh run $CLINIC $CPORT";; SETUP-TAKEOVER) CMD="setup-clinic.sh run $CLINIC $CPORT takeover";;
+                *) echo "setup-clinic-run makes $CLINIC.impyar.ir a NEW empty clinic instance (one time): type SETUP in 'confirm'"; exit 1;; esac; fi;;
             *) echo "unknown action"; exit 1;;
           esac
           echo "action: $ACT on $E"
           # errors of ssh/scp go to a file that is never printed (they could name the server)
           s() { ssh srv "$@" 2>>ssh.err; }
           s "install -d -m 700 /root/impyar-up $U" || { echo "FAILED: cannot reach the server"; exit 1; }   # private upload folder (never /tmp)
-          tar -C impyar-backend/deploy/server -cf - lib.sh deploy.sh rollback.sh preflight.sh setup-production.sh setup-demo.sh | s "tar -C $U -xf - && sed --in-place 's/\r$//' $U/*.sh" || { echo "FAILED: upload of the scripts"; exit 1; }
+          tar -C impyar-backend/deploy/server -cf - lib.sh deploy.sh deploy-production.sh rollback.sh preflight.sh setup-production.sh setup-demo.sh setup-clinic.sh impyar-setpw.sh | s "tar -C $U -xf - && sed --in-place 's/\r$//' $U/*.sh" || { echo "FAILED: upload of the scripts"; exit 1; }
           if [ "$ACT" = deploy ]; then scp -q "worker-$VER-$MD5.mjs" "srv:$U/" 2>>ssh.err || { echo "FAILED: upload of the build"; exit 1; }; fi
           # detached on the server: a dropped link or a cancelled run never leaves a half-done deploy.
           # run.log = the script's stdout (steps and OK/FAILED only); its stderr goes to run.err, which stays on the server.
@@ -174,9 +193,10 @@ jobs:
           s "rm -f $U/*.mjs" || true
           exit "$r"
       - name: Check from outside
-        if: ${{ (inputs.action || 'deploy') == 'deploy' || inputs.action == 'setup-production-run' || inputs.action == 'setup-demo-run' }}
-        env: { URL_HOST: '${{ vars.URL_HOST }}' }
+        if: ${{ (inputs.action || 'deploy') == 'deploy' || inputs.action == 'setup-production-run' || inputs.action == 'setup-demo-run' || inputs.action == 'setup-clinic-run' }}
+        env: { URL_HOST: '${{ vars.URL_HOST }}', ACT: '${{ inputs.action }}', CLINIC: '${{ inputs.clinic }}' }
         run: |
+          [ "$ACT" = setup-clinic-run ] && URL_HOST=$CLINIC.impyar.ir
           code=$(curl -s -o /dev/null -m 30 -w '%{http_code}' "https://$URL_HOST/health"); echo "https://$URL_HOST/health → $code"
           [ "$code" = 200 ]
       - name: Remove key
