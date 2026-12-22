@@ -42,7 +42,7 @@ Lines not yet confirmed by the owner are marked "(check)".
   impyar-tablet: `npm test` (address, bridge vs frontend, manifest); APK only through Actions (no Android SDK on the laptop).
   `npm run release` → reproducible bundle + md5. `.gitattributes` keeps LF (autocrlf is on here).
 - Tests: `npm test` = structure check + 10 suites incl. `tests/sec/t-sec1.mjs`, four at a time (`TEST_PAR=1` = one by one); must print `EVERY SUITE ALL OK`.
-  Known failing: **none** (2.0.0: 10/10 ALL OK). Test runs rewrite `tests/dm7/shots/*.png` →
+  Known failing: **none** (3.0.0 draft: 10/10 ALL OK). Test runs rewrite `tests/dm7/shots/*.png` →
   `git checkout -- tests/dm7/shots` before committing.
 - Golden: `WORKER=<bundle> node tests/golden/snap.mjs <label> [roles]`, `node tests/golden/cmp.mjs A B` (fixed clock 2026-11-15,
   fixed random seed; masked: timer poll `queue`+`ver`, password salts, uuid/base36-time ids). Full run 7 roles × 2 views ≈ 344 shots,

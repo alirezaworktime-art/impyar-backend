@@ -23,7 +23,7 @@
   bundle با `../impyar-frontend` دقیقاً همان md5 نسخه‌ی 1.0.1 است. هنوز روی GitHub نرفته (public/private: تصمیم مالک).
 - شاخه‌ها: `main`، `dev`، `staging`، `demo`، `production`. محیط dev = dev.impyar.ir (test.impyar.ir بازنشسته، 2026-12-04).
 - ساختار feature: `backend/src/<feature>/`، `impyar-frontend/src/js/<feature>/` (`docs/STRUCTURE.md`، نقشه `docs/MODULES.md`).
-- `npm test` = ۹ مجموعه (+ امنیت `tests/sec`)؛ آخرین اجرا EVERY SUITE ALL OK. `npm run leak-check` → OK.
+- `npm test` = ۱۰ مجموعه با `tests/sec` (موازی، حدود ۴ دقیقه)؛ آخرین اجرا EVERY SUITE ALL OK. `npm run leak-check` → OK.
 - golden: `tests/golden/snap.mjs` و `cmp.mjs` (دو اجرای پشت‌سرهم یکسان).
 
 ## کارهای باز (به ترتیب پیشنهاد)
@@ -43,6 +43,9 @@
 6. تست کاربر روی dev.impyar.ir؛ صفحه‌های راهنمای شروع (dm9) منتظر توضیح تغییر.
 
 ## تاریخچه
+- 2026-12-23 · **3.0.0 آماده روی شاخه‌ی `standard-structure` (هر دو مخزن)، منتشر و push نشده.** فایل‌ها و تابع‌ها نام استاندارد دارند، لایه‌ها و جفت‌های Core یکی شدند، جدول‌های داده در محل تعریف کامل‌اند.
+  تست روی bundle `84c46e4d…`: npm test ۱۰/۱۰ · بازپخش و دسترسی‌ها بدون تفاوت · golden در برابر 2.0.0: متن، درخواست و دیتابیس یکسان · بازبینی مستقل ۰ ایراد باز.
+  کارهای جدا (تصمیم مالک): `submitSessionWithLabOrder` در صفحه فراخواننده ندارد؛ نام جدول‌های داخلی صفحه (A6CAT، PR2، …) هنوز کوتاه است.
 - 2026-11-28 · ابزار build/test روی ویندوز (fileURLToPath، مسیر Chrome). md5 بدون تغییر.
 - 2026-11-30 · پروفایل HOT-CO.md · بررسی امنیتی کامل (۴۴ قطعی) → `docs/SECURITY-REPORT.md`.
 - 2026-12-01 · انتشار 1.0.1: staging 12:32 و production 20:07، هر دو MONEY SAME، health ok، ۰ خطا در لاگ.

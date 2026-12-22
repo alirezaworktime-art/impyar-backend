@@ -103,3 +103,6 @@ sheet or dialog is a DIFF. A broken flow step fails cmp even when it is broken i
 - DB normalisation masks ids, tokens and timestamps (columns in `common.mjs` ID, uuid / ISO time / epoch-ms patterns),
   never numbers.
 - Noise is per machine and Chrome version; rerun x2 after either changes.
+
+Known timing case: `accountant-phone-chq.png` may differ by scroll position only (same text, requests, data). The page scrolls to «چک‌های سررسید»
+50 ms after drawing, and the refunds card arrives above it at about the same moment on localhost (2.0.0 does the same when that answer takes 30 ms or more).
