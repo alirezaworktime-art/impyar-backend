@@ -18,7 +18,8 @@ const mk = (sql, args = []) => ({ sql, args,
 const DB = { prepare: sql => mk(sql), async exec(sql) { sdb.exec(sql); return { count: 1 } },
   async batch(L) { const out = []; sdb.exec('BEGIN'); try { for (const s of L) out.push(await s.all()); sdb.exec('COMMIT') } catch (e) { sdb.exec('ROLLBACK'); throw e } return out } };
 const worker = (await import(pathToFileURL(APP_DIR + '/worker.js').href)).default;
-http.createServer(async (q, s) => { try { const chunks = []; for await (const c of q) chunks.push(c); const body = Buffer.concat(chunks);
+// an idle connection stays open longer than any pause of a suite: with the 5 s default the next request sometimes met a closing connection (ECONNRESET)
+http.createServer({ keepAliveTimeout: 120000 }, async (q, s) => { try { const chunks = []; for await (const c of q) chunks.push(c); const body = Buffer.concat(chunks);
   const req = new Request('http://' + (q.headers.host || 'x') + q.url, { method: q.method, headers: q.headers, body: ['GET', 'HEAD'].includes(q.method) ? undefined : body });
   const go = () => worker.fetch(req, { DB }); const r = rec ? await rec.wrap(q.method, req.url, q.headers, body, go) : await go(); const h = {}; r.headers.forEach((v, k) => { if (k !== 'strict-transport-security') h[k] = v }); s.writeHead(r.status, h); s.end(Buffer.from(await r.arrayBuffer()))
 } catch (e) { console.error('srv', e); s.writeHead(500); s.end('err') } }).listen(Number(PORT), HOST, () => console.log('listening ' + PORT));
