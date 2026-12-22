@@ -1,7 +1,6 @@
 /* ---------- m41b (owner, 2026-11-17): a paper file whose earlier payments are more than its cost after discount leaves the patient in credit
    (the owner's new rule; it replaces the 22 Aban rule that raised the file total to the payments). Only when the file neither says «حساب تسویه است»
    nor gives a remaining debt: those two still fix the balance the file states. Files stored under the old rule are recomputed once. ---------- */
-/* syncPaperFileBalance: folded into archive/036-arc6.js */
 /* once: the files stored with a raised total */
 let M41B_DONE = false;
 async function recomputeOverpaidPaperFiles(db) {
@@ -12,4 +11,3 @@ async function recomputeOverpaidPaperFiles(db) {
     await kvSet(db, 'm41bArc', nowIso() + ' ' + n).run();
   } catch (e) { M41B_DONE = false; console.error('m41b mig', e && e.message); }
 }
-/* handle: the m41b migration call was folded into core/022-xl3.js */

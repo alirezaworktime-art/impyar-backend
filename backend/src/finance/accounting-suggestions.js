@@ -50,4 +50,3 @@ async function finSuggest(db, req) {
   } catch (e) { console.error('pk4 finSuggest', e && e.message); }
   return r;
 }
-/* MR.asst (manager report per assistant): folded into manager/006-mgr2.js */

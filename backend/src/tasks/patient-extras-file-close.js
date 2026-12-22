@@ -53,9 +53,5 @@ async function closeOrReopenPatientFile(db, req, role) {
     m54Ev(db, id, who, role, 'm54Close', txt, note), bump(db)]);
   return { ok: true, c };
 }
-/* routeEarlyActions: the m54a layer was folded into archive/036-arc6.js */
 /* tick */
-/* refreshPatientFlowTasks: folded into tasks/129-m53a.js */
-/* buildRoleQueue: the closed-files layer was folded into core/001-core2.js */
 /* win-back */
-/* listWinbackPatients: folded into finance/021-pros2.js */

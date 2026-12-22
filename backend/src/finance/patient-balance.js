@@ -17,7 +17,7 @@ function calcPatientBalance(o, pays, rfs) {
   let rfPaid = 0, rfOpen = 0; for (const r of rfs || []) { const a = Number(r.amount) || 0; if (r.st === 'paid') rfPaid += a; else if (r.st === 'open') rfOpen += a; }
   const paid = ok - rfPaid, rest = total - paid - wait;
   const r = { total, paid, wait, bounce, rest, credit: hold ? 0 : Math.max(0, paid - total - rfOpen), rfOpen, rfPaid, diff, waived, treated: tr ? 1 : 0, hold: hold ? 1 : 0, lost: lost ? 1 : 0, arcOk };
-  /* M4: invoices for services outside the plan (FX7_X, finance/046-m4.js) are owed in the patient's file too */
+  /* M4: invoices for services outside the plan (FX7_X, finance/other-service-charges.js) are owed in the patient's file too */
   const x = (FX7_X && o && FX7_X[o.id]) || 0; if (!x) return r;
   if (o._fx7gate && o._fx7gate !== 'deliv') { const used = Math.min(Math.max(0, r.paid), x); r.paid -= used; r.rest = r.total - r.paid - r.wait; return r; } /* the plan's payment gate does not count money paid for other services */
   r.total += x; r.rest = r.total - r.paid - r.wait; r.credit = r.hold ? 0 : Math.max(0, r.paid - r.total - r.rfOpen); r.xtra = x; return r;

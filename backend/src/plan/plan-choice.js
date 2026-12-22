@@ -16,5 +16,4 @@ async function choosePatientPlan(db, req, role) {
     db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, now, tcut(who, 60), role, 'q7Plan', 'plan', 'طرح درمان بیمار انتخاب شد', tcut('طرح ' + n + ' از ' + all.length + ' (توسط ' + who + ')', 300)), bump(db)]);
   return { ok: true, pick: n, total };
 }
-/* step2 batch 11: the q7 layer of checkPaymentGate was folded into finance/026-fx4.js */
 

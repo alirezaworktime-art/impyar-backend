@@ -2,7 +2,6 @@
    so a namesake can be told apart; (2) manager: «حذف کامل پرونده» from the archive — the patient and every row tied to it go to a 30-day trash
    (m33_trash) and can be put back; implants taken from stock for that patient go back to stock (and out again on restore). Reached through getFinanceReport ops
    ptInfo / ptDel / ptTrash / ptRest (manager only). ---- */
-/* savePaperFile (the «بیمار مشابه» answer): folded into archive/083-m2.js */
 
 let M33_READY = false;
 async function initDeletedPatientsTable(db) { if (M33_READY) return; await db.prepare('CREATE TABLE IF NOT EXISTS m33_trash (id TEXT PRIMARY KEY, plan TEXT, name TEXT, file TEXT, at TEXT, by TEXT, info TEXT, data TEXT)').run(); M33_READY = true; }
@@ -74,4 +73,3 @@ async function handleDeletedPatients(db, req, role) {
     return { ok: true, id: t.plan, name: t.name || '', skipped }; }
   return { ok: false, error: 'عملیات نامعتبر.' };
 }
-/* getFinanceReport: ops ptInfo / ptDel / ptTrash / ptRest folded into finance/084-m5.js */

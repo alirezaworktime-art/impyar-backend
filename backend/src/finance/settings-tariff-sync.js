@@ -18,7 +18,6 @@ async function syncSettingsToFinance(db) {
   /* m43c: a changed patient tariff moves the percent shares with it */
   try { await applyDoctorShareRules(db); } catch (e) { console.error('m43 sync', e && e.message); } return r;
 }
-/* setSettings: syncSettingsToFinance after a saved settings change folded into core/001-core2.js */
 async function getManagerFinanceCatalog(db, req, role) {
   if (role !== 'manager') return { ok: false, error: 'این بخش با ورود مدیر است.' };
   await finInit(db); const [sv, pe, fe] = await db.batch([db.prepare('SELECT * FROM fin_svc ORDER BY ord, name'), db.prepare('SELECT * FROM fin_payee ORDER BY ord, name'), db.prepare('SELECT * FROM fin_fee')]);

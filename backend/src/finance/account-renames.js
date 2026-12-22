@@ -15,4 +15,3 @@ async function renameOldAccounts(db) {
 }
 /* a typed payee is accepted (and remembered for the note / payee field); «*» alone is refused */
 const q10Payee = req => { const p = req && req.pay; if (!p || p.kind !== 'chq') return ''; const pe = tcut(p.payee, 60); if (!pe) return ''; if (pe === '*') return 'نام گیرنده‌ی چک را بنویسید.'; if (pe.length < 2) return 'نام گیرنده‌ی چک کوتاه است.'; if (!FIN1_PAYEE.includes(pe)) FIN1_PAYEE.push(pe); return ''; };
-/* payAdd, paySet: the payee check (q10Payee) is folded into core/003-fix5.js (step2 batch 13) */

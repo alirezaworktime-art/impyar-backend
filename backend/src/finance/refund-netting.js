@@ -17,4 +17,3 @@ async function netRefundAgainstExtraCost(db, id, by, role, dry) {
   return { used, open, rest, settle: st };
 }
 
-/* ---- settleDone: amounts (M7), closed day (M2), card terminal (B5), card-to-card (M3), netting of an earlier open refund (R2) — folded into lab/017-lab7.js (step2 batch 13) ---- */

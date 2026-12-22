@@ -7,4 +7,3 @@ async function loadOtherServiceCharges(db) {
       const x = (tot > 0 ? Math.round(oa * (tot - (Number(r.discC) || 0) - (Number(r.discD) || 0)) / tot) : 0) + parts; if (x > 0) X[r.plan] = (X[r.plan] || 0) + x; } } catch (e) { }
   FX7_X = X; FX7_XT = Date.now();
 }
-/* step2 batch 11: the M4 layers of calcPatientBalance, getPatientBalance, listDebtorsAndCreditors and paymentShortageForStep were folded into finance/026-fx4.js */

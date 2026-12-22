@@ -10,11 +10,8 @@ async function applyDropoutBalance(db, o, req, ctx) {
     await db.batch([db.prepare('UPDATE plans SET surg=? WHERE id=?').bind(JSON.stringify(sg), o.id), ex1Ev(db, o, req, null, 'ex1Waive', 'مانده‌ی حساب بخشیده شد', owe + ' تومان · ' + ctx + ' — ' + note), bump(db)]); }
   else { const due = isDay(x.due) ? x.due : tehranDay(); await db.batch([taskIns(db, o2, 'collect', due, tcut('وصول مانده‌ی ' + owe + ' تومان بعد از ' + ctx + (note ? ' — ' + note : ''), 300)), ex1Ev(db, o, req, null, 'ex1Collect', 'مانده‌ی حساب باید وصول شود', owe + ' تومان · پیگیری ' + due + ' · ' + ctx + (note ? ' — ' + note : '')), bump(db)]); }
 }
-/* c) new course: the new file remembers the old one and the old one lists the new — queueAdd: folded into finance/021-pros2.js (step2 batch 13) */
 /* h) official holidays (settings.holidays, ISO days): automatic follow-ups move to the next working day, like Fridays */
 async function loadOfficialHolidays(db) { try { const s = parse(await kvGet(db, 'settings'), {}) || {}; return Array.isArray(s.holidays) ? s.holidays.filter(isDay) : []; } catch (e) { return []; } }
 function shiftToWorkingDay(due, HOL) { if (!isDay(due)) return due; let n = 0; while (n++ < 12 && (new Date(due + 'T12:00:00Z').getUTCDay() === 5 || (HOL || []).includes(due))) due = tehranDay(Date.parse(due + 'T12:00:00Z') + 864e5); return due; }
 /* d) backup copy check: the nightly job asks the Cloudflare copy for its row counts (same import key, nothing written) */
-/* importAll: the row-count check folded into finance/021-pros2.js */
 /* d2) the nightly copy sends oc_plan (other clinics' treatment plans) but the import never stored it — found by the new count check */
-/* importAll: oc_plan import folded into finance/021-pros2.js */

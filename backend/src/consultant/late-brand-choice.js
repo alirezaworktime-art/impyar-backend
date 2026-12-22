@@ -4,7 +4,6 @@
 const PL10_B = ['ir', 'ko', 'it', 'sw', 'rt'];
 const pl10Opt3 = d => d && d.pay && String(d.pay.opt) === '3';
 const pl10Pct = d => { const v = Number(toEnD(String((d && d.pay && d.pay.c3) || '')).replace(/[^\d.]/g, '')); return v > 0 && v <= 100 ? v : 70; };
-/* step2 batch 11: the pl10 layers of paymentShortageForStep (opt 3), checkPaymentGate (referral to the surgeon) and allowStepWithShortPayment were folded into finance/026-fx4.js */
 /* reception (or the consultant) records the brand the patient chose later */
 async function saveLateBrandChoice(db, req, role) {
   if (!['staff', 'consultant'].includes(role)) return { ok: false, error: 'این کار با منشی یا مشاور است.' };
@@ -22,4 +21,3 @@ async function saveLateBrandChoice(db, req, role) {
     db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, now, tcut(who, 60), role, 'pl10Brand', 'fin', 'برند بیمار انتخاب شد', tcut('برند ' + ({ ir: 'ایرانی', ko: 'کره‌ای', it: 'ایتالیایی', sw: 'سوئیسی', rt: 'Root' })[b] + ' · جمع طرح ' + total, 300)), bump(db)]);
   return { ok: true, brand: b, total };
 }
-/* buildRoleQueue: the pl10 owe layer was folded into core/001-core2.js */

@@ -58,5 +58,3 @@ async function loadAutomationsOverview(db, role) { await runDailyAutomations(db,
     late: (await db.prepare('SELECT COUNT(*) n FROM tasks WHERE done=0 AND due<?').bind(td).first()).n, dueToday: (await db.prepare('SELECT COUNT(*) n FROM tasks WHERE done=0 AND due=?').bind(td).first()).n,
     queue: Q, reqOpen: rq('open'), reqOk: rq('ok') };
   return out; }
-/* routePaymentRequests: the dm8 wrapper was folded into finance/138-dm6.js */
-/* handle: the dm8 tick layer was folded into core/022-xl3.js */

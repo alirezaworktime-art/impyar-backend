@@ -69,4 +69,3 @@ async function runDoctorServiceReportOp(db, req, role) {
   const td = tehranDay(), to = isDay(req.to) ? req.to : td, from = isDay(req.from) ? req.from : to; if (from > to) return { ok: false, error: 'تاریخ «از» بعد از «تا» است.' };
   const r = await buildDoctorServiceRows(db, from, to); return Object.assign({ ok: true, from, to }, r, { rows: r.rows.slice(0, 30000), cut: r.rows.length > 30000 });
 }
-/* getFinanceReport: ops drRxc / drRep / drMap / drMapSave folded into finance/084-m5.js */

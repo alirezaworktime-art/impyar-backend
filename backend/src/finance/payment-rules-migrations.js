@@ -1,7 +1,7 @@
 /* ---- fix7d: money across the patient journey (rv4 M1–M7, B1–B5; rv2 A2 = owner R2; rv5 W2; owner R11, R12) ----
    no wrappers left: the fix7d parts now live in the base definitions — payAdd (core/003-fix5.js; cleanPaymentFields was not wrapped); refundPay, finInvCalc, finInvSave,
    finInvVoid, syncFinanceVouchers, closeCashDay, addExpense (finance/021-pros2.js); createPatientRefund, setPaymentStatus, voidInvoiceWithPayments, calcPatientBalance, getPatientBalance, listDebtorsAndCreditors, paymentShortageForStep (finance/026-fx4.js);
-   saveEarlierPayment, syncPaperFileBalance (archive/036-arc6.js); savePaperFile (archive/083-m2.js); settleDone (lab/017-lab7.js); surgSave (surgery/007-pa5.js); surgStop (tasks/018-flow4.js); handleOtherClinics (other-clinics/032-oc1.js).
+   saveEarlierPayment, syncPaperFileBalance (archive/036-arc6.js); savePaperFile (archive/paper-file-save-rules.js); settleDone (lab/017-lab7.js); surgSave (surgery/007-pa5.js); surgStop (tasks/018-flow4.js); oc (other-clinics/other-clinics-books.js).
    syncFinanceVouchers (pays SELECT gets payee; cheque collect voucher goes to the payee's bank account) is in finance/021-pros2.js. */
 const FX7_AMT_MSG = 'فقط رقم بنویسید — بدون اعشار، منفی یا حرف (جداکننده‌ی هزارگان مجاز است).';
 /* fix7d M7: an amount is digits only (Persian/Arabic digits and thousand separators accepted); '' / missing is left to the caller */
@@ -61,4 +61,3 @@ async function fixCardTransferRows(db, plan) {
 }
 async function isKnownCardReader(db, pos) { return !!(await db.prepare(`SELECT id FROM fin_bank WHERE id=? AND kind='pos'`).bind(String(pos)).first()); }
 
-/* ---- payAdd: amount check (M7), closed cash day (M2), card-to-card / cheque fields (M3) — folded into core/003-fix5.js (step2 batch 13) ---- */

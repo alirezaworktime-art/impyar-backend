@@ -12,7 +12,6 @@ async function takeSurgerySnapshot(db, id) {
   const S = { plan: o }; for (const t of M42D_T) S[t] = (await db.prepare(`SELECT * FROM ${t} WHERE plan=?`).bind(id).all()).results;
   S.moves = (await db.prepare('SELECT id FROM inv_moves WHERE ref=?').bind(id).all()).results.map(r => r.id); return S;
 }
-/* handle: the m42d snapshot layer was folded into core/022-xl3.js */
 async function listEditableSurgerySessions(db) { await initSurgerySnapshots(db);
   const { results } = await db.prepare(`SELECT s.pid id, s.name, s.n, s.at, s.by, s.edits, p.queue FROM surg_snap s JOIN plans p ON p.id=s.pid WHERE s.day=? AND p.surgN=s.n ORDER BY s.at DESC LIMIT 80`).bind(tehranDay()).all();
   return { ok: true, items: results.map(x => ({ id: x.id, name: x.name, n: x.n, at: x.at, by: x.by, edits: Number(x.edits) || 0, fin: x.queue === 'surgdone' ? 1 : 0 })) }; }
@@ -72,4 +71,3 @@ async function editSurgerySession(db, req, role) {
   req.action = 'surgSave'; req.session = req2.session; req.finish = req2.finish; req.note = 'ویرایش جلسه‌ی ' + n; req._m42dEdit = { n, before: B2 };
   return Object.assign({}, r, { edit: 1 });
 }
-/* routeEarlyActions: the m42d layer was folded into archive/036-arc6.js */

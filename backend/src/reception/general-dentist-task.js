@@ -9,5 +9,3 @@ async function syncGeneralDentistTask(db, id, h, name) { /* folded (step2 batch 
   if (on && (!ex || (Number(ex.done) && ex.note === OFF))) await db.batch([taskIns(db, { id, name: tcut(name || (h && h.name) || '', 120) }, 'gen', tehranDay(), tcut((h && h.genN) || '', 200), tcut((h && h.phone) || '', 30)), bump(db)]);
   else if (!on && ex && !Number(ex.done)) await db.batch([db.prepare('UPDATE tasks SET done=1, doneAt=?, note=? WHERE id=? AND done=0').bind(nowIso(), OFF, ex.id), bump(db)]);
 }
-/* save: the m50a (A) gen-task layer was folded into finance/021-pros2.js (step2 batch 13) */
-/* buildRoleQueue: the m50a (B) owe layer was folded into core/001-core2.js */

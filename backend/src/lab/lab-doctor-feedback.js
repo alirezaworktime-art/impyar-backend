@@ -1,6 +1,6 @@
 /* ---- lf1 (owner, 2026-11-09): «تعامل لابراتوار و پزشک» — the lab-feedback.ir project inside the implant site. The prosthesis doctor (login user «doctor»,
    دکتر سارا رهنما) reports which work of which clinic for which patient has a problem; the lab (user «lab») answers with the root cause; back and forth until
-   the doctor approves. Login = tile «تعامل لابراتوار و پزشک» + username + password; the client sends 'runLabFeedbackOp|<user>|<password>' so these short passwords never
+   the doctor approves. Login = tile «تعامل لابراتوار و پزشک» + username + password; the client sends 'lf|<user>|<password>' so these short passwords never
    match another section. Roles lfdoc / lflab only reach this section; the manager sees everything (read only) and changes the two passwords. ---- */
 const LF_DEF = {}; /* dm1: no built-in passwords */
 const LF_NAME = { lfdoc: 'دکتر سارا رهنما', lflab: 'لابراتوار', lfnazer: 'ناظر' }; /* lfnazer: m20 observer */
@@ -76,7 +76,7 @@ async function runLabFeedbackOp(db, req, role) {
   if (op === 'act' && role === 'lflab') { const c = await getLabFeedbackCase(db, req.id); if (c) { const e = c.thread[c.thread.length - 1]; if (e && e.role === 'lflab') { if (ctx) e.causeTxt = ctx; else delete e.causeTxt; } c.causeTxt = ctx; await saveLabFeedbackCase(db, c); } }
   return r;
 }
-/* lf1 base of runLabFeedbackOp (called only by runLabFeedbackOp) */
+/* lf1 base of lf (called only by lf) */
 async function runLabFeedbackOpCore(db, req, role) {
   await initLabFeedbackTables(db); const op = String(req.op || 'list'), now = nowIso();
   if (role === 'manager' && op !== 'list' && op !== 'img') return { ok: false, error: 'مدیر این بخش را فقط می‌بیند.' };
@@ -147,5 +147,3 @@ async function setLabFeedbackPassword(db, req) {
   PW_CACHE.clear(); return { ok: true };
 }
 /* backups: the export carries both tables; the import (nightly copy to Cloudflare) stores them */
-/* backupAll: lf_case / lf_img folded into finance/021-pros2.js */
-/* importAll: lf_case / lf_img folded into finance/021-pros2.js */

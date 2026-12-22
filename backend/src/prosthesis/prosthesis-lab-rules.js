@@ -59,7 +59,6 @@ async function askDeliveryWithoutLabOrder(db, req) {
   if (n && n.n > 0) return null;
   return { ok: false, error: 'F7NOLAB|برای این بیمار هیچ سفارش لابراتواری ثبت نشده است. پروتز واقعاً تحویل بیمار شد؟ با «بله» مرحله‌ی پروتز «تحویل شد» می‌شود و چکاپ دوره‌ای شروع می‌شود.' };
 }
-/* step2 batch 11: the fix7c no-lab layer of checkPaymentGate was folded into finance/026-fx4.js */
 
 /* W7: a prosthesis-only patient who left before any prosthesis work — tasks close, the case leaves the prosthesis lists; back again → reopened */
 /* a lost prosthesis-only patient (not delivered) — also when fix7a has paused the case on «انصراف» */
@@ -84,4 +83,3 @@ async function syncLostProsthesisPatient(db, id) {
   }
   if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
 }
-/* handle: the fix7c lost-sync layer was folded into core/022-xl3.js */

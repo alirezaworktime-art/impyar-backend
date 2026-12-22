@@ -82,4 +82,3 @@ async function loadOtherClinicPatient(db, id) {
   const pl = await db.prepare('SELECT * FROM oc_plan WHERE pat=? AND st=\'ok\'').bind(r.pat.id).first(); r.plan = pl ? Object.assign(pl, { s: parse(pl.s, {}) || {} }) : null;
   return r;
 }
-/* handleOtherClinics: the oc2 wrapper was folded into other-clinics/032-oc1.js (helper handleOtherClinicPatients) */

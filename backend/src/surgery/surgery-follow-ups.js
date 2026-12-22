@@ -53,6 +53,3 @@ async function isDischargeBlocked(db, o) {
   if (!rx || tehranDay(Date.parse(rx.at)) < sg.lastDay) return true;
   return !!(await checkSurgeryPrescription(db, o));
 }
-/* step2 batch 11: the fix7b defer layers of checkPaymentGate / logPaymentGateAck were folded into finance/026-fx4.js */
-/* handle: the fix7b ack layer was folded into core/022-xl3.js */
-/* buildRoleQueue: the R10 layer was folded into core/001-core2.js */

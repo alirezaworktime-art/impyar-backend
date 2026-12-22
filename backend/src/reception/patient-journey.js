@@ -43,16 +43,12 @@ async function closeMissedTodaySurgeries(db) {
     if (ok) await addPatientJourneyEvent(db, o.id, '', 'جراحی امروز انجام نشد', 'روز ' + a.day + ' «جراحی امروز» داشت ولی به جراح ارجاع نشد؛ کار نوبت‌دهی جراحی برای پذیرش ساخته شد.');
   }
 }
-/* A9: «فکر می‌کند» only for a plan the patient has not signed (or a changed plan waiting for a new signature) — step2 batch 11: folded into checkUndecidedAllowed, finance/026-fx4.js */
 /* undecided (consultant) and «بیمار رفت»: no surgery booking stays open (W10) */
 async function closeSurgeryBookingOfPatient(db, id, lost) {
   const ca = await cancelOpenSurgeryAppointments(db, id, '');
   await db.batch([closeTasks(db, id, lost ? ['book', 'reno', 'impr', 'labready', 'uncover'] : ['book'], lost ? 'انصراف قطعی' : 'بیمار مردد شد'), bump(db)]);
   return ca;
 }
-/* A13: confirming the same plan twice (two tabs, double tap) is not an «edit» — folded into confirm, finance/021-pros2.js (step2 batch 13) */
-/* history titles: folded into EV_CAT, tasks/018-flow4.js */
-/* patientEventTitle: folded into tasks/018-flow4.js */
 /* R4: reception «بیمار رفت» — a patient in the plan doctor's or the consultant's cartable becomes undecided with a phone follow-up tomorrow */
 async function markPatientLeft(db, req, role) {
   if (role !== 'staff' && role !== 'consultant') return { ok: false, error: 'این کار با ورود منشی است.' };
@@ -104,4 +100,3 @@ async function claimIntakeForm(db, req) {
   if (r.plan && (await getRow(db, r.plan))) return { ok: false, error: 'این فرم را همکارتان همین حالا پذیرش کرد؛ بیمار در صف هست.', id: r.plan };
   return { ok: false, error: 'این فرم حذف یا بسته شده است؛ صفحه را تازه کنید.' };
 }
-/* routeEarlyActions: the fix7a layer was folded into archive/036-arc6.js */

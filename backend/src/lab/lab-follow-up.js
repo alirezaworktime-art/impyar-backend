@@ -46,5 +46,4 @@ async function runLabFollowUpOp(db, req, role) {
   }
   return { ok: false, error: 'عملیات ناشناخته' };
 }
-/* routeEarlyActions: the lb1 layer was folded into archive/036-arc6.js */
 

@@ -791,8 +791,8 @@
     "backend/src/finance/payment-gate-steps.js:23 gatedPaymentStepCore",
     "backend/src/prosthesis/prosthesis-lab-rules.js:52 askDeliveryWithoutLabOrder",
     "backend/src/prosthesis/prosthesis-lab-rules.js:57 askDeliveryWithoutLabOrder",
-    "backend/src/prosthesis/prosthesis-path-checks.js:20 askDeliveryWithOpenLab",
-    "backend/src/prosthesis/prosthesis-path-checks.js:25 askDeliveryWithOpenLab",
+    "backend/src/prosthesis/prosthesis-path-checks.js:19 askDeliveryWithOpenLab",
+    "backend/src/prosthesis/prosthesis-path-checks.js:24 askDeliveryWithOpenLab",
     "backend/src/tasks/follow-up-task-tidy.js:54 readStateBeforeAction",
     "backend/src/tasks/follow-up-task-tidy.js:62 tidyAfterAction"
    ]
@@ -3626,15 +3626,15 @@
    ],
    "ops": {
     "list": [
-     "backend/src/inventory/stock-catalog-match.js:7"
+     "backend/src/inventory/stock-catalog-match.js:6"
     ],
     "map": [
-     "backend/src/inventory/stock-catalog-match.js:16",
-     "backend/src/inventory/stock-catalog-match.js:7"
+     "backend/src/inventory/stock-catalog-match.js:15",
+     "backend/src/inventory/stock-catalog-match.js:6"
     ],
     "out": [
-     "backend/src/inventory/stock-catalog-match.js:12",
-     "backend/src/inventory/stock-catalog-match.js:7"
+     "backend/src/inventory/stock-catalog-match.js:11",
+     "backend/src/inventory/stock-catalog-match.js:6"
     ]
    },
    "maps": {
@@ -5291,20 +5291,20 @@
      "backend/src/finance/finance-report-implants.js:19"
     ],
     "ptDel": [
-     "backend/src/archive/deleted-patient-trash.js:47",
+     "backend/src/archive/deleted-patient-trash.js:46",
      "backend/src/finance/finance-report-implants.js:20"
     ],
     "ptInfo": [
-     "backend/src/archive/deleted-patient-trash.js:47",
-     "backend/src/archive/deleted-patient-trash.js:50",
+     "backend/src/archive/deleted-patient-trash.js:46",
+     "backend/src/archive/deleted-patient-trash.js:49",
      "backend/src/finance/finance-report-implants.js:20"
     ],
     "ptRest": [
-     "backend/src/archive/deleted-patient-trash.js:61",
+     "backend/src/archive/deleted-patient-trash.js:60",
      "backend/src/finance/finance-report-implants.js:20"
     ],
     "ptTrash": [
-     "backend/src/archive/deleted-patient-trash.js:45",
+     "backend/src/archive/deleted-patient-trash.js:44",
      "backend/src/finance/finance-report-implants.js:20"
     ]
    },
@@ -6736,7 +6736,7 @@
    "hooksElsewhere": [
     "backend/src/finance/payment-gate-steps.js:22 gatedPaymentStepCore",
     "backend/src/prosthesis/prosthesis-lab-rules.js:53 askDeliveryWithoutLabOrder",
-    "backend/src/prosthesis/prosthesis-path-checks.js:21 askDeliveryWithOpenLab",
+    "backend/src/prosthesis/prosthesis-path-checks.js:20 askDeliveryWithOpenLab",
     "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
    ]
   },
@@ -6780,7 +6780,7 @@
    "hooksElsewhere": [
     "backend/src/finance/payment-gate-steps.js:21 gatedPaymentStepCore",
     "backend/src/prosthesis/prosthesis-lab-rules.js:54 askDeliveryWithoutLabOrder",
-    "backend/src/prosthesis/prosthesis-path-checks.js:22 askDeliveryWithOpenLab",
+    "backend/src/prosthesis/prosthesis-path-checks.js:21 askDeliveryWithOpenLab",
     "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
    ]
   },
@@ -6810,7 +6810,7 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/security/multi-role-accounts.js:15 handleSharedPasswords"
+    "backend/src/security/multi-role-accounts.js:12 handleSharedPasswords"
    ]
   },
   "pwSharedGet": {

@@ -13,7 +13,6 @@ async function listProsthesisWithoutLabOrder(db) {
 }
 /* history: only the newest change of a patient can be undone */
 async function getNewestPatientEvent(db, plan) { return db.prepare(`SELECT id FROM events WHERE plan=? AND undone=0 AND kind<>'evUndo' ORDER BY at DESC, rowid DESC LIMIT 1`).bind(plan).first(); }
-/* undoPatientEvent, events: newest-only undo folded into tasks/018-flow4.js */
 /* delivery while the lab is still making an order: ask first (the reply «F6LAB|n|…» opens a confirmation; «labAck» continues) */
 async function askDeliveryWithOpenLab(db, req) {
   const a = req.action; let plan = '';
@@ -27,4 +26,3 @@ async function askDeliveryWithOpenLab(db, req) {
   const nos = L.map(x => x.no ? '#' + x.no : '').filter(Boolean).join('، ');
   return { ok: false, error: 'F6LAB|' + L.length + '|' + (L.length > 1 ? L.length + ' سفارش لابراتوار' : 'سفارش لابراتوار') + (nos ? ' (' + nos + ')' : '') + ' این بیمار هنوز در دست ساخت است. با ثبت «تحویل شد» این سفارش‌ها بسته می‌شوند.' };
 }
-/* step2 batch 11: the fix6a deliv-ask layer of checkPaymentGate was folded into finance/026-fx4.js */

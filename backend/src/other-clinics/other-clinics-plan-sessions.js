@@ -53,6 +53,4 @@ async function saveOtherClinicPlan(db, req, by, now) {
   else await db.prepare('INSERT INTO oc_plan (id,clinic,pat,s,note,at,by,upd,st) VALUES (?,?,?,?,?,?,?,?,?)').bind(id, c.id, p.id, JSON.stringify(secs), note, now, by, now, 'ok').run();
   return { ok: true, id, pat: p.id, n: Object.keys(secs).length };
 }
-/* handleOtherClinics: the oc3 wrapper was folded into other-clinics/032-oc1.js */
 /* the new table goes with the backup (data.json for the Cloudflare restore) */
-/* backupAll: oc_plan folded into finance/021-pros2.js */

@@ -88,4 +88,3 @@ async function assignLabStep(db, req, s) {
   return { ok: true };
 }
 /* an employee who is switched off no longer holds waiting steps */
-/* userSave: folded into core/003-fix5.js */

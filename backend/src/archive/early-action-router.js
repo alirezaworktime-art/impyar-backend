@@ -17,7 +17,7 @@ async function routeEarlyActions(db, req, role) {
   return r; }
 /* the inner layers (lb1 … fix7a) and the arc6 base: actions answered before the role switch; called only by routeEarlyActions */
 async function routeEarlyActionsCore(db, req, role) {
-  /* lb1: no lab cartable in this version; the runLabFollowUpOp action */
+  /* lb1: no lab cartable in this version; the lb action */
   if (role === 'lab') return { ok: false, error: 'کارتابل لابراتوار در این نسخه نیست.' }; if (req && req.action === 'lb') return runLabFollowUpOp(db, req, role);
   /* m54c (owner, 2026-11-18): handlePatientExtraFields «set» and saveSurgeryExtraFields refused, «get» gives only the closed state */
   { const a = req && req.action;

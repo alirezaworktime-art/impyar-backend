@@ -11,4 +11,3 @@ async function findDuplicatePaperFile(db, req, role) {
     out.nid = (q.results || []).map(r => ({ id: r.id, name: r.name || '', f: r.f == null ? '' : String(r.f) })); }
   return out;
 }
-/* routeEarlyActions: the m51a layer was folded into archive/036-arc6.js */

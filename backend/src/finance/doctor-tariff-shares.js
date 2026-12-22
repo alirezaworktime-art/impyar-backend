@@ -49,4 +49,3 @@ async function rebuildAutomaticInvoices(db, req) { await initDoctorShareTable(db
   for (const v of results) { try { if (!v.plan || String(v.plan).startsWith('x:') || await isCashDayClosed(db, v.day)) { skip++; continue; } await autoWriteExcelDayForm(db, v.plan, v.day, 'خودکار'); done++; } catch (e) { skip++; console.error('m43 apply', e && e.message); } }
   try { FIN_FP = ''; FIN_SYNC_AT = 0; } catch (e) { }
   return { ok: true, done, skip, next: results.length === lim ? results[results.length - 1].id : '' }; }
-/* routeEarlyActions: the m43c layer was folded into archive/036-arc6.js */

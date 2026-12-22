@@ -57,7 +57,7 @@ async function handleOtherClinics(db, req) {
   const r = await handleOtherClinicPatients.apply(this, arguments);
   if (r && r.ok && op === 'load') { r.secs = OC3_SECS; r.pros = OC3_PROS; }
   return r; }
-/* oc2 (owner, 2026-11-05): per-patient treatment of the other clinics (pats / pat / session / pros / sesDel / prosDel, guarded del / undel, load extras); called only by handleOtherClinics */
+/* oc2 (owner, 2026-11-05): per-patient treatment of the other clinics (pats / pat / session / pros / sesDel / prosDel, guarded del / undel, load extras); called only by oc */
 async function handleOtherClinicPatients(db, req) { /* the route already gates oclin/accountant and calls handleOtherClinics(db, req); the role is on req._role */
   await initOtherClinicPatientTables(db); const op = String(req.op || ''), role = req._role || '', by = req._user ? req._user.name : (role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش'), now = nowIso();
   if (op === 'pats') { const cl = String(req.clinic || ''), q = tcut(String(req.q || '').trim(), 40); const R = (await db.prepare(`SELECT p.*, (SELECT COUNT(*) FROM oc_ses s WHERE s.pat=p.id AND s.st='ok') ns, (SELECT stage FROM oc_pros r WHERE r.pat=p.id AND r.st='ok' ORDER BY r.at DESC LIMIT 1) stage FROM oc_pat p WHERE p.st='ok'${cl ? ' AND p.clinic=?' : ''}${q ? ' AND p.name LIKE ?' : ''} ORDER BY p.upd DESC LIMIT 300`).bind(...[cl, q ? '%' + q + '%' : ''].filter(Boolean)).all()).results; return { ok: true, pats: R, ps: OC2_PS, g: OC2_G.map(g => [g, OC2_GN[g]]) }; }

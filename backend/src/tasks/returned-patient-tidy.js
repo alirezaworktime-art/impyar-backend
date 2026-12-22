@@ -3,4 +3,3 @@ async function tidyReturnedPatient(db, id) { const o = await getRow(db, String(i
   await db.batch([db.prepare("UPDATE tasks SET done=1, doneAt=?, note='بیمار برگشت' WHERE plan=? AND kind='paylost' AND done=0").bind(nowIso(), o.id), bump(db)]);
   const rf = await db.prepare("SELECT COALESCE(SUM(amount),0) s FROM refunds WHERE plan=? AND st='open'").bind(o.id).first();
   if (rf && Number(rf.s) > 0) await addCollectionTask(db, o.id, 'بیمار برگشته ولی استرداد باز ' + Number(rf.s) + ' تومان دارد؛ حسابداری استرداد را لغو کند یا بپردازد'); }
-/* handle: the dm5 layer was folded into core/022-xl3.js */

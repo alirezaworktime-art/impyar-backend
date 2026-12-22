@@ -1,4 +1,3 @@
-/* step2 batch 11: the fix6b A4 version-tag layer of applyMoneyVisibility was folded into finance/026-fx4.js */
 /* A2: plans confirmed before fix6b — a rounding gap of up to 1,000,000 toman does not stop surgery / discharge (step2 batch 11: folded into paymentShortageForStep, finance/026-fx4.js) */
 /* A7: stocked fixtures that the surgery catalog never reaches; map them (rename / merge) or mark them «خارج از فهرست» */
 const FX6_INVX = 'fx6b:invx';

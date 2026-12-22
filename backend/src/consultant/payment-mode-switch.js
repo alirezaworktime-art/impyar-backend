@@ -31,4 +31,3 @@ async function switchPlanPaymentMode(db, req, role) {
     db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, now, who, role, 'm50PayMode', 'fin', mode === 'cash' ? 'روش پرداخت: نقدی کامل با تخفیف' : 'روش پرداخت: برگشت به شرایط طرح', tcut('جمع طرح از ' + old + ' به ' + total, 300)), bump(db)]);
   return { ok: true, mode, total };
 }
-/* routeEarlyActions: the m50b layer was folded into archive/036-arc6.js */

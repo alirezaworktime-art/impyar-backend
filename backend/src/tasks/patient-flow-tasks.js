@@ -47,7 +47,6 @@ async function refreshPatientFlowTasks(db) {
   if (ch) await db.batch([bump(db)]);
   }
 }
-/* buildRoleQueue: the m53a tick layer was folded into core/001-core2.js */
 /* (3) */
 const m53Teeth = (a, b) => [...new Set(String(a || '').split(',').concat(String(b || '').split(',')).filter(Boolean))].join(',');
 async function holdImpressionTask(db, id) {

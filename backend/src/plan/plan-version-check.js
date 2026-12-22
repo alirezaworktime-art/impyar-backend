@@ -15,7 +15,6 @@ async function checkPlanVersion(db, rec) {
   if (od.fx6b && rec.data.fx6b === undefined) rec.data.fx6b = od.fx6b;
   return { row, sgd: sgd === 'zero' ? 'zero' : '' };
 }
-/* save, confirm: the A4 / A2 / A3 wrapper layers were folded into finance/021-pros2.js (step2 batch 13) */
 /* A3: the consultant said the new plan already contains the earlier surgery difference */
 async function clearSurgeryDifference(db, id, req) {
   const o = await getRow(db, String(id || '')); if (!o) return; const sg = parse(o.surg, null); if (!sg || !Number(sg.diff)) return;

@@ -9,6 +9,5 @@ async function isLabOrderReferredTo(db, me, lid) { if (!lid) return false;
 function hideLabMoneyFields(d) { if (!d || typeof d !== 'object') return d; const o = {}; for (const k of Object.keys(d)) if (!/^(acct|acctName|pay|price|cost|inv|fac|plist|disc)/.test(k)) o[k] = d[k]; return o; }
 const m40Log = L => (Array.isArray(L) ? L : []).filter(e => !/تومان|مبلغ|قیمت|فاکتور|صورت.?حساب|تعرفه/.test(JSON.stringify(e)));
 async function getPlainLabEmployee(db, req) { if (!req || req._role !== 'lab') return null; const me = await getLabActor(db, req); return m40Plain(me) ? me : null; }
-/* handle: the m40 work-list layer was folded into core/022-xl3.js */
 /* the rest of the lab operations */
 const M40_OPS = { perf: 1, seen: 1 };
