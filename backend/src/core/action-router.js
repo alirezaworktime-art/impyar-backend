@@ -1,5 +1,5 @@
-/* the base (xl3) router; called only by handle */
-async function handleCore(req, env) {
+/* backup / import / patient-page actions, then login and the role gates, then the action itself; called only by handle, which adds the steps before and after */
+async function authorizeAndRouteAction(req, env) {
   const db = env.DB;
   await init(db);
   if (req.action === 'backup') {
@@ -81,7 +81,7 @@ async function handleCore(req, env) {
     case 'fxFile': return savePatientFileNumber(db, req, role);
     case 'fxNote': return req.op === 'add' ? once(db, req.sendId, () => handlePatientNote(db, req, role), 'fxNote') : handlePatientNote(db, req, role);
     case 'fx5SurgCancel': return once(db, req.sendId, () => cancelSurgeryDay(db, req, role), 'fx5SurgCancel');
-    case 'fxArc': { if (req.id) { const c = await checkArchiveMoneyEdit(db, req, role); if (c && c.error) return { ok: false, error: c.error }; req._arcSame = !!(c && !c.changed); const r = await savePaperFileWithStock(db, req, role); if (r && r.ok && c && c.changed) r.money = c.txt; return r; } return once(db, req.sendId, () => savePaperFileWithStock(db, req, role), 'fxArc'); }
+    case 'fxArc': { if (req.id) { const c = await checkArchiveMoneyEdit(db, req, role); if (c && c.error) return { ok: false, error: c.error }; req._arcSame = !!(c && !c.changed); const r = await saveFirstFormPaperFile(db, req, role); if (r && r.ok && c && c.changed) r.money = c.txt; return r; } return once(db, req.sendId, () => saveFirstFormPaperFile(db, req, role), 'fxArc'); }
     case 'settings': return req.settings && typeof req.settings === 'object' && role !== 'doctor' ? setSettings(db, req.settings, role) /* fx3: the manager edits the settings too */ : { ok: true, settings: await settings(db) };
     case 'toSurgery': return toSurgery(db, req.id);
     case 'taskDone': if (role === 'surgery' || role === 'doctor') { /* fix6b A5 */ const tk = await db.prepare('SELECT kind FROM tasks WHERE id=?').bind(String(req.id || '')).first(); if (!tk || !['numb', 'week', 'suture', 'uncover'].includes(tk.kind)) return { ok: false, error: role === 'doctor' ? 'این کار با پذیرش یا مشاور است؛ با ورود پزشک طرح درمان بسته نمی‌شود.' : 'این کار با ورود دستیار جراحی ممکن نیست.' }; } return taskDone(db, req);

@@ -13,7 +13,7 @@
 // or a copy of --db), one server per role (ports --port+1.., killed at the end). The role passwords are the test passwords
 // of tests/ex.mjs (the PW export is imported on its own, without starting ex.mjs's server/Chrome; never printed); they
 // are stored in kv exactly as ex.mjs does. For every action of contract/api.json a minimal request {action, password}
-// is sent. A reply {ok:false} whose error is one of the role-gate texts of handle() (core/022-xl3.js, after login and
+// is sent. A reply {ok:false} whose error is one of the role-gate texts of handle() (authorizeAndRouteAction in core/action-router.js, after login and
 // before routeEarlyActions) = DENIED; anything else (ok, validation error, server error, 'auth' of backup/import keys) = ALLOWED.
 // Handler-internal role checks after the gate (finHandle, m43, surgEdit…) count as ALLOWED here, except finHandle's
 // manager-write refusal, which uses the very same text as the manager gate. Money is never touched outside the temp copy.

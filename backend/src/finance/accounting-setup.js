@@ -33,15 +33,15 @@ const nAmt = v => Math.max(-1e14, Math.min(1e14, Math.round(Number(String(v ?? '
 const pAmt = v => Math.max(0, nAmt(v));
 const normN = s => String(s || '').replace(/دکتر|^د\.|د\./g, '').replace(/[\s‌.]/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
 let FIN_INIT = false;
+/* makes the accounting ready to use: tables and first rows, then the temporary prosthesis services */
 async function finInit(db) {
-  const r = await finInitCore(db);
-  /* m43d: temporary prosthesis services «روکش موقت Essix» / «روکش موقت دنچر» (once per process; tried again after an error) */
+  await createFinanceTables(db);
+  /* temporary prosthesis services «روکش موقت Essix» / «روکش موقت دنچر» (once per process; tried again after an error) */
   if (!M43D_READY) { M43D_READY = true; try { const s = await settings(db), P = (s && s.prices) || {}, tmp = await db.prepare(`SELECT ord FROM fin_svc WHERE name=?`).bind(M1_ARC_NM.tmp).first(), ord = (tmp && Number(tmp.ord)) || 900;
     await db.batch([['svm43es', M43D_ES, 'tmp_es'], ['svm43dn', M43D_DN, 'tmp_dn']].map(([id, n, k]) => db.prepare('INSERT OR IGNORE INTO fin_svc (id,name,cat,price,rule,ord,active) SELECT ?,?,?,?,?,?,1 WHERE NOT EXISTS (SELECT 1 FROM fin_svc WHERE name=?)').bind(id, n, 'p', m14N((P[k] || {}).price) || 0, 'doctor', ord, n))); } catch (e) { M43D_READY = false; console.error('m43d init', e && e.message); } }
-  return r;
 }
-/* finInit's own tables and seed (called only by finInit) */
-async function finInitCore(db) {
+/* creates the accounting tables and, in an empty database, their first rows (once per process) */
+async function createFinanceTables(db) {
   if (FIN_INIT) return; FIN_INIT = true;
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS fin_acc (code TEXT PRIMARY KEY, name TEXT, type TEXT, parent TEXT, sys INTEGER DEFAULT 0, active INTEGER DEFAULT 1)`),

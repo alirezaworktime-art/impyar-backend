@@ -38,7 +38,7 @@ async function getSimpleAccountingReport(db, req, role) {
   const [py, ex, pl, pa] = await db.batch([
     db.prepare(`SELECT kind, amount, st, due, at FROM pays WHERE (kind<>'chq' AND at>=? AND at<?) OR (kind='chq' AND due>=? AND due<=?)`).bind(a, b, from, to),
     db.prepare(`SELECT cat, amount FROM exp WHERE del=0 AND day>=? AND day<=?`).bind(from, to),
-    db.prepare('SELECT 1 WHERE 0'), db.prepare('SELECT 1 WHERE 0')]); /* perf2: these two results were never used */
+    db.prepare('SELECT 1 WHERE 0'), db.prepare('SELECT 1 WHERE 0')]); /* perf2: empty on purpose; nothing is read from the last two results */
   const inc = { cash: 0, card: 0, chq: 0, chqWait: 0, chqBounce: 0 };
   for (const p of py.results) { const v = Number(p.amount) || 0; if (p.st === 'del') continue; if (p.kind === 'arc') { inc.arc = (inc.arc || 0) + (p.st === 'ok' ? v : 0); continue; } /* fix6b A6 */ if (p.kind === 'chq') { if (p.st === 'ok') inc.chq += v; else if (p.st === 'bounce') inc.chqBounce += v; else inc.chqWait += v; } else if (p.st === 'ok') inc[p.kind === 'card' ? 'card' : 'cash'] += v; }
   const exp = {}; for (const e of ex.results) exp[e.cat] = (exp[e.cat] || 0) + e.amount;

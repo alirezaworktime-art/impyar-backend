@@ -2,21 +2,21 @@
 const FX3_G = { toSurgery: 1, discharge: 1, prosSet: 1, prosSess: 1, apptSet: 1, sendDoc: 1 }; /* sendDoc: fx5 sendDoc gate */
 const FX3_SL = { surg: 'ارجاع به جراحی', dis: 'ترخیص', deliv: 'تحویل پروتز' };
 const FX3_OPEN = pr => pr && pr.stage && !['done', 'tmpd', 'heal', 'tmpx', 'fail', 'pause'].includes(pr.stage);
-/* gatedPaymentStep — folded (step2 batch 6): gatedPaymentStepCore (the fx3 base: which payment-gated step this request is) → fix7a A12 → fix7b A5 / W1 */
+/* the payment-gated step of this request, or null when there is none or the step cannot happen anyway */
 async function gatedPaymentStep(db, req) {
-  const n = await gatedPaymentStepCore(db, req);
-  /* fix7a A12: the payment question is not asked when the referral itself is impossible (lost, prosthesis-only, not confirmed, still in a cartable) */
+  const n = await findPaymentStepOfRequest(db, req);
+  /* the payment question is not asked when the referral itself is impossible (lost, prosthesis-only, not confirmed, still in a cartable) */
   if (n && n.step === 'surg') { const o = n.o || await getRow(db, n.id);
     if (!o || o.queue === 'lost' || fx7aPOnly(o) || !fx7aConf(o) || FX7A_CART.includes(o.queue || '') || o.queue === 'undecided') return null; }
-  /* fix7b A5 / W1: the payment gate asks only for a step that can happen */
+  /* the payment gate asks only for a step that can happen */
   if (!n) return n;
   try { if (n.step === 'surg' || n.step === 'dis') { const o = n.o || await getRow(db, n.id); if (!o) return null; if (n.step === 'surg' ? isSurgeryReferralBlocked(o) : await isDischargeBlocked(db, o)) return null; } } catch (e) { console.error('fix7b step', e && e.message); }
   return n;
 }
-/* the fx3 base step (only gatedPaymentStep calls it) */
-async function gatedPaymentStepCore(db, req) {
+/* which payment-gated step the action asks for: surgery, discharge or prosthesis delivery (null: none) */
+async function findPaymentStepOfRequest(db, req) {
   const a = req.action, id = String(req.id || '');
-  if (a === 'toSurgery' || (a === 'sendDoc' && req.kind === 'surg' && id)) return { id, step: 'surg' }; /* fx5 */
+  if (a === 'toSurgery' || (a === 'sendDoc' && req.kind === 'surg' && id)) return { id, step: 'surg' };
   if (a === 'discharge') return { id, step: 'dis' };
   if (a === 'prosSet') return req.stage === 'done' ? { id, step: 'deliv' } : null;
   if (a === 'prosSess') { if (req.work !== 'deliv') return null; const o = await getRow(db, id); return o && FX3_OPEN(parse(o.pros, null)) ? { id, step: 'deliv', o } : null; }

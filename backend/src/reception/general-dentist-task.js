@@ -1,7 +1,7 @@
 /* ---------- m50a (owner, 2026-11-18):
    (A) a plan saved with h.gen («بیمار نیاز به مشاوره‌ی دندانپزشک عمومی دارد») makes one reception task of kind «gen» (once per file); unticking closes an open one;
    (B) reception queue: a patient waiting for discharge (surgery done, not discharged) carries «owe» = what the discharge gate still asks for (paymentShortageForStep step dis). ---------- */
-async function syncGeneralDentistTask(db, id, h, name) { /* folded (step2 batch 6): m50b → m50a */
+async function syncGeneralDentistTask(db, id, h, name) {
   /* m50b: «ارجاع به پزشک دیگر» (h.rdoc, h.rdocN): reception gets the same task as for the general-dentist visit; the text says what it is (works on a copy of h) */
   h = Object.assign({}, h || {});
   if (h.rdoc) { const rd = 'ارجاع به پزشک دیگر' + (h.rdocN ? ': ' + tcut(h.rdocN, 80) : ''); h.genN = [h.gen ? 'ویزیت دندانپزشک عمومی' + (h.genN ? ' (' + tcut(h.genN, 80) + ')' : '') : '', rd].filter(Boolean).join(' · '); h.gen = 1; }

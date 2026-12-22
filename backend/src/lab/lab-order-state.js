@@ -1,8 +1,8 @@
-/* labSet: change of an order state. Layers folded in run order (outer first): m40, m36, m23 (2)+(3), m22 (5), lab8; then labSetPros (fix7c) → labSetCore (the base). */
+/* labSet: change of an order state: checks and events here, the effect on the prosthesis stage in labSetPros, the state itself in changeLabOrderState */
 async function labSet(db, req, role) {
   /* m40 (owner, 2026-11-17): not for a plain lab employee when called directly (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
   if (req && !req._m40in && await getPlainLabEmployee(db, req)) return M40_NO;
-  /* m23 (owner, 2026-11-13): (2) «اصلاح» on an order the lab has not started is an edit of the order, not a return; (3) a delivery date in the past only with a confirmation */
+  /* m23 (owner, 2026-11-13): «اصلاح» on an order the lab has not started is an edit of the order, not a return; a delivery date in the past only with a confirmation */
   if (req && role !== 'lab') { let l0 = null; try { l0 = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); } catch (e) { }
     if (l0 && isDay(req.due) && req.due !== l0.due) { const e = m23DuePast(req); if (e) return e; }
     if (l0 && req.st === 'redo' && (l0.st === 'new' || l0.st === 'recv') && !(await l2Steps(db, l0.id)).length) { /* the lab has not touched it: edit, not a return */
@@ -14,13 +14,13 @@ async function labSet(db, req, role) {
       await db.batch([db.prepare('UPDATE labs SET data=?, log=?, upd=?, due=? WHERE id=?').bind(JSON.stringify(d), JSON.stringify(log.slice(-80)), now, isDay(req.due) ? req.due : l0.due, l0.id), lbump(db), bump(db)]);
       req.st = ''; req.note = 'اصلاح پیش از شروع لابراتوار: ' + note;
       return { ok: true, edit0: 1 }; } }
-  /* m22 (owner, 2026-11-13): (5) lab ↔ prosthesis — the order before the change */
+  /* the order before the change, for the prosthesis step below */
   let l22 = null; try { l22 = await db.prepare('SELECT id, plan, st, data FROM labs WHERE id=?').bind(String((req && req.lid) || '')).first(); } catch (e) { }
   /* lab8 (owner, 2026-11-04): the status change goes to «نظارت» */
   const l8 = await db.prepare('SELECT st FROM labs WHERE id=?').bind(String(req.lid || '')).first();
-  const r = await labSetPros.apply(this, arguments);
+  const r = await labSetPros(db, req, role);
   if (r && r.ok && l8 && req.st && req.st !== l8.st) { const A = { ready: 'send', redo: 'clientRedo', done: 'deliv', cancel: 'cancel', new: 'reopenClin' }[req.st]; if (A) await addLabEvent(db, req, req.lid, A, { detail: tcut(req.note, 300) }); }
-  /* m22 (5): cancelling the only order; sending a ready order back to «جدید» */
+  /* m22 (owner, 2026-11-13): cancelling the only order; sending a ready order back to «جدید» */
   try { if (r && r.ok && l22 && l22.plan && role !== 'lab' && req.st && req.st !== l22.st && (req.st === 'cancel' || req.st === 'new')) {
     const o = await getRow(db, l22.plan), pr = o ? parse(o.pros, null) : null;
     if (o && pr && pr.stage && !['done', 'fail', 'pause'].includes(pr.stage)) { const now = nowIso(), by = tcut(req.by, 60) || '', ops = [];
@@ -37,13 +37,13 @@ async function labSet(db, req, role) {
   if (r && r.ok && role === 'lab' && req && req.st === 'ready') { try { const me = await getLabActor(db, req); await db.prepare(`UPDATE lab_step SET done_by=?, done_name=?, done_at=? WHERE lab=? AND done_by='system' AND st='done' AND note='بدون پذیرش'`).bind(me.id || 'shared', me.name || 'لابراتوار', nowIso(), String(req.lid || '')).run(); } catch (e) { } }
   return r;
 }
-/* fix7c A2 temporary, A4 the lab's own work, A5 return / cancel, B2 next piece while a test decision is pending, W9 off-path stage (used only by labSet) */
+/* corrects the prosthesis stage and tasks after the change: a temporary, the lab's own work, return / cancel, the next piece while a test decision is pending, a stage off the path */
 async function labSetPros(db, req, role) {
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first();
-  if (!l || !l.plan) return labSetCore.apply(this, arguments);
+  if (!l || !l.plan) return changeLabOrderState(db, req, role);
   const d = parse(l.data, {}) || {}, o0 = await getRow(db, l.plan), p0s = o0 ? o0.pros : null, p0 = parse(p0s, null), t0 = nowIso();
   const st = LAB_ST.includes(req.st) ? req.st : '', changed = !!st && st !== l.st;
-  const r = await labSetCore.apply(this, arguments);
+  const r = await changeLabOrderState(db, req, role);
   if (!r || r.ok === false || !changed || !o0) return r;
   const o1 = await getRow(db, l.plan), p1 = parse(o1 && o1.pros, null), ops = [];
   if (d.byLab) { /* the lab's own work never moves the clinic's prosthesis */
@@ -66,8 +66,8 @@ async function labSetPros(db, req, role) {
   if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
   return r;
 }
-/* the base state change (used only by labSetPros) */
-async function labSetCore(db, req, role) {
+/* change the state of the order and move the prosthesis stage with it */
+async function changeLabOrderState(db, req, role) {
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first();
   if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
   const st = LAB_ST.includes(req.st) ? req.st : '';
@@ -78,7 +78,7 @@ async function labSetCore(db, req, role) {
   const note = tcut(req.note, 500);
   if (!st && !note) return { ok: true };
   if (role === 'lab' && (st === 'recv' || st === 'making')) return { ok: false, error: 'برای شروع کار از «دریافت و شروع کار» استفاده کنید.' };
-  if (role === 'lab' && st === 'ready' && l.st !== 'making') return { ok: false, error: 'این کار در حال ساخت نیست؛ برای کار برگشتی اول «دریافت و شروع کار» را بزنید.' }; /* sec8 L3 */
+  if (role === 'lab' && st === 'ready' && l.st !== 'making') return { ok: false, error: 'این کار در حال ساخت نیست؛ برای کار برگشتی اول «دریافت و شروع کار» را بزنید.' };
   if (role === 'lab' && st === 'ready') { const S = await l2Steps(db, l.id), me = await getLabActor(db, req); if (!S.length) return { ok: false, error: 'اول «دریافت و شروع کار» را بزنید.' }; if (!me.recep && !me.sup) return { ok: false, error: 'ارسال با حساب پذیرش یا سرپرست لابراتوار است.' }; if (!S.every(l2Done) && !me.sup) return { ok: false, error: 'همه‌ی مراحل ساخت هنوز انجام نشده است.' }; }
   if (st === 'redo' && role !== 'lab' && changed) { await (await recordLabReturn(db, l, 'client_return', await l2Steps(db, l.id), null, note, req.by)).run(); }
   const now = nowIso(), log = parse(l.log, []);

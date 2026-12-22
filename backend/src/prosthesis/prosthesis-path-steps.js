@@ -14,19 +14,13 @@ const pr2Path = t => PR2_PATH[PR2_TYPES.includes(t) ? t : 'fix'];
 const pr2L = s => EV_PR[s] || s;
 const pr2N = n => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
 const pr2J = d => { try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' }).format(new Date(d + 'T12:00:00Z')); } catch (e) { return d; } };
-/* nextProsthesisStep: fix6a around nextProsthesisStepCore = the base. after an approved (or skipped) test the next piece is always made by the lab */
+/* the step after a stage on the path; a «lab» step carries what the lab builds next. After an approved (or skipped) test the next piece is always made by the lab */
 function nextProsthesisStep(t, st) {
-  const n = nextProsthesisStepCore(t, st);
-  if (!n || !PR2_TEST.includes(st) || n.st === 'lab' || n.st === 'done') return n;
-  const P = pr2Path(t); let j = P.indexOf(st) + 1;
-  while (j < P.length - 1 && (P[j] === 'lab' || (F6_DEFSKIP[t] || []).includes(P[j]))) j++;
-  return { st: 'lab', for: P[j] };
-}
-// the step after a stage on the path; a following «lab» carries what the lab builds next (optional steps skipped by default)
-function nextProsthesisStepCore(t, st) {
   const P = pr2Path(t), i = P.indexOf(st); if (i < 0) return null;
-  const n = P[i + 1]; if (n !== 'lab') return { st: n };
-  let j = i + 2; while (j < P.length - 1 && (PR2_OPT[t] || []).includes(P[j])) j++;
+  const n = P[i + 1];
+  if (n === 'lab') { let j = i + 2; while (j < P.length - 1 && (PR2_OPT[t] || []).includes(P[j])) j++; return { st: 'lab', for: P[j] }; } /* optional steps are skipped by default */
+  if (!PR2_TEST.includes(st) || n === 'done') return { st: n };
+  let j = i + 1; while (j < P.length - 1 && (P[j] === 'lab' || (F6_DEFSKIP[t] || []).includes(P[j]))) j++;
   return { st: 'lab', for: P[j] };
 }
 function detectProsthesisType(o, ses) {

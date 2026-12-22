@@ -54,25 +54,20 @@ async function savePatientFileNumber(db, req, role) {
 }
 /* nt2: the recipients a note can be addressed to (also paper-file notes, a10Msgs) */
 const NT2_K = ['surg', 'unc', 'pros', 'lab', 'plan', 'cons', 'staff'];
+/* the notes of a patient: op = list / add / edit / del */
 async function handlePatientNote(db, req, role) {
   /* pk3: the lab writes notes at stage «لابراتوار» and may change / delete only its own notes */
   if (role === 'lab') { const op = String((req && req.op) || 'list');
     if (op === 'add' || op === 'edit') { req.stage = 'lab'; if (!tcut(String(req.author || '').trim(), 60)) req.author = tcut(req.by, 60) || 'لابراتوار'; }
     if (op === 'edit' || op === 'del') { const n = await db.prepare('SELECT role FROM fx_note WHERE id=? AND del=0').bind(tcut(req.nid, 60)).first(); if (!n) return { ok: false, error: 'این توضیح پیدا نشد.' }; if (n.role !== 'lab') return { ok: false, error: 'لابراتوار فقط توضیح‌های خودش را می‌تواند تغییر دهد.' }; } }
-  /* nt2: writer required on add / edit; writer + recipients stored after the note is saved */
+  /* writer required on add / edit; writer + recipients are stored right after the note itself */
   const op = String((req && req.op) || 'list');
   if (op === 'add' || op === 'edit') { if (!tcut(String(req.author || '').trim(), 60)) return { ok: false, error: 'نویسنده‌ی توضیح را بنویسید.' }; }
-  const r = await handlePatientNoteCore(db, req, role);
-  if (r && r.ok && r.nid && (op === 'add' || op === 'edit')) {
+  const saveWriterAndRecipients = nid => {
     const to = [...new Set((Array.isArray(req.to) ? req.to : []).map(String).filter(k => NT2_K.includes(k)))];
-    await db.prepare('UPDATE fx_note SET author=?, tos=? WHERE id=?').bind(tcut(String(req.author || '').trim(), 60), JSON.stringify(to), r.nid).run();
-  }
-  return r;
-}
-/* fx1 base of handlePatientNote (called only by handlePatientNote) */
-async function handlePatientNoteCore(db, req, role) {
+    return db.prepare('UPDATE fx_note SET author=?, tos=? WHERE id=?').bind(tcut(String(req.author || '').trim(), 60), JSON.stringify(to), nid).run();
+  };
   await initPatientNotesTable(db);
-  const op = String(req.op || 'list');
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   if (op === 'list') { const t = await db.prepare('SELECT kind, done FROM tasks WHERE plan=?').bind(o.id).all(); return { ok: true, notes: await fxNotes(db, o.id), stage: currentNoteStage(o, t.results) }; }
   if (!FX_W[role]) return { ok: false, error: 'با این ورود فقط می‌توانید توضیحات را ببینید.' };
@@ -89,11 +84,13 @@ async function handlePatientNoteCore(db, req, role) {
   if (op === 'add') {
     const id = uuid();
     await db.prepare('INSERT INTO fx_note (id,plan,at,stage,role,by,kind,text,img,upd,updBy,del) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)').bind(id, o.id, now, stage, role, who, kind, text, img, '', '').run();
+    await saveWriterAndRecipients(id);
     return { ok: true, id: o.id, nid: id, stage };
   }
   if (op === 'edit') {
     const n = await db.prepare('SELECT id FROM fx_note WHERE id=? AND plan=? AND del=0').bind(tcut(req.nid, 60), o.id).first(); if (!n) return { ok: false, error: 'این توضیح پیدا نشد.' };
     await db.prepare('UPDATE fx_note SET stage=?, kind=?, text=?, img=?, upd=?, updBy=? WHERE id=?').bind(stage, kind, text, img, now, who, n.id).run();
+    await saveWriterAndRecipients(n.id);
     return { ok: true, id: o.id, nid: n.id, stage };
   }
   return { ok: false, error: 'درخواست نامعتبر' };

@@ -1,4 +1,4 @@
-async function savePaperFileFirstForm(db, req, role) {
+async function writeFirstFormPaperFile(db, req, role) {
   if (role !== 'staff' && role !== 'consultant') return { ok: false, error: 'پرونده‌ی کاغذی را پذیرش (منشی) یا مشاور وارد می‌کند.' };
   const a = req.arc && typeof req.arc === 'object' ? req.arc : {}, who = tcut(req.by, 60) || '', now = nowIso(), td = tehranDay();
   const h = { name: tcut(a.name, 200), phone: tcut(fxNum(a.phone), 30), nid: tcut(fxNum(a.nid), 30), age: tcut(fxNum(a.age), 10), city: tcut(a.city, 60), doc: tcut(a.doc, 80), file: fxNum(a.file) };

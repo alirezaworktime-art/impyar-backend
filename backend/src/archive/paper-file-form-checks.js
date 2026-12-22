@@ -13,7 +13,8 @@ const a6Amt = v => Math.max(0, Math.min(1e12, parseInt(fxNum(v == null ? '' : v)
 const a6G = b => { b = String(b || ''); return /root|روت/i.test(b) ? 'rt' : /jd/i.test(b) ? 'it' : /avita|اویتا|آویتا/i.test(b) ? 'ir' : /stra?uman|اشترومن|استرومن/i.test(b) ? 'sw' : b ? 'ko' : ''; };
 const a6Ph = v => String(v || '').replace(/[^\d]/g, '').slice(-10);
 const M43D_J = ['U', 'L', 'B']; /* m43d: jaws */
-function checkPaperFileLinesCore(L, td) {
+/* checks and cleans the treatment lines of a paper file: { lines } or { err, line } */
+function checkPaperFileLines(L, td) {
   if (!Array.isArray(L)) return { err: 'فهرست درمان‌ها نامعتبر است.' };
   if (L.length > 300) return { err: 'تعداد درمان‌ها بیش از حد است (حداکثر ۳۰۰).' };
   const out = [], seen = {};
@@ -33,12 +34,20 @@ function checkPaperFileLinesCore(L, td) {
     const imp = {}; if ((x.k === 'imp' || x.k === 'sub' || x.k === 'reimp') && x.imp && typeof x.imp === 'object') teeth.forEach(t => { const m = x.imp[t]; if (m && typeof m === 'object') imp[t] = { b: tcut(m.b, 60), d: tcut(fxNum(m.d), 8), l: tcut(fxNum(m.l), 8) }; });
     out.push(Object.assign({ id, k: x.k, day, doc, teeth, n, price, amt: n * price, sut: ['no', 'abs', 'non'].includes(x.sut) ? x.sut : '', ds: cleanPaperLineDiscount(x.ds), txt: nm, note: tcut(x.note, 200), imp }, scan ? { scan } : {}, paperLineExtraFields(x)));
   }
-  const r = { lines: out };
   /* m43d (owner, 2026-11-17): Essix / denture temporaries are counted by jaw (scan U / L / B); the Essix step of «مراحل پروتز» keeps its jaw */
-  try { if (r && Array.isArray(r.lines) && Array.isArray(L) && r.lines.length === L.length) r.lines.forEach((o, i) => { const x = L[i] || {};
+  try { out.forEach((o, i) => { const x = L[i] || {};
     if (o.k === 'esx' || o.k === 'dnt') { o.scan = M43D_J.includes(x.scan) ? x.scan : 'U'; o.n = o.scan === 'B' ? 2 : 1; o.amt = o.n * o.price; o.teeth = []; }
     else if (o.k === 'pros' && o.ty === 'essix' && M43D_J.includes(x.scan)) o.scan = x.scan; }); } catch (e) { console.error('m43d lines', e && e.message); }
-  return r;
+  out.forEach((o, i) => { const x = L[i]; if (!x) return;
+    /* «فیل اولیه»: the flag per tooth; the failed implants of a session can carry their own tariff (fp) */
+    if ((o.k === 'imp' || o.k === 'sub' || o.k === 'reimp') && x.imp && typeof x.imp === 'object') { let nf = 0; o.teeth.forEach(t => { const m = x.imp[t]; if (m && m.f && o.imp[t]) { o.imp[t].f = 1; nf++; } });
+      if (nf && x.fp !== undefined && x.fp !== null && x.fp !== '') { o.fp = a6Amt(x.fp); o.amt = (o.n - nf) * o.price + nf * o.fp; } }
+    if (!M2_AX[o.k]) return;
+    if (x.imp && typeof x.imp === 'object') o.imp = Object.fromEntries(o.teeth.map(t => { const m = x.imp[t]; return m && typeof m === 'object' ? [t, Object.assign({ b: tcut(m.b, 60), d: tcut(fxNum(m.d), 8), l: tcut(fxNum(m.l), 8) }, m.f ? { f: 1 } : {})] : null; }).filter(Boolean));
+    if (o.k === 'ovd' && o.teeth.length) { const j = new Set(o.teeth.map(t => t.slice(0, 1))).size || 1; o.n = j; o.amt = o.n * o.price; } });
+  /* m29: an «ifail» line (فیلد شدن ایمپلنت) costs nothing, keeps no ds / sut, and keeps «کاشت مجدد N ماه بعد» (rm, 1–24) */
+  try { out.forEach((o, i) => { if (o.k !== 'ifail') return; const x = L[i] || {}; o.price = 0; o.amt = 0; delete o.ds; delete o.sut; const m = parseInt(fxNum(x.rm == null ? '' : x.rm), 10); if (m >= 1 && m <= 24) o.rm = m; }); } catch (e) { console.error('m29 lines', e && e.message); }
+  return { lines: out };
 }
 function checkPaperFileDiscount(dq, cost) {
   const one = p => { p = p && typeof p === 'object' ? p : {}; const m = p.m === 'p' ? 'p' : 'a'; if (m === 'p') { const v = Math.max(0, Math.min(100, Number(fxNum(p.v).replace(/[^\d.]/g, '')) || 0)); return { m, v, amt: Math.round(cost * v / 100) }; } const v = a6Amt(p.v); return { m, v, amt: v }; };

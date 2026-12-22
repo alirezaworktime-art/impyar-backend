@@ -1,22 +1,21 @@
-async function queueAdd(db, p, id) { /* folded (step2 batch 13): base (queueAddCore) → ex1 */
-  const prev = tcut(p && p.prev, 60); const r = await queueAddCore(db, p, id);
+/* a new patient in the queue of the plan doctor; an id that already exists is not written again */
+async function queueAdd(db, p, id) {
+  const prev = tcut(p && p.prev, 60);
+  p = cleanPatient(p);
+  { const e = patErr(p); if (e) return { ok: false, error: e }; }
+  id = tcut(id, 60) || uuid();
+  if (!(await getRow(db, id))) {
+    const now = nowIso();
+    const o = { id, name: p.name, nid: p.nid, status: 'queued', total: 0, edits: 0, createdAt: now, updatedAt: now, queue: 'waiting', queuedAt: now,
+      data: JSON.stringify({ h: { name: p.name, nid: p.nid, date: p.date, phone: p.phone, age: p.age, asst: p.asst, city: p.city, ref: p.ref, pOnly: p.pOnly, nophone: p.nophone ? 1 : 0, iOnly: p.iOnly ? 1 : 0, oOnly: p.oOnly ? 1 : 0 }, med: p.med, note: p.note, status: 'queued' }) };
+    await db.batch([putRow(db, o), bump(db)]);
+  }
   /* ex1 c) new course: the new file remembers the old one and the old one lists the new */
-  if (r && r.ok && prev && r.id && prev !== r.id) { try { const po = await getRow(db, prev), no = await getRow(db, r.id);
+  if (prev && prev !== id) { try { const po = await getRow(db, prev), no = await getRow(db, id);
     if (po && no && ['confirmed', 'modified'].includes(po.status || '')) { const nd = parse(no.data, {}) || {}, pd = parse(po.data, {}) || {}; nd.h = nd.h || {};
       if (nd.h.prev !== po.id) { nd.h.prev = po.id; nd.h.prevJ = po.jalali || ''; pd.next = [...new Set((Array.isArray(pd.next) ? pd.next : []).concat([no.id]))].slice(-10);
         await db.batch([db.prepare('UPDATE plans SET data=? WHERE id=?').bind(JSON.stringify(nd), no.id), db.prepare('UPDATE plans SET data=? WHERE id=?').bind(JSON.stringify(pd), po.id),
           db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), po.id, nowIso(), '', 'staff', 'ex1Next', 'plan', 'دوره‌ی درمان تازه آغاز شد', tcut('پرونده‌ی تازه ' + no.id, 300)), bump(db)]); } } } catch (e) { console.error('ex1 prev', e && e.message); } }
-  return r;
-}
-async function queueAddCore(db, p, id) { /* the base queueAdd; called only by queueAdd */
-  p = cleanPatient(p);
-  { const e = patErr(p); if (e) return { ok: false, error: e }; }
-  id = tcut(id, 60) || uuid();
-  if (await getRow(db, id)) return { ok: true, id };
-  const now = nowIso();
-  const o = { id, name: p.name, nid: p.nid, status: 'queued', total: 0, edits: 0, createdAt: now, updatedAt: now, queue: 'waiting', queuedAt: now,
-    data: JSON.stringify({ h: { name: p.name, nid: p.nid, date: p.date, phone: p.phone, age: p.age, asst: p.asst, city: p.city, ref: p.ref, pOnly: p.pOnly, nophone: p.nophone ? 1 : 0, iOnly: p.iOnly ? 1 : 0, oOnly: p.oOnly ? 1 : 0 }, med: p.med, note: p.note, status: 'queued' }) };
-  await db.batch([putRow(db, o), bump(db)]);
   return { ok: true, id };
 }
 async function queueUpdate(db, id, p) {
@@ -33,7 +32,7 @@ async function queueUpdate(db, id, p) {
   await bump(db).run();
   return { ok: true };
 }
-async function queueReopen(db, id, p) { /* folded (step2 batch 6): fix7e → base → fix7a post */
+async function queueReopen(db, id, p) {
   /* fix7e: «ارسال به پزشک» keeps «فقط پروتز» for a patient whose prosthesis case started without surgery here (the reception form does not re-tick it) */
   try { const o = await getRow(db, tcut(id, 60));
     if (o && fx7aPOnly(o) && !(p && p.pOnly)) { const sg = parse(o.surg, null) || {}; const pr = parse(o.pros, null);

@@ -8,22 +8,16 @@ function stripMoneyFields(r) {
   delete r.bal;
   return r;
 }
+/* what each role may see of an answer: no money for the doctor and the surgery room, the patient's balance for the money roles */
 async function applyMoneyVisibility(db, r, action, role) {
-  r = await applyMoneyVisibilityCore(db, r, action, role);
-  /* fix6b A4: every plan the client opens carries its version (queue also reaches the client through ping) */
-  try { if (r && r.ok !== false) { const tag = d => { if (d && typeof d === 'object') d._v = String(d.updatedAt || ''); };
-    if (action === 'queue') (r.items || []).forEach(it => tag(it.data)); else tag(r.data); } } catch (e) { }
-  return r;
-}
-/* applyMoneyVisibility's own rule (called only by applyMoneyVisibility) */
-async function applyMoneyVisibilityCore(db, r, action, role) {
   if (!r || r.ok === false) return r;
   if (role === 'surgery' || role === 'doctor') {
     if (action === 'queue') { (r.items || []).forEach(stripMoneyFields); if (Array.isArray(r.tasks)) stripMoneyFields(r); }
     else stripMoneyFields(r);
-    return r;
-  }
-  if ((action === 'get' || action === 'pdfFull') && FX4_MONEYR[role] && r.id) { const o = await getRow(db, r.id); if (o) r.bal = await getPatientBalance(db, o); }
+  } else if ((action === 'get' || action === 'pdfFull') && FX4_MONEYR[role] && r.id) { const o = await getRow(db, r.id); if (o) r.bal = await getPatientBalance(db, o); }
+  /* every plan the client opens carries its version (queue also reaches the client through ping) */
+  try { const tag = d => { if (d && typeof d === 'object') d._v = String(d.updatedAt || ''); };
+    if (action === 'queue') (r.items || []).forEach(it => tag(it.data)); else tag(r.data); } catch (e) { }
   return r;
 }
 /* debtors and creditors from the same balance */

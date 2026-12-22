@@ -32,7 +32,7 @@ MR.att = async (db, q) => {
     const d = x.inAt && x.outAt ? mrDays(x.inAt, x.outAt) : null; if (d !== null) a.hrs += d * 24; });
   return { rows: Object.values(A).map(a => ({ name: a.name, role: a.role, days: a.days, hrs: Math.round(a.hrs * 10) / 10, avg: a.days - a.noout ? Math.round(a.hrs / (a.days - a.noout) * 10) / 10 : null, noout: a.noout, inm: a.inn ? Math.round(a.ins / a.inn) : null, outm: a.outn ? Math.round(a.outs / a.outn) : null })) };
 };
-/* manager report: work per assistant per section (units), and the failures with their re-implant dates (pa5; moved from surgery/007-pa5.js) */
+/* manager report: work per assistant per section (units), and the failures with their re-implant dates (pa5) */
 MR.asst = async (db, q) => {
   const a = tehStart(q.from), b = tehStart(addDays(1, q.to));
   const rows = (await db.prepare(`SELECT id, surg, pros FROM plans WHERE surg IS NOT NULL OR pros IS NOT NULL`).all()).results, A = {}, F = { open: 0, due: 0, re: 0, wait: 0 };

@@ -37,7 +37,7 @@ async function findPlanOfAction(db, req, out) {
   return '';
 }
 async function patientEventTitle(db, req, out) {
-  /* fix7a: history titles (consultant opens; markPatientLeft / returnPlanToDoctor / savePatientName) */
+  /* fix7a: history titles (consultant opens; fx7aLeft / fx7aBack / fx7aName) */
   const a7 = req && req.action;
   if (a7 === 'queueOpen' && (req._role === 'consultant')) return ['مشاور پرونده را باز کرد', ''];
   if (a7 === 'fx7aLeft') return ['بیمار رفت؛ به پیگیری مردد رفت', [out && out.from ? 'از ' + (out.from === 'waiting' || out.from === 'reviewing' ? 'کارتابل پزشک طرح درمان' : 'کارتابل مشاور') : '', tcut(req.note, 300)].filter(Boolean).join(' · ')];

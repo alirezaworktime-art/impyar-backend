@@ -1,7 +1,7 @@
 /* ---------- lab4 (owner, 2026-10-28): lab cartable by stage tabs (رزین پیچ‌شونده، رزین اباتمنت، کار نهایی، اباتمنت); the lab creates work itself; search ---------- */
 const L4_FOR = ['tryin', 'rabt', 'deliv', 'abut'];
 const l4Item = r => { const h = (parse(r.pdata, {}) || {}).h || {}; return { id: r.id, plan: r.plan, name: r.name, st: r.st, due: r.due, created: r.created, upd: r.upd, data: parse(r.data, {}) || {}, log: parse(r.log, []) || [], no: r.no || null, ptype: r.ppros ? pr2Type(parse(r.ppros, {})) : '', age: h.age || '', doc: h.doc || '', phone: '' }; };
-/* createLabOwnOrder: the lab's own new work. Layers folded in run order (outer first): m40, m36, lab8; then createLabOwnOrderCore (the base). */
+/* createLabOwnOrder: new work registered by the lab itself */
 async function createLabOwnOrder(db, req) {
   /* m40 (owner, 2026-11-17): not for a plain lab employee when called directly (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
   if (req && !req._m40in && await getPlainLabEmployee(db, req)) return M40_NO;
@@ -12,21 +12,11 @@ async function createLabOwnOrder(db, req) {
     if (!(Array.isArray(o.teeth) && o.teeth.length) && !String(o.note || '').trim()) o.note = 'بدون توضیح';
     req = Object.assign({}, req, { order: o, name: tcut(req.name, 80) || 'بدون نام', clinic: tcut(req.clinic, 80) || 'نامشخص' });
   }
-  /* lab8 (owner, 2026-11-04): the lab's own new order — mandatory fields, box, requester from the center; the registration goes to «نظارت» */
+  /* lab8 (owner, 2026-11-04): mandatory sheet fields, box, and an account that is not a doctor under a center */
   await initLabEventTables(db);
   const e = checkLabSheetFields(req && req.order); if (e) return { ok: false, error: e };
   let box = ''; try { box = await checkLabBox(db, req.box !== undefined ? req.box : (req.order || {}).box); } catch (x) { return { ok: false, error: x.message }; }
   if (req.acct) { const a = await db.prepare('SELECT id, parent, active FROM lab_acct WHERE id=?').bind(String(req.acct)).first(); if (!a) return { ok: false, error: 'طرف حساب پیدا نشد.' }; if (a.parent) return { ok: false, error: 'این نام پزشکِ زیر یک مرکز است؛ مرکز را به‌عنوان طرف حساب انتخاب کنید و پزشک را در «نام پزشک» بنویسید.' }; }
-  const r = await createLabOwnOrderCore(db, req);
-  if (r && r.ok && !r.dup) {
-    if (box) { const l = await db.prepare('SELECT data FROM labs WHERE id=?').bind(r.id).first(); const d = parse(l && l.data, {}) || {}; d.box = box; await db.prepare('UPDATE labs SET data=? WHERE id=?').bind(JSON.stringify(d), r.id).run(); }
-    await fillLabOrderDoctor(db, r.id);
-    await addLabEvent(db, req, r.id, 'reg', { detail: 'ثبت در لابراتوار' + (box ? ' · جعبه ' + box : '') });
-  }
-  return r;
-}
-/* the base new work (used only by createLabOwnOrder) */
-async function createLabOwnOrderCore(db, req) {
   const f = String((req.order || {}).for || '');
   if (!L4_FOR.includes(f)) return { ok: false, error: 'مرحله‌ی کار را انتخاب کنید.' };
   const d = cleanOrder(req.order); d.for = f;
@@ -39,8 +29,13 @@ async function createLabOwnOrderCore(db, req) {
   { const ex = await db.prepare('SELECT plan FROM labs WHERE id=?').bind(id).first(); if (ex) return { ok: true, id, dup: true }; }
   await db.batch([db.prepare('INSERT OR IGNORE INTO labs (id,plan,name,st,data,due,created,upd,log,no) VALUES (?,?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(no),1000)+1 FROM labs))')
     .bind(id, plan, name, 'new', JSON.stringify(d), due, now, now, JSON.stringify([{ st: 'new', at: now, by: d.by || 'لابراتوار', note: 'ثبت در لابراتوار', lab: 1 }])), lbump(db), bump(db)]);
-  const r = await db.prepare('SELECT no FROM labs WHERE id=?').bind(id).first();
-  return { ok: true, id, no: r ? r.no : null };
+  const row = await db.prepare('SELECT no FROM labs WHERE id=?').bind(id).first();
+  const no = row ? row.no : null;
+  /* the box and the doctor are stored on the order; the registration goes to «نظارت» */
+  if (box) { const l = await db.prepare('SELECT data FROM labs WHERE id=?').bind(id).first(); const d1 = parse(l && l.data, {}) || {}; d1.box = box; await db.prepare('UPDATE labs SET data=? WHERE id=?').bind(JSON.stringify(d1), id).run(); }
+  await fillLabOrderDoctor(db, id);
+  await addLabEvent(db, req, id, 'reg', { detail: 'ثبت در لابراتوار' + (box ? ' · جعبه ' + box : '') });
+  return { ok: true, id, no };
 }
 async function searchLabPatients(db, req) {
   /* m40 (owner, 2026-11-17): not for a plain lab employee when called directly (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
@@ -62,7 +57,7 @@ async function searchLabOrders(db, req) {
   return { ok: true, items: results.map(l4Item) };
 }
 /* «رزین پیچ‌شونده» tab: fixed short process (owner): اسکن کیلینیک → طراحی رزین → پرینت رزین → رزین پیچ شونده → QC → ارسال به کلینیک */
-const L4_RS = 990001, L4_RS_STEPS = [29, 5, 6, 21, 7]; /* m36: step 42 removed */
+const L4_RS = 990001, L4_RS_STEPS = [29, 5, 6, 21, 7]; /* step 42 removed */
 let L4_OK = false;
 async function initLabResinProcess(db) {
   if (L4_OK) return; await initLabWorkflowTables(db);

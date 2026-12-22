@@ -61,7 +61,7 @@ for (const role of ROLES) for (const [vn, vp] of VIEWS) {
     await stable();
     await pg.screenshot({ path: path.join(OUT, 'shots', f), fullPage: false, animations: 'disabled', caret: 'hide' }).catch(e => ev({ k: 'shotfail', where, msg: e.message.slice(0, 120) }));
     // the visible text of the page at that moment (compared exactly by cmp.mjs; never noise): money figures drawn only in the page show up here
-    // read after two animation frames: the app rewrites some words in a requestAnimationFrame (uxFlush: انکاوری → آنکاوری),
+    // read after two animation frames: the app rewrites some words in a requestAnimationFrame (flushTextTidyQueue: انکاوری → آنکاوری),
     // so a list redrawn by a poll just before the read would otherwise be caught with the raw words; then the word fixes still
     // queued (MutationObserver → requestAnimationFrame) are applied now (flushTextTidyQueue), else a title set a moment before the read
     // stays «انکاوری» in one run and «آنکاوری» in the other

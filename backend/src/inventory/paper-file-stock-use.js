@@ -17,8 +17,8 @@ async function syncPaperFileStock(db, id, by) {
   if (n) { ops.push(kvSet(db, 'a17:' + id, JSON.stringify(led)), invBump(db)); await db.batch(ops); }
   return n;
 }
-async function savePaperFileWithStock(db,req,role) { const r = await savePaperFileFirstForm(db, req, role); if (r && r.ok && r.id) { try { await syncPaperFileStock(db, r.id, req.by); } catch (e) { console.error('a17 fxArc', e && e.message); } } return r; }
-async function saveArchiveFileWithStock(db,req,role) { const r = await savePaperFileCore(db, req, role); if (r && r.ok && r.id) { try { await syncPaperFileStock(db, r.id, req.by); } catch (e) { console.error('a17 arc6', e && e.message); } } return r; }
+/* saves a paper file sent by the first version of the form (no arc.v6) and takes its implants out of stock */
+async function saveFirstFormPaperFile(db,req,role) { const r = await writeFirstFormPaperFile(db, req, role); if (r && r.ok && r.id) { try { await syncPaperFileStock(db, r.id, req.by); } catch (e) { console.error('a17 fxArc', e && e.message); } } return r; }
 /* a17 backfill (owner 2026-11-10): paper files entered before a17 get their implants taken out of stock once, dated by the implant session; runs in chunks of 20 on the «list» call until kv a17back = done */
 async function backfillPaperFileStock(db, by) {
   const st = await kvGet(db, 'a17back'); if (st === 'done') return;
@@ -26,5 +26,3 @@ async function backfillPaperFileStock(db, by) {
   const R = (rows && rows.results) || []; for (const r of R) { try { await syncPaperFileStock(db, r.id, by || 'سامانه'); } catch (e) { console.error('a17 back', r.id, e && e.message); } }
   await db.batch([kvSet(db, 'a17back', R.length < 20 ? 'done' : R[R.length - 1].id)]);
 }
-
-/* a18: client only */

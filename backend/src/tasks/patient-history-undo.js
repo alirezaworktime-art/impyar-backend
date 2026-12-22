@@ -12,6 +12,7 @@ function diffPatientSnapshots(b, a) {
   for (const k in b.labs) if (k in a.labs && b.labs[k] !== a.labs[k]) u.labs[k] = b.labs[k];
   return u;
 }
+/* changes the status of an appointment and adds to the answer (_undo) what is needed to take the change back */
 async function setAppointmentWithUndo(db, req) {
   if (req.sms) return applyAppointmentStatus(db, req);
   const a0 = await db.prepare('SELECT plan FROM appts WHERE id=?').bind(String(req.aid || '')).first();

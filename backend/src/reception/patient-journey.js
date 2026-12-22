@@ -1,7 +1,5 @@
 /* ---- fix7a (owner, 2026-11-04): patient journey, admission → consultant outcome → surgery booking (review rv1 A1–A13, walker W3/W10; decisions R3 R4 R5 R8).
-   No wrappers left: the fix7a parts live in queue (core/001-core2.js), checkUndecidedAllowed (finance/026-fx4.js), toSurgery (core/003-fix5.js), confirm (finance/021-pros2.js),
-   patientEventTitle (tasks/018-flow4.js) and routeEarlyActions (archive/036-arc6.js) (new actions markPatientLeft / returnPlanToDoctor / savePatientName + online-form claim).
-   apptSave, applyAppointmentStatus, bookLost, bookUndo, undecided (core/003), undecidedSet (consultant/008), queueReopen (finance/021) and gatedPaymentStep (finance/025) were folded into their base definitions in step2 batch 6. ---- */
+   Actions fx7aLeft / fx7aBack / fx7aName, the claim of an online form, and the rules that the booking, undecided, queue and payment-gate functions use. ---- */
 const FX7A_BK = ['surg', 'tooth', 'soft'];
 const FX7A_CART = ['waiting', 'reviewing', 'consult', 'consulting'];
 const fx7aConf = o => !!o && (o.status === 'confirmed' || o.status === 'modified');

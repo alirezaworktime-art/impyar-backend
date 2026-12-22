@@ -19,7 +19,8 @@ function archiveLineServices(l) { // → [[service name, qty], …]
   if (M1_ARC_NM[l.k]) return [[M1_ARC_NM[l.k], n]];
   return l.k === 'oth' && l.txt ? [[String(l.txt), n]] : [];
 }
-async function getFinanceReportBase(db, req, role) {
+/* the period report itself: receipts, debts, doctors' shares, expenses, material and profit (getFinanceReport adds the implant list) */
+async function buildFinancePeriodReport(db, req, role) {
   if (role !== 'manager' && role !== 'accountant') return { ok: false, error: 'این گزارش برای مدیر و حسابدار است.' };
   await finInit(db);
   const td = tehranDay(), to = dayOrDefault(req.to, td), from = dayOrDefault(req.from, addDays(-29, to)); if (from > to) return { ok: false, error: 'تاریخ «از» بعد از «تا» است.' };

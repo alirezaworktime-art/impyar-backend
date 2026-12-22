@@ -43,7 +43,7 @@ async function logPaymentGateAck(db, o, step, short, why, req, role) {
 }
 /* reception / consultant / manager allows the doctor or the surgery room to go on although the payment is short */
 async function allowStepWithShortPayment(db, req, role) {
-  if (role === 'staff' && String(req.step || '') === 'surg') return { ok: false, error: 'اجازه‌ی ارجاع به جراح بدون تسویه فقط با مشاور یا مدیر است.' }; /* pl10: referral to the surgeon without settling only by the consultant / manager */
+  if (role === 'staff' && String(req.step || '') === 'surg') return { ok: false, error: 'اجازه‌ی ارجاع به جراح بدون تسویه فقط با مشاور یا مدیر است.' }; /* referral to the surgeon without settling only by the consultant / manager */
   if (!FX4_ACK[role]) return { ok: false, error: 'این تأیید با پذیرش، مشاور یا مدیر است.' };
   const o = await getRow(db, String(req.id || '')); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const step = ['surg', 'dis', 'deliv'].includes(req.step) ? req.step : ''; if (!step) return { ok: false, error: 'مرحله نامعتبر است.' };

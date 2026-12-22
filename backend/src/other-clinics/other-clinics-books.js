@@ -57,8 +57,8 @@ async function handleOtherClinics(db, req) {
   const r = await handleOtherClinicPatients.apply(this, arguments);
   if (r && r.ok && op === 'load') { r.secs = OC3_SECS; r.pros = OC3_PROS; }
   return r; }
-/* oc2 (owner, 2026-11-05): per-patient treatment of the other clinics (pats / pat / session / pros / sesDel / prosDel, guarded del / undel, load extras); called only by oc */
-async function handleOtherClinicPatients(db, req) { /* the route already gates oclin/accountant and calls handleOtherClinics(db, req); the role is on req._role */
+/* oc2 (owner, 2026-11-05): per-patient treatment of the other clinics (pats / pat / session / pros / sesDel / prosDel, guarded del / undel, load extras); called only by handleOtherClinics */
+async function handleOtherClinicPatients(db, req) { /* the route already gates oclin / accountant; the role is on req._role */
   await initOtherClinicPatientTables(db); const op = String(req.op || ''), role = req._role || '', by = req._user ? req._user.name : (role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش'), now = nowIso();
   if (op === 'pats') { const cl = String(req.clinic || ''), q = tcut(String(req.q || '').trim(), 40); const R = (await db.prepare(`SELECT p.*, (SELECT COUNT(*) FROM oc_ses s WHERE s.pat=p.id AND s.st='ok') ns, (SELECT stage FROM oc_pros r WHERE r.pat=p.id AND r.st='ok' ORDER BY r.at DESC LIMIT 1) stage FROM oc_pat p WHERE p.st='ok'${cl ? ' AND p.clinic=?' : ''}${q ? ' AND p.name LIKE ?' : ''} ORDER BY p.upd DESC LIMIT 300`).bind(...[cl, q ? '%' + q + '%' : ''].filter(Boolean)).all()).results; return { ok: true, pats: R, ps: OC2_PS, g: OC2_G.map(g => [g, OC2_GN[g]]) }; }
   if (op === 'pat') return loadOtherClinicPatient(db, req.id);
@@ -68,10 +68,10 @@ async function handleOtherClinicPatients(db, req) { /* the route already gates o
   if (op === 'prosDel') { const r = await db.prepare('SELECT * FROM oc_pros WHERE id=? AND st=\'ok\'').bind(String(req.id || '')).first(); if (!r) return { ok: false, error: 'مرحله پیدا نشد.' }; const lastR = await db.prepare('SELECT id FROM oc_pros WHERE pat=? AND st=\'ok\' ORDER BY at DESC LIMIT 1').bind(r.pat).first(); if (!lastR || lastR.id !== r.id) return { ok: false, error: 'فقط آخرین مرحله را می‌توان برداشت.' }; await db.batch([db.prepare('UPDATE oc_pros SET st=\'del\' WHERE id=?').bind(r.id), db.prepare('UPDATE oc_work SET st=\'del\', upd=? WHERE id=?').bind(now, r.work || '')]); return { ok: true }; }
   /* a plain «کار» delete must not reach a session/stage row by its work id */
   if (op === 'del' || op === 'undel') { const w = await db.prepare('SELECT src FROM oc_work WHERE id=?').bind(String(req.id || '')).first(); if (w && w.src) return { ok: false, error: 'این ردیف از جلسه/مرحله‌ی پروتز بیمار آمده؛ از پرونده‌ی بیمار حذف کنید.' }; }
-  const r = await handleOtherClinicBooks(db, req); /* m7 + oc1 base (m7 called it with (db, req) only) */
+  const r = await handleOtherClinicBooks(db, req);
   if (r && r.ok && op === 'load') { r.ps = OC2_PS; r.g = OC2_G.map(g => [g, OC2_GN[g]]); r.catalog = ((await settings(db)) || {}).catalog || []; }
   return r; }
-/* oc1 base; called only by handleOtherClinicPatients */
+/* oc1: works, received money, cheques and tariffs of the other clinics; called only by handleOtherClinicPatients */
 async function handleOtherClinicBooks(db, req) {
   if (String(req.op || '') === 'chq' && !['wait', 'ok', 'back'].includes(req.cst)) return { ok: false, error: 'وضعیت چک نامعتبر است.' }; /* M7 B4: «سایر کلینیک‌ها» cheque status must be one of the three */
   await initOtherClinicTables(db);

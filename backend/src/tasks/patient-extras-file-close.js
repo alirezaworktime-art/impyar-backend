@@ -1,10 +1,10 @@
 /* ---------- m54a (owner, 2026-11-18) — second audit (implant/audits/2026-11-18-full-flow-and-fields.md):
    tick: (W1) a cheque 3 days past its due date and still «در انتظار» → reception task «chqdue»; (W3) a «payok» task open for 3 days → task «payokl»;
    win-back: (W2) an impression / uncovering task 30 days overdue puts the patient in «بازگشت بیماران»;
-   (W4) closeOrReopenPatientFile {id, op: close|open, reason, note}: a file is closed with a reason — its open tasks are closed, future appointments cancelled and
+   (W4) m54Close {id, op: close|open, reason, note}: a file is closed with a reason — its open tasks are closed, future appointments cancelled and
         it leaves the lists; it opens again by itself when the patient is sent into a queue again. Kept in kv (m54c:<id>, index m54closed);
-   extra fields, kept in kv and never in the plan: handlePatientExtraFields {id, op: get|set, x} (patient, medical, cheque owner, warranty, satisfaction, complaint),
-   saveSurgeryExtraFields {id, n, x} (per surgery session: anaesthesia, complication, graft / membrane lot, per implant lot / expiry / torque / ISQ / bone). ---------- */
+   extra fields, kept in kv and never in the plan: m54Pat {id, op: get|set, x} (patient, medical, cheque owner, warranty, satisfaction, complaint),
+   m54Surg {id, n, x} (per surgery session: anaesthesia, complication, graft / membrane lot, per implant lot / expiry / torque / ISQ / bone). ---------- */
 const M54_PK = ['g', 'bd', 'ph2', 'emn', 'addr', 'job', 'ins', 'sms', 'smoke', 'antic', 'bis', 'bf', 'own', 'ownPh', 'warM', 'warFrom', 'warNote', 'satS', 'satC', 'compT', 'compDone'];
 const M54_LONG = { addr: 1, warNote: 1, satC: 1, compT: 1 };
 const M54_WHY = { done: 'درمان تمام شد', dead: 'فوت بیمار', moved: 'مهاجرت / جابه‌جایی', else: 'ادامه‌ی درمان در جای دیگر', other: 'سایر' };

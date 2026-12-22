@@ -2,7 +2,7 @@
    (a) paper files (arc v6 lines, the doctor of each line) and (b) the visit bills (fin_inv: surgery sheet, prosthesis stages and «کار امروز» go there
    automatically; the accountant's own bills too). Each row: amount, discounts, doctor share from «تعرفه‌ی پزشکان», deduction and payable.
    Owner's rules: total discount → doctor share −50% of it; clinic-share discount → no effect; doctor-share discount → −100%.
-   File-wide discounts are spread over the lines by amount (doctor-share part by doctor share). Op «drRep» / «drMap» / «drMapSave» of getFinanceReport. ---- */
+   File-wide discounts are spread over the lines by amount (doctor-share part by doctor share). Op «drRep» / «drMap» / «drMapSave» of action m1Rep. ---- */
 const M35_MAPK = 'm35:map';
 const M35_KEYS = Object.keys(M1_ARC).concat(Object.keys(M1_ARC_NM));
 async function loadDoctorServiceMap(db) { const m = parse(await kvGet(db, M35_MAPK), {}) || {}; const out = {}; for (const k of M35_KEYS) out[k] = typeof m[k] === 'string' && m[k] ? m[k] : (M1_ARC[k] || M1_ARC_NM[k]); return out; }

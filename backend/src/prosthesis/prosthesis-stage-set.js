@@ -1,22 +1,22 @@
 /* ---- prosthesis stages + lab orders ---- */
-/* prosSet: set the prosthesis stage. Layers folded in run order, outer first: lb1, pl11, fix7c W8, fix6a; then prosSetCore = the base. */
+/* prosSet: set the prosthesis stage (saveProsthesisStage), then the lab task and the lab follow-up */
 async function prosSet(db, req) {
   let r;
-  /* pl11, owner 2026-11-05: a patient «فقط ایمپلنت» → skipped (the lb1 step below still runs, as before) */
+  /* pl11 (owner, 2026-11-05): a patient «فقط ایمپلنت» → skipped (the lab follow-up below still runs) */
   try { const o = await getRow(db, String((req && req.id) || '')); if (o && pl11IO(o)) r = { ok: true, skipped: 'iOnly' }; } catch (e) { }
   if (!r) {
-    /* fix7c W8: no prosthesis case for a patient without surgery (prosthesis-only and paper files excepted) */
+    /* no prosthesis case for a patient without surgery (prosthesis-only and paper files excepted) */
     if (!req._auto) { const o = await getRow(db, req.id); if (o && !o.pros && !canStartProsthesis(o)) return { ok: false, error: F7C_NOSURG }; }
-    r = await prosSetCore(db, req);
-    /* fix6a: delivered by any path → the «کار لابراتوار آماده» task is closed */
+    r = await saveProsthesisStage(db, req);
+    /* delivered by any path → the «کار لابراتوار آماده» task is closed */
     if (r && r.ok && r.pros && r.pros.stage === 'done') { const id = String(req.id || ''); const c = await closeTasks(db, id, ['labready'], 'پروتز تحویل شد').run(); if (c && c.meta && c.meta.changes) await bump(db).run(); }
   }
-  /* lb1, owner 2026-11-23: the step put the case at the lab and nothing is open there → an automatic lab item */
+  /* lb1 (owner, 2026-11-23): the step put the case at the lab and nothing is open there → an automatic lab item */
   try { if (r && r.ok && req && req.id) await ensureLabFollowUp(db, req.id, tcut(req.by, 60) || 'پزشک', false); } catch (e) { }
   return r;
 }
-/* the base (used only by prosSet) */
-async function prosSetCore(db, req) {
+/* write the stage; at «done» the lab orders close and the recall tasks are made */
+async function saveProsthesisStage(db, req) {
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const st = PROS_ST.includes(req.stage) && !['fail', 'pause'].includes(req.stage) ? req.stage : '';
   if (!st) return { ok: false, error: 'مرحله نامعتبر است.' };

@@ -1,6 +1,6 @@
-/* ---------- lab7 (owner, 2026-11-03): fixes from the lab sweep (docs: implant/audits/2026-11-03-runLabBillingOps.md) ---------- */
+/* ---------- lab7 (owner, 2026-11-03): fixes from the lab sweep (docs: implant/audits/2026-11-03-lab6.md) ---------- */
 
-/* taskDone — folded (step2 batch 6): m18 → fix7e → fix7b → base (all pre-checks; no post-code) */
+/* taskDone: closes a follow-up task or takes that back: all checks first, then the write */
 async function taskDone(db, req) {
   /* m18 (owner, 2026-11-12) (1): booking-type tasks are no longer closed by a bare «انجام شد»: the task closes with an appointment, or with «بیمار نمی‌آید» + reason, or is moved to a later day (suture / uncover can also be closed as «بیمار آمد؛ انجام شد») */
   const t18 = await db.prepare('SELECT id, plan, kind, done, due FROM tasks WHERE id=?').bind(String((req && req.id) || '')).first();
@@ -25,7 +25,7 @@ async function taskDone(db, req) {
     if (t && t.plan && ['numb', 'week', 'suture', 'uncover', 'impr'].includes(t.kind)) { const sameDay = t.kind === 'numb' || t.kind === 'week';
       const ex = await db.prepare('SELECT id FROM tasks WHERE plan=? AND kind=? AND done=0 AND id<>?' + (sameDay ? ' AND due=?' : '')).bind(...[t.plan, t.kind, String(req.id || '')].concat(sameDay ? [t.due] : [])).first();
       if (ex) return { ok: false, error: 'برای این بیمار همین کار یک مورد باز دیگر دارد؛ برگرداندن لازم نیست.' }; } }
-  /* lab7 (base) */
+  /* lab7: the write itself, with the appointment of the task and the next follow-up */
   if (req.undo) { const t0 = await db.prepare('SELECT plan FROM tasks WHERE id=?').bind(String(req.id || '')).first(); if (t0 && t0.plan) { const pq = await db.prepare('SELECT queue FROM plans WHERE id=?').bind(t0.plan).first(); if (pq && pq.queue === 'lost') return { ok: false, error: 'بیمار انصراف داده؛ از «برگرداندن انصراف» استفاده کنید' }; } }
   const r = await db.prepare(`UPDATE tasks SET done=?, doneAt=?, note=?, by=? WHERE id=?`).bind(req.undo ? 0 : 1, req.undo ? '' : nowIso(), tcut(req.note, 300), tcut(req.by, 60), String(req.id || '')).run();
   if (!r.meta.changes) return { ok: false, error: 'این مورد پیدا نشد.' };

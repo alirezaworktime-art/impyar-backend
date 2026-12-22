@@ -68,7 +68,7 @@ Actions: **165** · without login: **5** (backup, import, intakeGet, intakeSubmi
 - **serverError** — an exception → {ok:false, error:"خطای سرور… (کد xxxxxx)"} (backend/src/core/server-entry.js:21)
 - **unknownAction** — an action no router knows → {ok:false, error:'عملیات ناشناخته'} (backend/src/core/action-router.js:159)
 - **idempotency** — actions marked once:true run through once(db, req.sendId, …): a repeated sendId returns the first result (backend/src/core/send-once.js:2)
-- **afterEveryCall** — after handle(): tidyAfterAction, updatePaperFileAfterAction, audit log, event log, resetPlanListCacheOnWrite (see core/140-entry); handle wrappers add more per action (sites kind hook) (backend/src/core/server-entry.js:20)
+- **afterEveryCall** — after handle(): tidyAfterAction, updatePaperFileAfterAction, audit log, event log, resetPlanListCacheOnWrite (see core/server-entry.js); handle itself adds more per action (sites kind hook) (backend/src/core/server-entry.js:20)
 
 ### Actions
 
@@ -169,7 +169,7 @@ Actions: **165** · without login: **5** (backup, import, intakeGet, intakeSubmi
 | labSet | core/action-router.js:115 | login |  | lab_acct INSERT |  | by due duePast lid note st |
 | labStart | core/action-router.js:125 | login |  | lab_acct INSERT |  | asg box by colors designer from lid note parts prio proc wt |
 | labStep | core/action-router.js:126 | login |  | lab_acct INSERT | accept assign back done note quick reopen skip | by lid next op sid text uid |
-| lb | archive/early-action-router.js:21 | login |  |  | arrived due list | due lid op |
+| lb | archive/early-action-router.js:15 | login |  |  | arrived due list | due lid op |
 | lf | BLOCKED core/action-router.js:42 | login |  |  | act img list new seen ship | cause causeTxt clinic desc field id images issue k op outcome part patient pri pt ship teeth text |
 | lfPw | BLOCKED core/action-router.js:42 | login |  |  |  | pw who |
 | list | core/action-router.js:68 | login |  |  |  | by |

@@ -1,5 +1,5 @@
-/* runLabOpCore: the base runLabOp; used only by runLabAuditedOps */
-async function runLabOpCore(db, req, role) {
+/* one operation of the lab cartable (accounts, boxes, price lists, invoices, payments, settings, reports, files); order and ledger operations go to runLabBillingOps first */
+async function runLabCartableOp(db, req, role) {
   await initLabAccountTables(db);
   const op = String(req.op || ''), me = await getLabActor(db, req), sup = role === 'manager' || (role === 'lab' && me.sup);
   const need = () => sup ? null : { ok: false, error: 'این کار با حساب سرپرست لابراتوار است.' };
@@ -45,7 +45,7 @@ async function runLabOpCore(db, req, role) {
   if (op === 'boxAdd') { const e = need(); if (e) return e; const a = l5Num(req.from), b = l5Num(req.to); if (!a || !b || b < a || b - a > 500) return { ok: false, error: 'بازه‌ی شماره‌ها درست نیست (حداکثر ۵۰۰ جعبه).' }; const ops = []; for (let n = a; n <= b; n++) ops.push(db.prepare('INSERT OR IGNORE INTO lab_box (no,note,active,sort) VALUES (?,?,1,?)').bind(String(n), '', n)); for (let i = 0; i < ops.length; i += 100) await db.batch(ops.slice(i, i + 100)); return { ok: true, n: ops.length }; }
   if (op === 'boxDel') { const e = need(); if (e) return e; await db.prepare('UPDATE lab_box SET active=0 WHERE no=?').bind(String(req.no || '')).run(); return { ok: true }; }
   if (op === 'staffSave') { const e = need(); if (e) return e; const x = req.x || {};
-    if (x.pw) { /* sec8 L1 */ const k8 = 'pwset:' + ipKey(tcut(req._ip, 60) || 'x') + ':' + Math.floor(Date.now() / 9e5), now8 = Date.now(); if ((Number(await kvGet(db, k8)) || 0) >= 10) return { ok: false, error: 'تعداد تعیین رمز زیاد بود؛ ۱۵ دقیقه بعد دوباره امتحان کنید.' };
+    if (x.pw) { /* at most 10 password changes in 15 minutes from one address */ const k8 = 'pwset:' + ipKey(tcut(req._ip, 60) || 'x') + ':' + Math.floor(Date.now() / 9e5), now8 = Date.now(); if ((Number(await kvGet(db, k8)) || 0) >= 10) return { ok: false, error: 'تعداد تعیین رمز زیاد بود؛ ۱۵ دقیقه بعد دوباره امتحان کنید.' };
       await db.batch([db.prepare(`INSERT INTO kv (k, v, t) VALUES (?, '1', ?) ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1, t = excluded.t`).bind(k8, now8), db.prepare(`DELETE FROM kv WHERE k LIKE 'pwset:%' AND t < ?`).bind(now8 - 36e5)]); }
     const old = x.id ? await db.prepare(`SELECT * FROM users WHERE id=? AND role='lab'`).bind(String(x.id)).first() : null; if (x.id && !old) return { ok: false, error: 'کارمند پیدا نشد.' };
     return userSave(db, { u: { id: old ? old.id : '', name: x.name, role: 'lab', pw: x.pw || '', active: x.active === false || x.active === 0 ? 0 : 1, lab: { depts: x.depts || [], sup: x.sup ? 1 : 0, recep: x.recep ? 1 : 0, designer: x.designer ? 1 : 0 } }, by: me.name }); }
@@ -54,7 +54,7 @@ async function runLabOpCore(db, req, role) {
     await kvSet(db, 'l5set', JSON.stringify(out)).run(); return { ok: true }; }
   return { ok: false, error: 'درخواست نامعتبر' };
 }
-/* makeAutoLabInvoice: the automatic invoice when an order is sent. Layers in run order, outer first: fix7c B3, runLabBillingOps, then the base. */
+/* the automatic invoice when an order is sent: first the price check, then the time of sending, then the invoice (setting auto_invoice) */
 async function makeAutoLabInvoice(db, lid) {
   /* fix7c B3: no automatic invoice of 0 when the price list has no price for the work type; the supervisor issues it by hand */
   try {
@@ -63,8 +63,8 @@ async function makeAutoLabInvoice(db, lid) {
     const d = parse(l.data, {}) || {}, A = await listLabAccounts(db), acct = await resolveLabAccount(db, l, d, S, A);
     if (acct && !(await db.prepare(`SELECT 1 x FROM lab_inv WHERE lab=? AND st<>'void' LIMIT 1`).bind(l.id).first())) { const pr = await priceLabOrder(db, l, d, acct, A); if (!pr.lines.length) return; }
   } catch (e) { console.error('fix7c inv', e && e.message); }
-  /* runLabBillingOps, owner 2026-11-03: the order keeps the time it was sent, readyAt */
+  /* lab6, owner 2026-11-03: the order keeps the time it was sent, readyAt */
   try { const l = await db.prepare('SELECT id, data FROM labs WHERE id=?').bind(String(lid || '')).first(); if (l) { const d = parse(l.data, {}) || {}; d.readyAt = nowIso(); await db.prepare('UPDATE labs SET data=? WHERE id=?').bind(JSON.stringify(d), l.id).run(); } } catch (e) { }
-  /* base, runLabOp */
+  /* lab5: the invoice itself */
   await initLabAccountTables(db); const S = await loadLabSettings(db); if (Number(S.auto_invoice)) await makeLabInvoice(db, lid, 'خودکار', false);
 }

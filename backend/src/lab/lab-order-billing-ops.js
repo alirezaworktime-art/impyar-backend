@@ -1,6 +1,6 @@
-/* runLabBillingOps ops, inside runLabOp. Layers in run order, outer first: fix7c A9, lab7, then runLabBillingOpsCore = the base. */
+/* order and ledger operations of the lab cartable: extra checks, the operation (runLabOrderBillingOp), then VAT of a manual row and the sums of a new group invoice */
 async function runLabBillingOps(db, req, role, me, sup) {
-  /* fix7c A9: a deleted order is not restored over a newer order or a finished case */
+  /* a deleted order is not restored over a newer order or a finished case */
   if (String(req.op || '') === 'undel' && sup) {
     const l = await db.prepare('SELECT id, plan, created FROM labs WHERE id=?').bind(String(req.lid || '')).first();
     if (l && l.plan) {
@@ -10,22 +10,22 @@ async function runLabBillingOps(db, req, role, me, sup) {
       if (pr && ['done', 'fail'].includes(pr.stage)) return { ok: false, error: pr.stage === 'done' ? 'پروتز این بیمار تحویل شده است؛ سفارش حذف‌شده برگردانده نمی‌شود.' : 'برای این بیمار شکست ایمپلنت ثبت شده است؛ سفارش حذف‌شده برگردانده نمی‌شود.' };
     }
   }
-  /* lab7, owner 2026-11-03: test needs supervisor/reception; invSet refused for a row with material or a discount percent; madd checks; VAT on a manual row; facMake → recalcLabGroupInvoice */
+  /* lab7 (owner, 2026-11-03): test needs supervisor / reception; invSet is refused for a row with material or a discount percent; madd needs a live order and an existing account */
   const op = String(req.op || '');
   if (op === 'test' || op === 'testClear') { if (!sup && !me.recep) return { ok: false, error: 'ارسال جهت تست با حساب سرپرست یا پذیرش لابراتوار است.' }; }
   if (op === 'invSet') { const i = await db.prepare('SELECT fac, mat, dpct FROM lab_inv WHERE id=?').bind(String(req.id || '')).first(); if (i && !i.fac && ((Number(i.mat) || 0) || (Number(i.dpct) || 0))) return { ok: false, error: 'این ردیف هزینه‌ی متریال یا درصد تخفیف دارد؛ از «دفتر معین فاکتورها» ویرایش کنید.' }; }
   if (op === 'madd' && sup) { await initLabInvoiceTables(db); const l = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String(req.lid || '')).first(); const d = l ? parse(l.data, {}) || {} : {};
     if (l && d.del) return { ok: false, error: 'این سفارش حذف شده است.' };
     const acct = String(req.acct || d.acct || ''); if (l && acct && !(await db.prepare('SELECT 1 x FROM lab_acct WHERE id=?').bind(acct).first())) return { ok: false, error: 'طرف حساب پیدا نشد.' }; }
-  const r = await runLabBillingOpsCore(db, req, role, me, sup);
+  const r = await runLabOrderBillingOp(db, req, role, me, sup);
   try {
     if (r && r.ok && op === 'madd') { const S = await loadLabSettings(db), v = Number(S.vat) || 0; if (v) await db.prepare(`UPDATE lab_inv SET vat=ROUND(sum*?/100.0), total=sum+ROUND(sum*?/100.0) WHERE id=(SELECT id FROM lab_inv WHERE lab=? AND kind='manual' ORDER BY no DESC LIMIT 1)`).bind(v, v, String(req.lid || '')).run(); }
     if (r && r.ok && op === 'facMake' && r.id) await recalcLabGroupInvoice(db, r.id);
   } catch (e) { }
   return r;
 }
-/* runLabBillingOpsCore: the base runLabBillingOps; used only by runLabBillingOps */
-async function runLabBillingOpsCore(db, req, role, me, sup) {
+/* one order or ledger operation; null = not one of these operations (the caller goes on) */
+async function runLabOrderBillingOp(db, req, role, me, sup) {
   const op = String(req.op || '');
   const L6 = { list: 1, opts: 1, del: 1, undel: 1, onote: 1, renew: 1, reproc: 1, acceptFor: 1, perf: 1, test: 1, testClear: 1, finishAll: 1, bstats: 1, macs: 1, moein: 1, mset: 1, madd: 1, mdel: 1, facMake: 1, facs: 1, facGet: 1, facDel: 1, facUnrow: 1, facSt: 1, pay6: 1, agg: 1, invSet: 1 };
   if (!L6[op]) return null;

@@ -1,7 +1,7 @@
-/* advanceProsthesisAfterAppt: fix7c around advanceProsthesisAfterApptCore = the base. A2: a delivery visit at tmpd (lab-made temporary) → heal; the temporary order closes */
+/* the prosthesis after an appointment is done; a delivery visit at tmpd (lab-made temporary) → heal, and the temporary order closes */
 async function advanceProsthesisAfterAppt(db, a, aid, doc) {
   const o = a && a.plan ? await getRow(db, a.plan) : null, pr = o ? parse(o.pros, null) : null, st0 = pr && pr.stage;
-  const r = await advanceProsthesisAfterApptCore(db, a, aid, doc);
+  const r = await advanceProsthesisByApptKind(db, a, aid, doc);
   if (a && a.kind === 'deliv' && F7C_EARLY.includes(st0)) {
     if (st0 === 'tmpd') { try { await prosSet(db, { id: a.plan, stage: 'heal', by: doc || a.doc || 'ثبت نوبت', note: 'پروتز موقت تحویل شد؛ دوره‌ی جوش خوردن ایمپلنت', _auto: 1 }); } catch (e) { } }
     await closeTemporaryLabOrders(db, a.plan, doc || a.doc || '');
@@ -9,10 +9,10 @@ async function advanceProsthesisAfterAppt(db, a, aid, doc) {
   return r;
 }
 // appointment «انجام شد» → prosthesis: impression/delivery/uncover advance; tests and repair visits wait for the doctor's decision
-async function advanceProsthesisAfterApptCore(db, a, aid, doc) {
+async function advanceProsthesisByApptKind(db, a, aid, doc) {
   const o = await getRow(db, a.plan); const pr = o ? parse(o.pros, null) : null; if (!o || !pr || !pr.stage) return;
   const t = pr2Type(pr), st = pr.stage, by = doc || a.doc || 'ثبت نوبت';
-  if (a.kind === 'rmv') { if (st === 'fail') await prosActWithRules(db, { id: a.plan, op: 'reimp', by, note: 'نوبت برداشتن ایمپلنت انجام شد' }); return; }
+  if (a.kind === 'rmv') { if (st === 'fail') await runProsthesisAction(db, { id: a.plan, op: 'reimp', by, note: 'نوبت برداشتن ایمپلنت انجام شد' }); return; }
   if ((PR2_TEST.includes(st) || (st === 'done' && pr.repair && !pr.repair.lab)) && PR2_APK.includes(a.kind)) {
     pr.wait = { aid: String(aid || ''), day: tehranDay(), kind: a.kind };
     await db.batch([db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id), bump(db)]); return;

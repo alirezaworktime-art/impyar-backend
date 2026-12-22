@@ -1,5 +1,6 @@
+/* changes the status of a payment and keeps the patient's open refunds covered */
 async function setPaymentStatus(db, req, role) {
-  /* W2: deleting / bouncing a payment that a refund relies on: warn, then cancel the open refund by the same amount */
+  /* deleting / bouncing a payment that a refund relies on: warn, then cancel the open refund by the same amount */
   await initPaymentFields(db);
   const st = ['wait', 'ok', 'bounce', 'del'].includes(req.st) ? req.st : '';
   const row = st ? await db.prepare('SELECT * FROM pays WHERE id=?').bind(String(req.pid || '')).first() : null;
@@ -13,7 +14,7 @@ async function setPaymentStatus(db, req, role) {
       if (!req.rfAck) return { ok: false, rfAck: 1, error: 'FX7RF|' + (rp + ro - after) + '|این پرداخت پشتوانه‌ی استرداد ثبت‌شده‌ی این بیمار است.' + (cut ? ' با ادامه، ' + cut + ' تومان از استرداد باز لغو می‌شود.' : '') + (rp > after ? ' چون ' + (rp - Math.max(0, after)) + ' تومان قبلاً به بیمار پس داده شده، بیمار به همین اندازه بدهکار می‌شود.' : '') };
     }
   }
-  const out = await setPaymentStatusCore(db, req, role);
+  const out = await applyPaymentStatusChange(db, req, role);
   if (out && out.ok && cut > 0) {
     const rfs = (await db.prepare(`SELECT id, amount FROM refunds WHERE plan=? AND st='open' ORDER BY at DESC, id DESC`).bind(row.plan).all()).results, now = nowIso(), ops = []; let left = cut;
     for (const r of rfs) { if (left <= 0) break; const a = Number(r.amount) || 0, x = Math.min(a, left); left -= x;
@@ -24,8 +25,8 @@ async function setPaymentStatus(db, req, role) {
   }
   return out;
 }
-/* setPaymentStatus's own rule (called only by setPaymentStatus): the period lock and the receipt-day cash close do not stop a cheque from being cashed or bounced later */
-async function setPaymentStatusCore(db, req, role) {
+/* writes the new status: a cheque here, everything else (and deleting) through paySet. The period lock on the receipt day and its cash close do not stop a cheque from being cashed or bounced later */
+async function applyPaymentStatusChange(db, req, role) {
   const st = ['wait', 'ok', 'bounce', 'del'].includes(req.st) ? req.st : '';
   const row = st ? await db.prepare('SELECT * FROM pays WHERE id=?').bind(String(req.pid || '')).first() : null;
   if (row && row.kind !== 'chq' && (st === 'wait' || st === 'bounce')) return { ok: false, error: 'فقط چک وضعیت «در انتظار» یا «برگشتی» دارد.' };
@@ -39,14 +40,10 @@ async function setPaymentStatusCore(db, req, role) {
 }
 /* a voided invoice takes its counter payments with it */
 async function voidInvoiceWithPayments(db, req) {
-  const r = await voidInvoiceWithPaymentsCore(db, req); FX7_X = null; /* M5: the M4 cache of other services is rebuilt */
-  return r;
-}
-/* voidInvoiceWithPayments's own rule (called only by voidInvoiceWithPayments) */
-async function voidInvoiceWithPaymentsCore(db, req) {
   const o = await db.prepare('SELECT id, st FROM fin_inv WHERE id=?').bind(String(req.iid || '')).first();
-  const r = await finInvVoid(db, req); if (!r || !r.ok || !o) return r;
+  const r = await finInvVoid(db, req); if (!r || !r.ok || !o) { FX7_X = null; return r; }
   const now = nowIso(), u = await db.prepare(`UPDATE pays SET st='del', upd=?, note=COALESCE(note,'')||' — صورتحساب باطل شد' WHERE substr(id, 1, ?) = ? AND st<>'del'`).bind(now, ('iv-' + o.id.slice(0, 36) + '-').length, 'iv-' + o.id.slice(0, 36) + '-').run();
   if (u.meta.changes) { await bump(db).run(); FIN_SYNC_AT = 0; FIN_FP = ''; }
+  FX7_X = null; /* the charges of other services are read again */
   return Object.assign({}, r, { pays: u.meta.changes || 0 });
 }

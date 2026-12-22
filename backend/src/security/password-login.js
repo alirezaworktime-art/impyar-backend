@@ -28,10 +28,10 @@ async function loadRolePasswords(db) {
   for (const r of ['lfdoc', 'lflab']) if (!o[r]) o[r] = LF_DEF[r];
   return o;
 }
-/* login: hardcoded hash (only while the manager has not set that role's password), then kv role passwords, then personal accounts by tag */
+/* login: finds the owner of the password (findPasswordOwner), then applies the observer password, the switched-off shared passwords and the roles of a personal account */
 async function loginWithPassword(db, pw) {
   /* m42 */ await initUserRolesColumn(db);
-  let r = await findPasswordOwner.apply(this, arguments);
+  let r = await findPasswordOwner(db, pw);
   /* m20: observer «Nazer» (role lfnazer) — until the manager sets its password, the first password of user «doctor» of the lab-feedback section opens it */
   if (!(r && r.role)) { try { const s = String(pw || ''); if (s.startsWith('lf|nazer|')) { const K = await loadRolePasswords(db); if (!K.lfnazer) { const alt = 'lf|doctor|' + s.slice(9); if (await checkPasswordHash(alt, LF_DEF.lfdoc, await sha('ipk|' + alt))) r = { role: 'lfnazer', user: null }; } } } catch (e) { } }
   /* m42: a shared password that is switched off no longer opens its cartable; a personal account carries all its roles */
@@ -39,7 +39,7 @@ async function loginWithPassword(db, pw) {
   if (r && r.user) { const u = await db.prepare('SELECT role, roles FROM users WHERE id=?').bind(r.user.id).first(); const R = u ? m42Roles(u) : [r.role]; r.user.roles = R.length ? R : [r.role]; if (!r.user.roles.includes(r.role)) r.role = r.user.roles[0]; }
   return r;
 }
-/* the original loginWithPassword body (only called by loginWithPassword above) */
+/* whose password is this: { role, user } — a built-in role password (only while the manager has not set that role's password), a role password set by the manager, or a personal account; an old-format hash is stored again in the p2 format */
 async function findPasswordOwner(db, pw) {
   const h = await sha('ipk|' + pw), K = await loadRolePasswords(db);
   let role = PW_HASH[h] || '';

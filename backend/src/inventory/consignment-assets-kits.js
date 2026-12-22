@@ -1,4 +1,4 @@
-/* ---------- handleConsignmentAssetsKits: consignment (امانی), loans out, fixed assets (اموال ثابت), kits, general consumables, brand×size chart ---------- */
+/* ---------- inv3: consignment (امانی), loans out, fixed assets (اموال ثابت), kits, general consumables, brand×size chart ---------- */
 let INV3_INIT = false;
 async function initConsignmentAssetTables(db) {
   if (INV3_INIT) return; INV3_INIT = true;

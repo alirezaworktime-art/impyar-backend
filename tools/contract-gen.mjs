@@ -11,15 +11,14 @@
 // checks the action names it sends against its pinned copy of api.json (its tools/contract-check.mjs, npm test there).
 //
 // What it reads
-//  - backend/src/<feature>/*.js in backend/parts.json order (one script scope; a later part may re-assign a function).
-//    Top-level constructs are found by column-0 lines: `function N(`, `{ const _x = N; N = ...` and `N = (orig => ...`
-//    (wrappers), `const N = ...`. The routers are handle, routeEarlyActions and finHandle (+ all their wrappers). The order a
-//    request meets them: handle wrappers (latest part first) → handle up to the routeEarlyActions call (pre-login actions, login,
-//    role gates) → routeEarlyActions wrappers (latest first) → routeEarlyActions → the rest of handle (switch) → finHandle wrappers → finHandle.
-//    Two layouts are read the same way. Old: the base is `function N` and the wrappers are re-assignments. Folded (the
-//    wrappers merged into one definition): `function N` calls `NCore(..)` / `NCore.apply(this, arguments)`; then N is
-//    the wrapper layer, NCore the base, and inside NCore the lines above an indented `/* <x> base` comment are wrapper
-//    layers too (routeEarlyActionsCore). A call `F.apply(this, arguments)` / `F.call(..)` counts as a call of F with the
+//  - backend/src/<section>/*.js in backend/parts.json order (one script scope; every function is defined once).
+//    Top-level constructs are found by column-0 lines: `function N(`, `const N = ...`. The routers are handle
+//    (core/request-handler.js), its inner function authorizeAndRouteAction (core/action-router.js), routeEarlyActions
+//    (archive/early-action-router.js) and finHandle (finance/finance-router.js). The order a request meets them:
+//    handle (steps before / after every action) → authorizeAndRouteAction up to the routeEarlyActions call (pre-login
+//    actions, login, role gates) → routeEarlyActions → the rest of authorizeAndRouteAction (switch) → finHandle.
+//    Sources from before 3.0.0 are still read: wrappers (`{ const _x = N; N = ...`, `N = (orig => ...`) and a base NCore
+//    called by N. A call `F.apply(this, arguments)` / `F.call(..)` counts as a call of F with the
 //    caller's own arguments (req included). Action maps: `const M = { k: v }` / `Object.assign(M, {..})` / `M.k = v`
 //    / `delete M.k`, /* comments */ left out of the values.
 //    Every place an action name is compared (req.action / a === 'x', [..].includes(a), case 'x':) is a "site":
@@ -73,7 +72,7 @@ function parenEnd(t, i) { // t[i] === '(' → index of the matching ')', strings
 function calls(t) { const out = [];
   for (const m of t.matchAll(/([A-Za-z_$][\w$]*)\s*\(/g)) { const prev = t[m.index - 1]; if (prev === '.' || !FN[m[1]]) continue;
     const s = m.index + m[0].length - 1, e = parenEnd(t, s); out.push({ name: m[1], args: t.slice(s + 1, e) }); }
-  // N.apply(this, arguments) / N.call(..): the folded layers hand their own arguments (req included) to the inner layer
+  // N.apply(this, arguments) / N.call(..): a function hands its own arguments (req included) on
   for (const m of t.matchAll(/([A-Za-z_$][\w$]*)\.(?:apply|call)\s*\(/g)) { const prev = t[m.index - 1]; if (prev === '.' || !FN[m[1]]) continue;
     const s = m.index + m[0].length - 1, e = parenEnd(t, s); out.push({ name: m[1], args: t.slice(s + 1, e) }); }
   return out; }
@@ -99,10 +98,11 @@ function opsIn(lines, c) { const out = []; let sw = false; // [[op, lineIndexInF
 const ROUTERS = ['handle', 'routeEarlyActions', 'finHandle'];
 const defOf = n => (FN[n] || []).find(c => c.kind === 'fn'), wrapsOf = n => (FN[n] || []).filter(c => c.kind === 'wrap').sort((a, b) => b.pi - a.pi || b.start - a.start);
 for (const n of ROUTERS) if (!defOf(n)) { console.error('contract-gen: router ' + n + ' not found'); process.exit(2); }
-// folded layout: a router N whose body calls NCore(...) / NCore.apply(...) is the outer layer (= its old wrappers) and
-// NCore holds the rest; inside NCore an indented `/* <x> base` comment line starts the old base (lines above it = inner
-// wrapper layers). Without NCore the old layout is read: N is the base and its re-assignments are the wrappers.
-const coreOf = n => { const c = defOf(n + 'Core'); return c && body(defOf(n)).some(l => new RegExp('\\b' + n + 'Core(?:\\.apply)?\\(').test(l)) ? c : null; };
+// A router N may hand the request to an inner function: N is then the outer layer (steps before / after), the inner one holds
+// the rest. INNER names it where it has a name of its own; older sources call it NCore, and there an indented `/* <x> base`
+// comment line starts the base (lines above it = inner wrapper layers). Without an inner function N is the base itself.
+const INNER = { handle: 'authorizeAndRouteAction' };
+const coreOf = n => { const k = INNER[n] || n + 'Core', c = defOf(k); return c && body(defOf(n)).some(l => new RegExp('\\b' + k + '(?:\\.apply)?\\(').test(l)) ? c : null; };
 function layers(n) { const d = defOf(n), core = coreOf(n), W = wrapsOf(n).map(c => [c, c.start, c.end, n + '-wrapper']);
   if (!core) return { W, base: [[d, d.start, d.end, n]], B: d };
   const k = body(core).findIndex((l, j) => j > 0 && /^\s+\/\*\s*[\w$]+ base\b/.test(l)), b = k > 0 ? core.start + k : core.start;
@@ -239,7 +239,7 @@ const transport = {
   serverError: fact('an exception → {ok:false, error:"خطای سرور… (کد xxxxxx)"}', findBe(/خطای سرور؛ چند لحظه بعد/)),
   unknownAction: fact("an action no router knows → {ok:false, error:'عملیات ناشناخته'}", findBe(/default:.*finHandle\(.*error: 'عملیات ناشناخته'/)),
   idempotency: fact('actions marked once:true run through once(db, req.sendId, …): a repeated sendId returns the first result', findBe(/^async function once\(|^function once\(/)),
-  afterEveryCall: fact('after handle(): tidyAfterAction, updatePaperFileAfterAction, audit log, event log, resetPlanListCacheOnWrite (see core/140-entry); handle wrappers add more per action (sites kind hook)', findBe(/updatePaperFileAfterAction\(await tidyAfterAction\(await handle\(req, env\)/)) };
+  afterEveryCall: fact('after handle(): tidyAfterAction, updatePaperFileAfterAction, audit log, event log, resetPlanListCacheOnWrite (see core/server-entry.js); handle itself adds more per action (sites kind hook)', findBe(/updatePaperFileAfterAction\(await tidyAfterAction\(await handle\(req, env\)/)) };
 const noAuth = NAMES.filter(n => out[n].noAuth);
 
 const api = { about: 'Generated by tools/contract-gen.mjs from backend/src (parts.json order): what this backend offers. Do not edit; run the tool. A pinned copy elsewhere must stay byte-identical to this file.',

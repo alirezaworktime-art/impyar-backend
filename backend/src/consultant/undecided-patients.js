@@ -1,5 +1,5 @@
 /* ---- consultant: patient did not decide yet ---- */
-async function undecided(db, req) { /* folded (step2 batch 6): base → fix7a post */
+async function undecided(db, req) {
   const r0 = await save(db, req.record);
   let out;
   if (!r0.ok) out = r0;
@@ -16,7 +16,7 @@ async function undecided(db, req) { /* folded (step2 batch 6): base → fix7a po
   if (out && out.ok !== false && out.id) { try { await closeSurgeryBookingOfPatient(db, out.id); } catch (e) { console.error('fx7a undecided', e && e.message); } }
   return out;
 }
-async function bookLost(db, req) { /* folded (step2 batch 6): base → fix7a post */
+async function bookLost(db, req) {
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   if (!['', 'done'].includes(o.queue || '')) return { ok: false, error: 'این بیمار در کارتابل است؛ از آنجا تعیین تکلیف کنید.' };
   const lost = parse(o.lost, {}) || {}; lost.closed = nowIso(); lost.cr = 'نوبت جراحی نگرفت'; lost.by = tcut(req.by, 60);
@@ -37,7 +37,7 @@ async function bookLost(db, req) { /* folded (step2 batch 6): base → fix7a pos
   } catch (e) { console.error('fx7a bookLost', e && e.message); }
   return out;
 }
-async function bookUndo(db, req) { /* folded (step2 batch 6): fix7a pre-read → base → fix7a post */
+async function bookUndo(db, req) {
   const o0 = await getRow(db, req.id), l0 = o0 ? (parse(o0.lost, {}) || {}) : {}; /* fix7a: the row before the undo (its f7t / f7p) */
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const lost = parse(o.lost, {}) || {};

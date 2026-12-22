@@ -4,7 +4,7 @@ function cleanAppt(a) {
   return { plan: tcut(a.plan, 60), name: tcut(a.name, 200), phone: tcut(a.phone, 30), day: isDay(a.day) ? a.day : '', time: /^\d{2}:\d{2}$/.test(String(a.time || '')) ? a.time : '',
     dur: Math.max(10, Math.min(480, parseInt(a.dur, 10) || 60)), kind: APPT_KINDS.includes(a.kind) ? a.kind : 'other', doc: tcut(a.doc, 80), note: tcut(a.note, 500), by: tcut(a.by, 60), onl: ['1', '0'].includes(String(a.onl)) ? String(a.onl) : '' };
 }
-/* apptSave — folded (step2 batch 6): fix7c pre-read → fix7a checks → base → fix7c post */
+/* apptSave: saves an appointment: reads the booking task first, then the checks, the write, and the next checkup / «ready» tasks */
 async function apptSave(db, req) {
   /* fix7c A7: the recall task booked from (read before the booking) */
   const t0 = nowIso(), tid = req.task ? tcut(req.task, 60) : '', tk0 = tid ? await db.prepare('SELECT kind, plan FROM tasks WHERE id=?').bind(tid).first() : null;

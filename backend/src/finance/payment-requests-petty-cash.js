@@ -16,8 +16,8 @@ async function getPettyCashBalance(db) { const g = await db.prepare("SELECT COAL
 /* the same two gates as «ثبت هزینه»: a closed accounting period, and a closed cash day (only the accountant may add to it) */
 async function expenseDayError(db, day, role, cash) { if (!isDay(day)) return 'تاریخ را درست وارد کنید.'; if (day > tehranDay()) return 'تاریخ آینده پذیرفته نیست.'; const set = await loadFinanceSettings(db); if (set.lockDay && day <= set.lockDay) return 'این دوره‌ی حسابداری بسته شده است.';
   if (cash && role !== 'accountant' && await db.prepare('SELECT day FROM cash WHERE day=?').bind(day).first()) return 'صندوق آن روز بسته شده است؛ ثبت در آن روز فقط با حسابدار ممکن است.'; return ''; }
-/* dm8 (owner, 2026-11-25): recurring expenses (recSave / recDel), automations (auto), the amount of a request set later (reqAmt), the automation tick on load */
-async function routePaymentRequests(db, req, role) { const op = String(req.op || ''), fin = role === 'manager' || role === 'accountant';
+/* every op of «درخواست و تأیید پرداخت»: automations (auto), recurring expenses (recSave / recDel), payment requests (req*), petty cash (petty*), cash handover (handOk), financial documents (doc*). Automations and recurring expenses: dm8 (owner, 2026-11-25) */
+async function routePaymentRequests(db, req, role) { const op = String(req.op || ''), fin = DM6_FIN.includes(role);
   if (op === 'auto') { if (!fin) return { ok: false, error: 'این بخش با مدیر یا حسابدار است.' }; return loadAutomationsOverview(db, role); }
   if (op === 'recSave') { if (role !== 'manager') return { ok: false, error: 'هزینه‌ی تکراری را مدیر تعریف می‌کند.' }; await initRecurringExpenseTable(db);
     const title = tcut(req.title, 100), amount = dm6Amt(req.amount), dom = Math.max(1, Math.min(29, parseInt(toEnD(req.dom == null ? '' : req.dom), 10) || 1)); if (title.length < 3) return { ok: false, error: 'عنوان هزینه را بنویسید.' }; if (!amount) return { ok: false, error: 'مبلغ را وارد کنید.' };
@@ -30,11 +30,7 @@ async function routePaymentRequests(db, req, role) { const op = String(req.op ||
     const r = await db.prepare("UPDATE dm6_req SET amount=?, upd=? WHERE id=? AND amount=0 AND st IN ('open','ok')").bind(amount, nowIso(), String(req.rid || '')).run(); if (!r.meta.changes) return { ok: false, error: 'مبلغ این درخواست قبلاً تعیین شده یا درخواست بسته است.' }; await bump(db).run(); return { ok: true }; }
   if ((op === 'reqDec' && req.ok) || op === 'reqPay') { await initPaymentRequestTables(db); const x = await db.prepare('SELECT amount, st FROM dm6_req WHERE id=?').bind(String(req.rid || '')).first(); if (x && !(Number(x.amount) > 0) && x.st !== 'paid') return { ok: false, error: 'اول مبلغ این درخواست را تعیین کنید.' }; }
   if (op === 'load' && fin) { try { await runDailyAutomations(db, false); } catch (e) { console.error('dm8 load', e && e.message); } }
-  const r = await routePaymentRequestsCore.apply(this, arguments); /* dm6 base */
-  if (op === 'load' && r && r.ok && fin) { try { r.n = Object.assign(r.n || {}, { rem: (await loadDailyReminders(db)).n }); } catch (e) { console.error('dm8 rem', e && e.message); } }
-  return r; }
-/* dm6 base: called only by routePaymentRequests */
-async function routePaymentRequestsCore(db, req, role) { await initPaymentRequestTables(db); const op = String(req.op || ''), now = nowIso(), me = dm6Who(req), fin = DM6_FIN.includes(role);
+  await initPaymentRequestTables(db); const now = nowIso(), me = dm6Who(req);
   if (!DM6_ASK.includes(role)) return { ok: false, error: 'این بخش با این ورود در دسترس نیست.' };
   if (op === 'load') { const out = { ok: true, role, fin: fin ? 1 : 0, today: tehranDay() };
     out.reqs = (fin ? await db.prepare('SELECT * FROM dm6_req ORDER BY at DESC LIMIT 300').all() : await db.prepare('SELECT * FROM dm6_req WHERE role=? ORDER BY at DESC LIMIT 100').bind(role).all()).results;
@@ -43,6 +39,7 @@ async function routePaymentRequestsCore(db, req, role) { await initPaymentReques
     if (fin) { out.hands = (await db.prepare('SELECT * FROM dm6_hand ORDER BY day DESC LIMIT 60').all()).results; }
     out.docs = (fin ? await db.prepare('SELECT id, day, title, kind, ref, amount, mime, size, thumb, note, by, role, at FROM dm6_doc WHERE del=0 ORDER BY at DESC LIMIT 300').all() : await db.prepare('SELECT id, day, title, kind, ref, amount, mime, size, thumb, note, by, role, at FROM dm6_doc WHERE del=0 AND role=? ORDER BY at DESC LIMIT 60').bind(role).all()).results;
     out.n = { open: out.reqs.filter(x => x.st === 'open').length, ok: out.reqs.filter(x => x.st === 'ok').length, hand: (out.hands || []).filter(x => x.st === 'wait').length };
+    if (fin) { try { out.n = Object.assign(out.n, { rem: (await loadDailyReminders(db)).n }); } catch (e) { console.error('dm8 rem', e && e.message); } }
     return out; }
   if (op === 'reqNew') return once(db, req.sendId, async () => { const title = tcut(req.title, 120), amount = dm6Amt(req.amount);
     if (title.length < 3) return { ok: false, error: 'بنویسید پرداخت برای چیست.' }; if (!amount) return { ok: false, error: 'مبلغ را وارد کنید.' };

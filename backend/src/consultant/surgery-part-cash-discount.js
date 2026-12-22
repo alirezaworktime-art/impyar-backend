@@ -1,5 +1,5 @@
 /* ---------- m52a (owner, 2026-11-18): after the surgery day the cash discount is only on the surgery part.
-   handleSurgeryPartDiscount {id, op: info|on|off} (reception, consultant): «on» takes pct% (the plan's own discount percent, else 5) of the surgery part off the
+   Action m52SurgDisc {id, op: info|on|off} (reception, consultant): «on» takes pct% (the plan's own discount percent, else 5) of the surgery part off the
    patient's account (surg.waived, like «رایگان»), remembered in surg.m52d so that «off» gives it back. The plan, its total and the prosthesis part
    are not changed. Refused before surgery, when the plan has its own cash discount, or when a cheque of the surgery part is registered. ---------- */
 const m52Rnd = v => v >= 1e6 ? Math.round(v / 1e6) * 1e6 : Math.round(v);

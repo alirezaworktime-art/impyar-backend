@@ -1,17 +1,7 @@
-async function save(db, rec, extra) { /* folded (step2 batch 13): base (saveCore) → fix6b → m18 → m50a */
-  let r;
-  { /* fix6b A4: version the form was opened with (data.updatedAt); the answer carries the saved version */
-    const pre = await checkPlanVersion(db, rec);
-    if (pre.err) r = pre.err;
-    else { r = await saveCore(db, rec, extra); if (r && r.ok && !r.stale && rec && rec.data) r.ver = String(rec.data.updatedAt || ''); } }
-  /* m18 (2): the doctor (or anyone) changes the treatments or the total of a confirmed plan before surgery → the consultant confirms it again */
-  try { if (r && r.ok && !r.stale && !extra && r.status === 'modified') { const o = await getRow(db, r.id), d = o ? (parse(o.data, {}) || {}) : {};
-    if (o && d.fx4chg && (!o.queue || o.queue === 'done') && !Number(o.surgN)) { await db.batch([db.prepare("UPDATE plans SET queue='consult', consultAt=? WHERE id=?").bind(nowIso(), o.id), bump(db)]); r.toConsult = 1; } } } catch (e) { }
-  /* m50a (A): a plan saved with h.gen (or m50b h.rdoc) makes / closes the reception «gen» task */
-  try { if (r && r.ok && !r.stale && rec && rec.id && rec.data && typeof rec.data === 'object' && rec.data.h) await syncGeneralDentistTask(db, String(rec.id), rec.data.h, rec.name); } catch (e) { console.error('m50a gen', e && e.message); }
-  return r;
-}
-async function saveCore(db, rec, extra) { /* the base save; called only by save */
+/* saves the plan form; a confirmed plan becomes «modified». extra(o, now) may change the row before it is written */
+async function save(db, rec, extra) {
+  const version = await checkPlanVersion(db, rec); /* the form must have been opened from the version that is stored now */
+  if (version.err) return version.err;
   if (!rec || !rec.data) return { ok: false, error: 'اطلاعات فرم نرسید.' };
   if (JSON.stringify(rec.data).length > 400000) return { ok: false, error: 'اطلاعات فرم بیش از حد بزرگ است.' };
   const now = nowIso();
@@ -25,42 +15,33 @@ async function saveCore(db, rec, extra) { /* the base save; called only by save 
   rec.data.status = o.status;
   const old = parse(o.data, {});
   keepFileNumberAndArchive(old, rec.data); /* fx1 */
-  { if (old.arc) rec.data.arc = old.arc; else delete rec.data.arc; if (old.parts) rec.data.parts = old.parts; else delete rec.data.parts; if (old.ctot != null) rec.data.ctot = old.ctot; else delete rec.data.ctot; rec.data.h = rec.data.h || {}; if (old.h && old.h.file) rec.data.h.file = old.h.file; else if (old.h) delete rec.data.h.file; } /* fx5: money split, paper debt and file number are written only by confirm / savePaperFileWithStock / savePatientFileNumber */
+  { if (old.arc) rec.data.arc = old.arc; else delete rec.data.arc; if (old.parts) rec.data.parts = old.parts; else delete rec.data.parts; if (old.ctot != null) rec.data.ctot = old.ctot; else delete rec.data.ctot; rec.data.h = rec.data.h || {}; if (old.h && old.h.file) rec.data.h.file = old.h.file; else if (old.h) delete rec.data.h.file; } /* fx5: money split, paper debt and file number are written only by confirm / fxArc / fxFile */
   if (o.status === 'modified') { const ch = ['s', 'sx', 's2', 'brand'].some(k => JSON.stringify(old[k] === undefined ? null : old[k]) !== JSON.stringify(rec.data[k] === undefined ? null : rec.data[k])) || (Number(rec.total) || 0) !== (Number(o.total) || 0); if (old.fx4chg) rec.data.fx4chg = old.fx4chg; else if (ch) rec.data.fx4chg = { at: now }; else delete rec.data.fx4chg; if (old.fx4c) rec.data.fx4c = old.fx4c; } /* fx4: a confirmed plan changed after the patient signed */
   if (!(old.updatedAt && rec.data.updatedAt && String(old.updatedAt) > String(rec.data.updatedAt))) { o.data = JSON.stringify(rec.data); o.total = Number(rec.total) || 0; }
   if (extra) extra(o, now);
   const ops = [putRow(db, o)];
   if (o.queue) ops.push(bump(db));
   await db.batch(ops);
-  return { ok: true, id: o.id, status: o.status };
+  const r = { ok: true, id: o.id, status: o.status, ver: String(rec.data.updatedAt || '') }; /* the answer carries the saved version */
+  /* the doctor (or anyone) changes the treatments or the total of a confirmed plan before surgery → the consultant confirms it again */
+  try { if (!extra && r.status === 'modified') { const saved = await getRow(db, r.id), d = saved ? (parse(saved.data, {}) || {}) : {};
+    if (saved && d.fx4chg && (!saved.queue || saved.queue === 'done') && !Number(saved.surgN)) { await db.batch([db.prepare("UPDATE plans SET queue='consult', consultAt=? WHERE id=?").bind(nowIso(), saved.id), bump(db)]); r.toConsult = 1; } } } catch (e) { }
+  /* a plan saved with h.gen (or h.rdoc) makes / closes the reception «gen» task */
+  try { if (rec.id && typeof rec.data === 'object' && rec.data.h) await syncGeneralDentistTask(db, String(rec.id), rec.data.h, rec.name); } catch (e) { console.error('m50a gen', e && e.message); }
+  return r;
 }
 const toConsult = async (db, rec) => { const ex = rec && rec.id ? await getRow(db, String(rec.id)) : null; if (ex && ['surgery', 'surgdone', 'surgpart'].includes(ex.queue || '')) return { ok: false, error: 'این بیمار در مرحله‌ی جراحی است؛ ارسال دوباره به مشاور ممکن نیست. برای درمان تازه، طرح جدید بسازید.' }; return toConsult0(db, rec); };
 const toConsult0 = (db, rec) => save(db, rec, (o, now) => { o.queue = 'consult'; o.consultAt = now; if (!o.queuedAt) o.queuedAt = now; });
-async function confirm(db, req) { /* folded (step2 batch 13): base (confirmCore) → fix6b → fix7a → fix7e */
-  { /* fix7e: the consultant confirms (again) a plan of a patient who is already in the surgery room — no surgery booking task / «surgery today» appointment */
+/* confirms the plan the patient signed and makes the next booking / appointment */
+async function confirm(db, req) {
+  { /* the consultant confirms (again) a plan of a patient who is already in the surgery room — no surgery booking task / «surgery today» appointment */
     const rec = req && req.record, o = rec && rec.id ? await getRow(db, String(rec.id)) : null;
     if (o && o.queue === 'surgery' && req.next) req = Object.assign({}, req, { next: '' }); }
-  /* fix7a A13: confirming the same plan twice (two tabs, double tap) is not an «edit» */
-  const rec = req && req.record, o0 = rec && rec.id ? await getRow(db, String(rec.id)) : null;
-  const d0 = o0 ? (parse(o0.data, {}) || {}) : null, was = fx7aConf(o0);
-  let out;
-  { /* fix6b A4 / A2 / A3: version check, confirmed with the one-split discount, earlier surgery difference set to zero */
-    const pre = await checkPlanVersion(db, rec);
-    if (pre.err) out = pre.err;
-    else {
-      if (rec && rec.data && typeof rec.data === 'object') rec.data.fx6b = 1; /* A2: confirmed with the one-split discount */
-      const r = await confirmCore(db, req);
-      if (r && r.ok && rec && rec.data) r.ver = String(rec.data.updatedAt || '');
-      if (r && r.ok && pre.sgd === 'zero') await clearSurgeryDifference(db, r.id, req);
-      out = r; } }
-  if (out && out.ok && was && rec && rec.data) { try {
-      const J = v => JSON.stringify(v === undefined ? null : v), same = ['s', 'sx', 's2', 'brand', 'pay'].every(k => J(d0[k]) === J(rec.data[k])) && (Number(o0.total) || 0) === (Number(rec.total) || 0);
-      if (same) await db.prepare(`UPDATE plans SET edits=?, data=json_set(data,'$.edits',?) WHERE id=? AND json_valid(data)`).bind(Number(o0.edits) || 0, Number(o0.edits) || 0, o0.id).run();
-    } catch (e) { console.error('fx7a confirm', e && e.message); } }
-  return out;
-}
-async function confirmCore(db, req) { /* the base confirm; called only by confirm */
-  const rec = req.record;
+  const rec = req && req.record, before = rec && rec.id ? await getRow(db, String(rec.id)) : null;
+  const beforeData = before ? (parse(before.data, {}) || {}) : null, confirmedBefore = fx7aConf(before);
+  const version = await checkPlanVersion(db, rec); /* the form must have been opened from the version that is stored now */
+  if (version.err) return version.err;
+  if (rec && rec.data && typeof rec.data === 'object') rec.data.fx6b = 1; /* confirmed with the one-split discount */
   if (!rec || !rec.data) return { ok: false, error: 'اطلاعات فرم نرسید.' };
   if (JSON.stringify(rec.data).length > 400000) return { ok: false, error: 'اطلاعات فرم بیش از حد بزرگ است.' };
   const now = nowIso();
@@ -88,7 +69,14 @@ async function confirmCore(db, req) { /* the base confirm; called only by confir
   if (nx === 'book' && !hasBook) ops.push(taskIns(db, o, 'book', tehranDay(), 'نوبت جراحی (بیمار طرح را پذیرفت)')); if (nx === 'today' && !hasToday) ops.push(db.prepare('INSERT INTO appts (id,plan,name,phone,day,time,dur,kind,doc,note,st,sms,created,by,task) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(uuid(), o.id, o.name || '', tcut(hh.phone, 30), tehranDay(), '', 120, 'surg', tcut(hh.doc, 80), 'جراحی خارج نوبت', 'set', '', nowIso(), 'مشاور', ''));  const sg = String(req.sign || '');
   if (sg && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(sg) && sg.length < 300000) ops.push(db.prepare('UPDATE plans SET sign=? WHERE id=?').bind(sg, o.id));
   await db.batch(ops);
-  return { ok: true, id: o.id, emailStatus: '', emailError: '' };
+  const r = { ok: true, id: o.id, emailStatus: '', emailError: '', ver: String(rec.data.updatedAt || '') };
+  if (version.sgd === 'zero') await clearSurgeryDifference(db, r.id, req); /* the new plan already contains the earlier surgery difference */
+  /* confirming the same plan twice (two tabs, double tap) is not an «edit» */
+  if (confirmedBefore) { try {
+      const J = v => JSON.stringify(v === undefined ? null : v), same = ['s', 'sx', 's2', 'brand', 'pay'].every(k => J(beforeData[k]) === J(rec.data[k])) && (Number(before.total) || 0) === (Number(rec.total) || 0);
+      if (same) await db.prepare(`UPDATE plans SET edits=?, data=json_set(data,'$.edits',?) WHERE id=? AND json_valid(data)`).bind(Number(before.edits) || 0, Number(before.edits) || 0, before.id).run();
+    } catch (e) { console.error('fx7a confirm', e && e.message); } }
+  return r;
 }
 async function setPlanFileStatus(db, req) {
   const sets = [], args = [];

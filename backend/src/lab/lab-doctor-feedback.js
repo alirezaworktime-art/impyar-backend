@@ -70,14 +70,14 @@ async function runLabFeedbackOp(db, req, role) {
   /* lf2 (owner, 2026-11-09): each tooth of a new case is an abutment or a pontic (data.pt {tooth: 'a'|'p'}); the lab's root cause «سایر» needs the cause typed (entry.causeTxt, case.causeTxt) */
   let ctx = '';
   if (op === 'act' && role === 'lflab' && String(req.cause || '').trim() === 'سایر') { ctx = lfS(req.causeTxt, 200); if (!ctx) return { ok: false, error: 'علت «سایر» را بنویسید.' }; }
-  const r = await runLabFeedbackOpCore(db, req, role);
+  const r = await runLabFeedbackCaseOp(db, req, role);
   if (!r || !r.ok) return r;
   if (op === 'new' && r.id) { const c = await getLabFeedbackCase(db, r.id); if (c) { const P = req.pt && typeof req.pt === 'object' ? req.pt : {}; c.pt = Object.fromEntries((c.teeth || []).map(t => [t, P[t] === 'p' || P[String(t)] === 'p' ? 'p' : 'a'])); await saveLabFeedbackCase(db, c); } }
   if (op === 'act' && role === 'lflab') { const c = await getLabFeedbackCase(db, req.id); if (c) { const e = c.thread[c.thread.length - 1]; if (e && e.role === 'lflab') { if (ctx) e.causeTxt = ctx; else delete e.causeTxt; } c.causeTxt = ctx; await saveLabFeedbackCase(db, c); } }
   return r;
 }
-/* lf1 base of lf (called only by lf) */
-async function runLabFeedbackOpCore(db, req, role) {
+/* one operation on the feedback cases: list, img, new (by the doctor), seen, ship, act */
+async function runLabFeedbackCaseOp(db, req, role) {
   await initLabFeedbackTables(db); const op = String(req.op || 'list'), now = nowIso();
   if (role === 'manager' && op !== 'list' && op !== 'img') return { ok: false, error: 'مدیر این بخش را فقط می‌بیند.' };
   if (op === 'list') { const { results } = await db.prepare('SELECT * FROM lf_case ORDER BY upd DESC LIMIT 3000').all(); return { ok: true, cases: results.map(lfRow), lists: LF_L, me: role }; }
@@ -137,7 +137,7 @@ async function runLabFeedbackOpCore(db, req, role) {
 }
 /* manager: the two passwords (at least 4 characters, as the owner asked) */
 async function setLabFeedbackPassword(db, req) {
-  /* m20: the observer's password (user «Nazer», role lfnazer) */
+  /* the observer's password (user «Nazer», role lfnazer) */
   if (req && req.who === 'nazer') { const pw = String(req.pw || ''); if (pw.length < 4 || pw.length > 100) return { ok: false, error: 'رمز حداقل ۴ حرف باشد.' };
     await kvSet(db, 'pw:lfnazer', await hashPassword('lf|nazer|' + pw)).run(); PW_CACHE.clear(); return { ok: true }; }
   const who = req.who === 'lab' ? 'lab' : req.who === 'doctor' ? 'doctor' : ''; const pw = String(req.pw || '');

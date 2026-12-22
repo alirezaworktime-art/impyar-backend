@@ -46,7 +46,7 @@
    "at": "backend/src/core/send-once.js:2"
   },
   "afterEveryCall": {
-   "text": "after handle(): tidyAfterAction, updatePaperFileAfterAction, audit log, event log, resetPlanListCacheOnWrite (see core/140-entry); handle wrappers add more per action (sites kind hook)",
+   "text": "after handle(): tidyAfterAction, updatePaperFileAfterAction, audit log, event log, resetPlanListCacheOnWrite (see core/server-entry.js); handle itself adds more per action (sites kind hook)",
    "at": "backend/src/core/server-entry.js:20"
   }
  },
@@ -54,9 +54,7 @@
   "order": [
    "handle-wrapper backend/src/core/request-handler.js:1-43",
    "handle backend/src/core/action-router.js:2-48",
-   "routeEarlyActions-wrapper backend/src/archive/early-action-router.js:7-18",
-   "routeEarlyActions-wrapper backend/src/archive/early-action-router.js:19-52",
-   "routeEarlyActions backend/src/archive/early-action-router.js:53-60",
+   "routeEarlyActions backend/src/archive/early-action-router.js:7-60",
    "handle backend/src/core/action-router.js:49-162",
    "finHandle backend/src/finance/finance-router.js:4-45"
   ],
@@ -743,7 +741,7 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
+    "backend/src/tasks/follow-up-task-tidy.js:67 tidyAfterAction"
    ]
   },
   "apptSet": {
@@ -788,13 +786,13 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/payment-gate-steps.js:23 gatedPaymentStepCore",
-    "backend/src/prosthesis/prosthesis-lab-rules.js:52 askDeliveryWithoutLabOrder",
-    "backend/src/prosthesis/prosthesis-lab-rules.js:57 askDeliveryWithoutLabOrder",
+    "backend/src/finance/payment-gate-steps.js:23 findPaymentStepOfRequest",
+    "backend/src/prosthesis/prosthesis-lab-rules.js:51 askDeliveryWithoutLabOrder",
+    "backend/src/prosthesis/prosthesis-lab-rules.js:56 askDeliveryWithoutLabOrder",
     "backend/src/prosthesis/prosthesis-path-checks.js:19 askDeliveryWithOpenLab",
     "backend/src/prosthesis/prosthesis-path-checks.js:24 askDeliveryWithOpenLab",
-    "backend/src/tasks/follow-up-task-tidy.js:54 readStateBeforeAction",
-    "backend/src/tasks/follow-up-task-tidy.js:62 tidyAfterAction"
+    "backend/src/tasks/follow-up-task-tidy.js:53 readStateBeforeAction",
+    "backend/src/tasks/follow-up-task-tidy.js:61 tidyAfterAction"
    ]
   },
   "arc6Meta": {
@@ -1285,13 +1283,13 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/payment-gate-steps.js:20 gatedPaymentStepCore"
+    "backend/src/finance/payment-gate-steps.js:20 findPaymentStepOfRequest"
    ]
   },
   "dm6": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:9",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -1324,35 +1322,34 @@
      "backend/src/finance/payment-requests-petty-cash.js:21"
     ],
     "docAdd": [
-     "backend/src/finance/payment-requests-petty-cash.js:80"
+     "backend/src/finance/payment-requests-petty-cash.js:77"
     ],
     "docDel": [
-     "backend/src/finance/payment-requests-petty-cash.js:87"
+     "backend/src/finance/payment-requests-petty-cash.js:84"
     ],
     "docGet": [
-     "backend/src/finance/payment-requests-petty-cash.js:86"
+     "backend/src/finance/payment-requests-petty-cash.js:83"
     ],
     "handOk": [
-     "backend/src/finance/payment-requests-petty-cash.js:75"
+     "backend/src/finance/payment-requests-petty-cash.js:72"
     ],
     "load": [
      "backend/src/finance/payment-requests-petty-cash.js:32",
-     "backend/src/finance/payment-requests-petty-cash.js:34",
-     "backend/src/finance/payment-requests-petty-cash.js:39"
+     "backend/src/finance/payment-requests-petty-cash.js:35"
     ],
     "pettyBack": [
-     "backend/src/finance/payment-requests-petty-cash.js:63",
-     "backend/src/finance/payment-requests-petty-cash.js:66"
+     "backend/src/finance/payment-requests-petty-cash.js:60",
+     "backend/src/finance/payment-requests-petty-cash.js:63"
     ],
     "pettyDel": [
-     "backend/src/finance/payment-requests-petty-cash.js:72"
+     "backend/src/finance/payment-requests-petty-cash.js:69"
     ],
     "pettyGive": [
-     "backend/src/finance/payment-requests-petty-cash.js:63",
-     "backend/src/finance/payment-requests-petty-cash.js:67"
+     "backend/src/finance/payment-requests-petty-cash.js:60",
+     "backend/src/finance/payment-requests-petty-cash.js:64"
     ],
     "pettySpend": [
-     "backend/src/finance/payment-requests-petty-cash.js:68"
+     "backend/src/finance/payment-requests-petty-cash.js:65"
     ],
     "recDel": [
      "backend/src/finance/payment-requests-petty-cash.js:28"
@@ -1364,20 +1361,20 @@
      "backend/src/finance/payment-requests-petty-cash.js:29"
     ],
     "reqCancel": [
-     "backend/src/finance/payment-requests-petty-cash.js:50",
-     "backend/src/finance/payment-requests-petty-cash.js:51"
+     "backend/src/finance/payment-requests-petty-cash.js:47",
+     "backend/src/finance/payment-requests-petty-cash.js:48"
     ],
     "reqDec": [
      "backend/src/finance/payment-requests-petty-cash.js:31",
-     "backend/src/finance/payment-requests-petty-cash.js:50",
-     "backend/src/finance/payment-requests-petty-cash.js:53"
+     "backend/src/finance/payment-requests-petty-cash.js:47",
+     "backend/src/finance/payment-requests-petty-cash.js:50"
     ],
     "reqNew": [
-     "backend/src/finance/payment-requests-petty-cash.js:47"
+     "backend/src/finance/payment-requests-petty-cash.js:44"
     ],
     "reqPay": [
      "backend/src/finance/payment-requests-petty-cash.js:31",
-     "backend/src/finance/payment-requests-petty-cash.js:50"
+     "backend/src/finance/payment-requests-petty-cash.js:47"
     ]
    },
    "onceOps": [
@@ -1459,7 +1456,7 @@
     },
     {
      "at": "backend/src/archive/early-action-router.js:9",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -3069,7 +3066,7 @@
   "fx7aBack": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:49",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -3084,7 +3081,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:49",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -3092,7 +3089,7 @@
   "fx7aLeft": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:48",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -3108,7 +3105,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:48",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -3116,7 +3113,7 @@
   "fx7aName": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:50",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -3131,7 +3128,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:50",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -3214,8 +3211,8 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/follow-up-task-tidy.js:53 readStateBeforeAction",
-    "backend/src/tasks/follow-up-task-tidy.js:72 tidyAfterAction"
+    "backend/src/tasks/follow-up-task-tidy.js:52 readStateBeforeAction",
+    "backend/src/tasks/follow-up-task-tidy.js:71 tidyAfterAction"
    ]
   },
   "fxNote": {
@@ -3240,26 +3237,23 @@
    ],
    "ops": {
     "add": [
-     "backend/src/archive/file-number-notes.js:60",
-     "backend/src/archive/file-number-notes.js:64",
-     "backend/src/archive/file-number-notes.js:66",
-     "backend/src/archive/file-number-notes.js:89",
+     "backend/src/archive/file-number-notes.js:61",
+     "backend/src/archive/file-number-notes.js:65",
+     "backend/src/archive/file-number-notes.js:84",
      "backend/src/core/action-router.js:82"
     ],
     "del": [
-     "backend/src/archive/file-number-notes.js:61",
-     "backend/src/archive/file-number-notes.js:80"
+     "backend/src/archive/file-number-notes.js:62",
+     "backend/src/archive/file-number-notes.js:75"
     ],
     "edit": [
-     "backend/src/archive/file-number-notes.js:60",
      "backend/src/archive/file-number-notes.js:61",
-     "backend/src/archive/file-number-notes.js:64",
-     "backend/src/archive/file-number-notes.js:66",
-     "backend/src/archive/file-number-notes.js:94"
+     "backend/src/archive/file-number-notes.js:62",
+     "backend/src/archive/file-number-notes.js:65",
+     "backend/src/archive/file-number-notes.js:90"
     ],
     "list": [
-     "backend/src/archive/file-number-notes.js:75",
-     "backend/src/archive/file-number-notes.js:77"
+     "backend/src/archive/file-number-notes.js:72"
     ]
    },
    "onceOps": [
@@ -3626,15 +3620,15 @@
    ],
    "ops": {
     "list": [
-     "backend/src/inventory/stock-catalog-match.js:6"
+     "backend/src/inventory/stock-catalog-match.js:5"
     ],
     "map": [
-     "backend/src/inventory/stock-catalog-match.js:15",
-     "backend/src/inventory/stock-catalog-match.js:6"
+     "backend/src/inventory/stock-catalog-match.js:14",
+     "backend/src/inventory/stock-catalog-match.js:5"
     ],
     "out": [
-     "backend/src/inventory/stock-catalog-match.js:11",
-     "backend/src/inventory/stock-catalog-match.js:6"
+     "backend/src/inventory/stock-catalog-match.js:10",
+     "backend/src/inventory/stock-catalog-match.js:5"
     ]
    },
    "maps": {
@@ -4180,24 +4174,24 @@
      "backend/src/lab/lab-step-work.js:67"
     ],
     "acceptFor": [
-     "backend/src/lab/lab-cartable-ops.js:154",
-     "backend/src/lab/lab-cartable-ops.js:20",
+     "backend/src/lab/lab-cartable-ops.js:155",
+     "backend/src/lab/lab-cartable-ops.js:21",
      "backend/src/lab/lab-order-billing-ops.js:59",
      "backend/src/lab/lab-order-billing-ops.js:61"
     ],
     "acctDel": [
-     "backend/src/lab/lab-cartable-ops.js:128"
+     "backend/src/lab/lab-cartable-ops.js:129"
     ],
     "acctSave": [
      "backend/src/lab/lab-cartable-core.js:32",
-     "backend/src/lab/lab-cartable-ops.js:134",
-     "backend/src/lab/lab-cartable-ops.js:64"
+     "backend/src/lab/lab-cartable-ops.js:135",
+     "backend/src/lab/lab-cartable-ops.js:65"
     ],
     "acctShow": [
-     "backend/src/lab/lab-cartable-ops.js:131"
+     "backend/src/lab/lab-cartable-ops.js:132"
     ],
     "acctUse": [
-     "backend/src/lab/lab-cartable-ops.js:127"
+     "backend/src/lab/lab-cartable-ops.js:128"
     ],
     "agg": [
      "backend/src/lab/lab-order-billing-ops.js:103"
@@ -4215,8 +4209,8 @@
     ],
     "boot": [
      "backend/src/lab/lab-cartable-core.js:6",
-     "backend/src/lab/lab-cartable-ops.js:11",
-     "backend/src/lab/lab-cartable-ops.js:145"
+     "backend/src/lab/lab-cartable-ops.js:12",
+     "backend/src/lab/lab-cartable-ops.js:146"
     ],
     "boxAdd": [
      "backend/src/lab/lab-cartable-core.js:45"
@@ -4225,24 +4219,24 @@
      "backend/src/lab/lab-cartable-core.js:46"
     ],
     "boxDelMany": [
-     "backend/src/lab/lab-cartable-ops.js:70"
+     "backend/src/lab/lab-cartable-ops.js:71"
     ],
     "boxSave": [
      "backend/src/lab/lab-cartable-core.js:44"
     ],
     "boxes": [
-     "backend/src/lab/lab-cartable-ops.js:122"
+     "backend/src/lab/lab-cartable-ops.js:123"
     ],
     "bstats": [
-     "backend/src/lab/lab-cartable-ops.js:12",
+     "backend/src/lab/lab-cartable-ops.js:13",
      "backend/src/lab/lab-order-billing-ops.js:56"
     ],
     "del": [
-     "backend/src/lab/lab-cartable-ops.js:150",
+     "backend/src/lab/lab-cartable-ops.js:151",
      "backend/src/lab/lab-order-billing-ops.js:39"
     ],
     "deptChange": [
-     "backend/src/lab/lab-cartable-ops.js:124"
+     "backend/src/lab/lab-cartable-ops.js:125"
     ],
     "done": [
      "backend/src/lab/lab-step-work.js:11",
@@ -4256,10 +4250,10 @@
     ],
     "edit": [
      "backend/src/lab/lab-cartable-core.js:14",
-     "backend/src/lab/lab-cartable-ops.js:146"
+     "backend/src/lab/lab-cartable-ops.js:147"
     ],
     "ev": [
-     "backend/src/lab/lab-cartable-ops.js:123"
+     "backend/src/lab/lab-cartable-ops.js:124"
     ],
     "facDel": [
      "backend/src/lab/lab-order-billing-ops.js:122"
@@ -4282,15 +4276,15 @@
     ],
     "fileDel": [
      "backend/src/lab/lab-cartable-core.js:17",
-     "backend/src/lab/lab-cartable-ops.js:160"
+     "backend/src/lab/lab-cartable-ops.js:161"
     ],
     "files": [
      "backend/src/lab/lab-cartable-core.js:16"
     ],
     "finishAll": [
-     "backend/src/lab/lab-cartable-ops.js:156",
-     "backend/src/lab/lab-cartable-ops.js:24",
-     "backend/src/lab/lab-cartable-ops.js:32",
+     "backend/src/lab/lab-cartable-ops.js:157",
+     "backend/src/lab/lab-cartable-ops.js:25",
+     "backend/src/lab/lab-cartable-ops.js:33",
      "backend/src/lab/lab-order-billing-ops.js:59",
      "backend/src/lab/lab-order-billing-ops.js:75"
     ],
@@ -4313,7 +4307,7 @@
      "backend/src/lab/lab-order-billing-ops.js:35"
     ],
     "m40mine": [
-     "backend/src/lab/lab-cartable-ops.js:5"
+     "backend/src/lab/lab-cartable-ops.js:6"
     ],
     "macs": [
      "backend/src/lab/lab-order-billing-ops.js:101"
@@ -4327,10 +4321,10 @@
      "backend/src/lab/lab-order-billing-ops.js:115"
     ],
     "migProp": [
-     "backend/src/lab/lab-cartable-ops.js:132"
+     "backend/src/lab/lab-cartable-ops.js:133"
     ],
     "migRun": [
-     "backend/src/lab/lab-cartable-ops.js:133"
+     "backend/src/lab/lab-cartable-ops.js:134"
     ],
     "moein": [
      "backend/src/lab/lab-order-billing-ops.js:102"
@@ -4343,22 +4337,22 @@
      "backend/src/lab/lab-step-work.js:83"
     ],
     "onote": [
-     "backend/src/lab/lab-cartable-ops.js:157",
+     "backend/src/lab/lab-cartable-ops.js:158",
      "backend/src/lab/lab-order-billing-ops.js:49"
     ],
     "opts": [
      "backend/src/lab/lab-order-billing-ops.js:36"
     ],
     "out": [
-     "backend/src/lab/lab-cartable-ops.js:39"
+     "backend/src/lab/lab-cartable-ops.js:40"
     ],
     "outBack": [
-     "backend/src/lab/lab-cartable-ops.js:39",
-     "backend/src/lab/lab-cartable-ops.js:50"
+     "backend/src/lab/lab-cartable-ops.js:40",
+     "backend/src/lab/lab-cartable-ops.js:51"
     ],
     "outs": [
-     "backend/src/lab/lab-cartable-ops.js:39",
-     "backend/src/lab/lab-cartable-ops.js:43"
+     "backend/src/lab/lab-cartable-ops.js:40",
+     "backend/src/lab/lab-cartable-ops.js:44"
     ],
     "pay": [
      "backend/src/lab/lab-cartable-core.js:28"
@@ -4370,8 +4364,8 @@
      "backend/src/lab/lab-cartable-core.js:31"
     ],
     "perf": [
-     "backend/src/lab/lab-cartable-ops.js:155",
-     "backend/src/lab/lab-cartable-ops.js:32",
+     "backend/src/lab/lab-cartable-ops.js:156",
+     "backend/src/lab/lab-cartable-ops.js:33",
      "backend/src/lab/lab-order-billing-ops.js:59",
      "backend/src/lab/lab-order-billing-ops.js:66"
     ],
@@ -4379,10 +4373,10 @@
      "backend/src/lab/lab-cartable-core.js:39"
     ],
     "procDel": [
-     "backend/src/lab/lab-cartable-ops.js:126"
+     "backend/src/lab/lab-cartable-ops.js:127"
     ],
     "procUse": [
-     "backend/src/lab/lab-cartable-ops.js:125"
+     "backend/src/lab/lab-cartable-ops.js:126"
     ],
     "quick": [
      "backend/src/lab/lab-step-work.js:11",
@@ -4399,13 +4393,13 @@
      "backend/src/lab/lab-step-work.js:77"
     ],
     "renew": [
-     "backend/src/lab/lab-cartable-ops.js:152",
+     "backend/src/lab/lab-cartable-ops.js:153",
      "backend/src/lab/lab-order-billing-ops.js:59",
      "backend/src/lab/lab-order-billing-ops.js:79"
     ],
     "renewals": [
-     "backend/src/lab/lab-cartable-ops.js:77",
-     "backend/src/lab/lab-cartable-ops.js:81"
+     "backend/src/lab/lab-cartable-ops.js:78",
+     "backend/src/lab/lab-cartable-ops.js:82"
     ],
     "reopen": [
      "backend/src/lab/lab-step-work.js:38",
@@ -4416,16 +4410,16 @@
      "backend/src/lab/lab-cartable-core.js:18"
     ],
     "reproc": [
-     "backend/src/lab/lab-cartable-ops.js:153",
+     "backend/src/lab/lab-cartable-ops.js:154",
      "backend/src/lab/lab-order-billing-ops.js:59",
      "backend/src/lab/lab-order-billing-ops.js:88"
     ],
     "ret": [
-     "backend/src/lab/lab-cartable-ops.js:77",
-     "backend/src/lab/lab-cartable-ops.js:92"
+     "backend/src/lab/lab-cartable-ops.js:78",
+     "backend/src/lab/lab-cartable-ops.js:93"
     ],
     "retUndo": [
-     "backend/src/lab/lab-cartable-ops.js:77"
+     "backend/src/lab/lab-cartable-ops.js:78"
     ],
     "seen": [
      "backend/src/lab/lab-cartable-core.js:15"
@@ -4441,19 +4435,19 @@
      "backend/src/lab/lab-cartable-core.js:47"
     ],
     "test": [
-     "backend/src/lab/lab-cartable-ops.js:158",
+     "backend/src/lab/lab-cartable-ops.js:159",
      "backend/src/lab/lab-order-billing-ops.js:15",
      "backend/src/lab/lab-order-billing-ops.js:52",
      "backend/src/lab/lab-order-billing-ops.js:53",
      "backend/src/lab/lab-order-billing-ops.js:55"
     ],
     "testClear": [
-     "backend/src/lab/lab-cartable-ops.js:159",
+     "backend/src/lab/lab-cartable-ops.js:160",
      "backend/src/lab/lab-order-billing-ops.js:15",
      "backend/src/lab/lab-order-billing-ops.js:52"
     ],
     "undel": [
-     "backend/src/lab/lab-cartable-ops.js:151",
+     "backend/src/lab/lab-cartable-ops.js:152",
      "backend/src/lab/lab-order-billing-ops.js:46"
     ]
    },
@@ -4508,21 +4502,21 @@
    ],
    "ops": {
     "colors": [
-     "backend/src/lab/lab-definitions.js:45"
+     "backend/src/lab/lab-definitions.js:46"
     ],
     "dept": [
-     "backend/src/lab/lab-definitions.js:20"
+     "backend/src/lab/lab-definitions.js:21"
     ],
     "get": [
-     "backend/src/lab/lab-definitions.js:15",
      "backend/src/lab/lab-definitions.js:16",
-     "backend/src/lab/lab-definitions.js:5"
+     "backend/src/lab/lab-definitions.js:17",
+     "backend/src/lab/lab-definitions.js:6"
     ],
     "proc": [
-     "backend/src/lab/lab-definitions.js:28"
+     "backend/src/lab/lab-definitions.js:29"
     ],
     "wt": [
-     "backend/src/lab/lab-definitions.js:37"
+     "backend/src/lab/lab-definitions.js:38"
     ]
    },
    "maps": {
@@ -4574,31 +4568,31 @@
    ],
    "ops": {
     "attach": [
-     "backend/src/lab/lab-order-files.js:59"
+     "backend/src/lab/lab-order-files.js:56"
     ],
     "begin": [
-     "backend/src/lab/lab-order-files.js:28",
-     "backend/src/lab/lab-order-files.js:71",
-     "backend/src/lab/lab-order-files.js:84"
+     "backend/src/lab/lab-order-files.js:25",
+     "backend/src/lab/lab-order-files.js:68",
+     "backend/src/lab/lab-order-files.js:81"
     ],
     "chunk": [
-     "backend/src/lab/lab-order-files.js:40",
+     "backend/src/lab/lab-order-files.js:37",
+     "backend/src/lab/lab-order-files.js:69",
      "backend/src/lab/lab-order-files.js:72",
-     "backend/src/lab/lab-order-files.js:75",
-     "backend/src/lab/lab-order-files.js:97"
+     "backend/src/lab/lab-order-files.js:94"
     ],
     "del": [
-     "backend/src/lab/lab-order-files.js:113",
-     "backend/src/lab/lab-order-files.js:40",
-     "backend/src/lab/lab-order-files.js:44",
-     "backend/src/lab/lab-order-files.js:72",
-     "backend/src/lab/lab-order-files.js:76"
+     "backend/src/lab/lab-order-files.js:110",
+     "backend/src/lab/lab-order-files.js:37",
+     "backend/src/lab/lab-order-files.js:41",
+     "backend/src/lab/lab-order-files.js:69",
+     "backend/src/lab/lab-order-files.js:73"
     ],
     "get": [
-     "backend/src/lab/lab-order-files.js:107"
+     "backend/src/lab/lab-order-files.js:104"
     ],
     "plist": [
-     "backend/src/lab/lab-order-files.js:55"
+     "backend/src/lab/lab-order-files.js:52"
     ]
    },
    "money": {
@@ -4731,7 +4725,7 @@
    "hooksElsewhere": [
     "backend/src/lab/lab-order-create.js:15 labNew",
     "backend/src/lab/lab-order-create.js:17 labNew",
-    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
+    "backend/src/tasks/follow-up-task-tidy.js:67 tidyAfterAction"
    ]
   },
   "labOrder": {
@@ -4988,8 +4982,8 @@
   },
   "lb": {
    "handler": {
-    "at": "backend/src/archive/early-action-router.js:21",
-    "phase": "routeEarlyActions-wrapper",
+    "at": "backend/src/archive/early-action-router.js:15",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -4999,6 +4993,7 @@
    ],
    "ops": {
     "arrived": [
+     "backend/src/archive/early-action-router.js:15",
      "backend/src/lab/lab-follow-up.js:34"
     ],
     "due": [
@@ -5014,13 +5009,8 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/early-action-router.js:14",
-     "phase": "routeEarlyActions-wrapper",
-     "kind": "hook?"
-    },
-    {
-     "at": "backend/src/archive/early-action-router.js:21",
-     "phase": "routeEarlyActions-wrapper",
+     "at": "backend/src/archive/early-action-router.js:15",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -5096,7 +5086,7 @@
     },
     {
      "at": "backend/src/archive/early-action-router.js:12",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "guard"
     }
    ],
@@ -5131,7 +5121,7 @@
     },
     {
      "at": "backend/src/archive/early-action-router.js:12",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "guard"
     }
    ]
@@ -5278,34 +5268,34 @@
    "ops": {
     "drMap": [
      "backend/src/finance/doctor-services-report.js:65",
-     "backend/src/finance/finance-report-implants.js:19"
+     "backend/src/finance/finance-report-implants.js:6"
     ],
     "drMapSave": [
      "backend/src/finance/doctor-services-report.js:66",
-     "backend/src/finance/finance-report-implants.js:19"
+     "backend/src/finance/finance-report-implants.js:6"
     ],
     "drRep": [
-     "backend/src/finance/finance-report-implants.js:19"
+     "backend/src/finance/finance-report-implants.js:6"
     ],
     "drRxc": [
-     "backend/src/finance/finance-report-implants.js:19"
+     "backend/src/finance/finance-report-implants.js:5"
     ],
     "ptDel": [
      "backend/src/archive/deleted-patient-trash.js:46",
-     "backend/src/finance/finance-report-implants.js:20"
+     "backend/src/finance/finance-report-implants.js:8"
     ],
     "ptInfo": [
      "backend/src/archive/deleted-patient-trash.js:46",
      "backend/src/archive/deleted-patient-trash.js:49",
-     "backend/src/finance/finance-report-implants.js:20"
+     "backend/src/finance/finance-report-implants.js:8"
     ],
     "ptRest": [
      "backend/src/archive/deleted-patient-trash.js:60",
-     "backend/src/finance/finance-report-implants.js:20"
+     "backend/src/finance/finance-report-implants.js:8"
     ],
     "ptTrash": [
      "backend/src/archive/deleted-patient-trash.js:44",
-     "backend/src/finance/finance-report-implants.js:20"
+     "backend/src/finance/finance-report-implants.js:8"
     ]
    },
    "money": {
@@ -5350,7 +5340,7 @@
   "m43Apply": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:36",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -5418,7 +5408,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:36",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -5426,7 +5416,7 @@
   "m43Get": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:36",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -5494,12 +5484,12 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:36",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     },
     {
      "at": "backend/src/archive/early-action-router.js:37",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -5507,7 +5497,7 @@
   "m43Save": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:36",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -5574,12 +5564,12 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:36",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     },
     {
      "at": "backend/src/archive/early-action-router.js:37",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -5587,7 +5577,7 @@
   "m50PayMode": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:34",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -5611,7 +5601,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:34",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -5619,7 +5609,7 @@
   "m51Dup": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:32",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -5635,7 +5625,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:32",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -5643,7 +5633,7 @@
   "m52SurgDisc": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:30",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -5680,7 +5670,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:30",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -5688,7 +5678,7 @@
   "m54Close": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:28",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -5712,7 +5702,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:28",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -5720,7 +5710,7 @@
   "m54Pat": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:25",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -5748,17 +5738,17 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:24",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "guard?"
     },
     {
      "at": "backend/src/archive/early-action-router.js:25",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     },
     {
      "at": "backend/src/archive/early-action-router.js:28",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -5766,7 +5756,7 @@
   "m54Surg": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:24",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "blocked"
    },
    "fields": [
@@ -5784,12 +5774,12 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:24",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "guard"
     },
     {
      "at": "backend/src/archive/early-action-router.js:28",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -5933,7 +5923,7 @@
     },
     {
      "at": "backend/src/archive/early-action-router.js:12",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "guard"
     },
     {
@@ -6441,70 +6431,70 @@
     ],
     "fail": [
      "backend/src/prosthesis/prosthesis-actions.js:111",
-     "backend/src/prosthesis/prosthesis-actions.js:35",
-     "backend/src/prosthesis/prosthesis-actions.js:37",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:65"
+     "backend/src/prosthesis/prosthesis-actions.js:18",
+     "backend/src/prosthesis/prosthesis-actions.js:20",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:66"
     ],
     "impr": [
-     "backend/src/prosthesis/prosthesis-stage-actions.js:35"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:36"
     ],
     "ok": [
      "backend/src/prosthesis/prosthesis-actions.js:10",
-     "backend/src/prosthesis/prosthesis-actions.js:18",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:43",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:45",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:5",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:53",
+     "backend/src/prosthesis/prosthesis-actions.js:28",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:44",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:46",
      "backend/src/prosthesis/prosthesis-stage-actions.js:54",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:56",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:8"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:55",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:57",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:6",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:9"
     ],
     "pause": [
      "backend/src/prosthesis/prosthesis-actions.js:119",
      "backend/src/prosthesis/prosthesis-actions.js:121",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:86"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:87"
     ],
     "redo": [
      "backend/src/prosthesis/prosthesis-actions.js:10",
      "backend/src/prosthesis/prosthesis-actions.js:125",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:57"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:58"
     ],
     "reimp": [
      "backend/src/prosthesis/prosthesis-actions.js:111",
-     "backend/src/prosthesis/prosthesis-actions.js:36",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:79"
+     "backend/src/prosthesis/prosthesis-actions.js:19",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:80"
     ],
     "repair": [
-     "backend/src/prosthesis/prosthesis-stage-actions.js:114"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:115"
     ],
     "resume": [
      "backend/src/prosthesis/prosthesis-actions.js:115",
      "backend/src/prosthesis/prosthesis-actions.js:119",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:97"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:98"
     ],
     "rfix": [
-     "backend/src/prosthesis/prosthesis-stage-actions.js:123",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:125",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:126"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:124",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:126",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:127"
     ],
     "rlab": [
-     "backend/src/prosthesis/prosthesis-stage-actions.js:123"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:124"
     ],
     "skip": [
      "backend/src/prosthesis/prosthesis-actions.js:10",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:43",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:46",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:5",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:53"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:44",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:47",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:54",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:6"
     ],
     "stop": [
      "backend/src/prosthesis/prosthesis-actions.js:119",
      "backend/src/prosthesis/prosthesis-actions.js:121",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:100",
-     "backend/src/prosthesis/prosthesis-stage-actions.js:97"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:101",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:98"
     ],
     "type": [
-     "backend/src/prosthesis/prosthesis-stage-actions.js:27"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:28"
     ]
    },
    "money": {
@@ -6540,7 +6530,7 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
+    "backend/src/tasks/follow-up-task-tidy.js:67 tidyAfterAction"
    ]
   },
   "prosList": {
@@ -6734,10 +6724,10 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/payment-gate-steps.js:22 gatedPaymentStepCore",
-    "backend/src/prosthesis/prosthesis-lab-rules.js:53 askDeliveryWithoutLabOrder",
+    "backend/src/finance/payment-gate-steps.js:22 findPaymentStepOfRequest",
+    "backend/src/prosthesis/prosthesis-lab-rules.js:52 askDeliveryWithoutLabOrder",
     "backend/src/prosthesis/prosthesis-path-checks.js:20 askDeliveryWithOpenLab",
-    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
+    "backend/src/tasks/follow-up-task-tidy.js:67 tidyAfterAction"
    ]
   },
   "prosSet": {
@@ -6778,16 +6768,16 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/payment-gate-steps.js:21 gatedPaymentStepCore",
-    "backend/src/prosthesis/prosthesis-lab-rules.js:54 askDeliveryWithoutLabOrder",
+    "backend/src/finance/payment-gate-steps.js:21 findPaymentStepOfRequest",
+    "backend/src/prosthesis/prosthesis-lab-rules.js:53 askDeliveryWithoutLabOrder",
     "backend/src/prosthesis/prosthesis-path-checks.js:21 askDeliveryWithOpenLab",
-    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
+    "backend/src/tasks/follow-up-task-tidy.js:67 tidyAfterAction"
    ]
   },
   "pwShared": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:45",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -6805,7 +6795,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:45",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ],
@@ -6816,7 +6806,7 @@
   "pwSharedGet": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:45",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [
@@ -6835,7 +6825,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:45",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -6955,7 +6945,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:52",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "cond"
     },
     {
@@ -6997,7 +6987,7 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/follow-up-task-tidy.js:71 tidyAfterAction"
+    "backend/src/tasks/follow-up-task-tidy.js:70 tidyAfterAction"
    ]
   },
   "queueOpen": {
@@ -7316,7 +7306,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:51",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "guard?"
     },
     {
@@ -7326,8 +7316,8 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/payment-gate-steps.js:19 gatedPaymentStepCore",
-    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
+    "backend/src/finance/payment-gate-steps.js:19 findPaymentStepOfRequest",
+    "backend/src/tasks/follow-up-task-tidy.js:67 tidyAfterAction"
    ]
   },
   "setFile": {
@@ -7539,7 +7529,7 @@
   "surgEdit": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:42",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "once": true,
@@ -7618,7 +7608,7 @@
     },
     {
      "at": "backend/src/archive/early-action-router.js:42",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -7626,7 +7616,7 @@
   "surgEditList": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:41",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [],
@@ -7638,7 +7628,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:41",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -7646,7 +7636,7 @@
   "surgFix": {
    "handler": {
     "at": "backend/src/archive/early-action-router.js:39",
-    "phase": "routeEarlyActions-wrapper",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "once": true,
@@ -7717,7 +7707,7 @@
    "sites": [
     {
      "at": "backend/src/archive/early-action-router.js:39",
-     "phase": "routeEarlyActions-wrapper",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
@@ -7811,7 +7801,7 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/follow-up-task-tidy.js:69 tidyAfterAction"
+    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
    ]
   },
   "surgStop": {
@@ -7953,7 +7943,7 @@
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/payment-gate-steps.js:19 gatedPaymentStepCore"
+    "backend/src/finance/payment-gate-steps.js:19 findPaymentStepOfRequest"
    ]
   },
   "undecided": {

@@ -1,6 +1,6 @@
 /* ---- m33 (owner, 2026-11-16): (1) paper files: the «بیمار مشابه» answer names who was found (file no., last digits of mobile, entry date, what matched)
    so a namesake can be told apart; (2) manager: «حذف کامل پرونده» from the archive — the patient and every row tied to it go to a 30-day trash
-   (m33_trash) and can be put back; implants taken from stock for that patient go back to stock (and out again on restore). Reached through getFinanceReport ops
+   (m33_trash) and can be put back; implants taken from stock for that patient go back to stock (and out again on restore). Reached through the ops of action m1Rep:
    ptInfo / ptDel / ptTrash / ptRest (manager only). ---- */
 
 let M33_READY = false;

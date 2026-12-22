@@ -1,4 +1,4 @@
-/* ---------- runLabBillingOps (owner, 2026-11-03): Hani parity — orders list (filters, columns, row menu), workbench, دفتر معین with grouped invoices,
+/* ---------- lab6 (owner, 2026-11-03): Hani parity — orders list (filters, columns, row menu), workbench, دفتر معین with grouped invoices,
    delete / restore orders, multi-part orders (per jaw / tooth group) and changing a process midway ---------- */
 let L6_OK = false;
 async function initLabInvoiceTables(db) {

@@ -1,29 +1,26 @@
+/* one lab order with its steps, files and returns */
 async function labOrder(db, req, role) {
-  /* m40: a plain lab employee opens only an order referred to him, without the customer account and money */
+  /* a plain lab employee opens only an order referred to him, without the customer account and money */
   const me = role === 'lab' ? await getPlainLabEmployee(db, req) : null;
   if (me && !(await isLabOrderReferredTo(db, me, req.lid))) return M40_NOT;
-  const r = await labOrderCore(db, req, role);
-  /* m23: paused prosthesis → flag on the open order (computed, never stored) */
-  try { if (r && r.ok && r.order) m23Mark(await m23Paused(db), r.order); } catch (e) { console.error('m23 labOrder', e && e.message); }
-  if (me && r && r.ok && r.order) { r.order.data = hideLabMoneyFields(r.order.data); r.order.log = m40Log(r.order.log); r.m40 = 1; }
-  return r;
-}
-/* one order with its steps, files and returns; used only by labOrder */
-async function labOrderCore(db, req, role) {
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
   const p = await getRow(db, l.plan), h = p ? (parse(p.data, {}) || {}).h || {} : {}, pr = p ? parse(p.pros, {}) || {} : {};
   const [steps, files, rets] = await Promise.all([l2Steps(db, l.id), db.prepare('SELECT id, kind, name, size, gz, n, done, by, uid, role, at FROM lab_file WHERE lab=? AND del=0 ORDER BY at').bind(l.id).all(), db.prepare('SELECT * FROM lab_ret WHERE lab=? ORDER BY at DESC').bind(l.id).all()]);
-  return { ok: true, order: { id: l.id, no: l.no, plan: l.plan, name: l.name, st: l.st, due: l.due, created: l.created, upd: l.upd, data: parse(l.data, {}) || {}, log: parse(l.log, []) || [], age: h.age || '', doc: h.doc || '', ptype: pr.type ? pr2Type(pr) : '', arcMsg: p ? a10LabMsg(p) : [] }, /* arc10 */
+  const r = { ok: true, order: { id: l.id, no: l.no, plan: l.plan, name: l.name, st: l.st, due: l.due, created: l.created, upd: l.upd, data: parse(l.data, {}) || {}, log: parse(l.log, []) || [], age: h.age || '', doc: h.doc || '', ptype: pr.type ? pr2Type(pr) : '', arcMsg: p ? a10LabMsg(p) : [] },
     steps, files: files.results, rets: rets.results, me: role === 'lab' ? await getLabActor(db, req) : null };
+  /* paused prosthesis → flag on the open order (computed, never stored) */
+  try { m23Mark(await m23Paused(db), r.order); } catch (e) { console.error('m23 labOrder', e && e.message); }
+  if (me) { r.order.data = hideLabMoneyFields(r.order.data); r.order.log = m40Log(r.order.log); r.m40 = 1; }
+  return r;
 }
-/* up2: intraoral scans kept in the patient file (lab_file rows with lab='' + plan), listed, attached to a lab order without a new upload */
+/* intraoral scans kept in the patient file (lab_file rows with lab='' + plan), listed, attached to a lab order without a new upload */
 const UP2_EXT = /\.(stl|ply|obj|zip|rar|7z|dcm|3oxz|constructioninfo)$/i;
 async function labFile(db, req, role) {
-  /* m40: a plain lab employee reaches only the files of an order referred to him */
+  /* a plain lab employee reaches only the files of an order referred to him */
   const me40 = role === 'lab' ? await getPlainLabEmployee(db, req) : null;
   if (me40) { let lid = String(req.lid || ''); if (!lid && req.fid) { const f = await db.prepare('SELECT lab FROM lab_file WHERE id=?').bind(String(req.fid)).first(); lid = f ? f.lab : ''; }
     if (!(await isLabOrderReferredTo(db, me40, lid))) return M40_NOT; }
-  /* up2: patient-file scans (begin without an order, chunk / del of such a file, plist, attach) */
+  /* patient-file scans (begin without an order, chunk / del of such a file, plist, attach) */
   const op = String((req && req.op) || '');
   if (op === 'begin' && !req.lid && req.pid) {
     if (role === 'manager' || role === 'lab' || role === 'inventory') return { ok: false, error: 'اسکن پرونده را پذیرش، مشاور یا پزشک می‌گذارد.' };
@@ -67,18 +64,18 @@ async function labFile(db, req, role) {
     try { await closeClinicScanStep(db, l.id); } catch (e) { }
     return { ok: true, id };
   }
-  /* lab8: keep the extension when a long name is cut; file upload / delete go to «نظارت» */
+  /* keep the extension when a long name is cut; file upload / delete go to «نظارت» */
   if (op === 'begin') req = Object.assign({}, req, { name: l8FName(req.name) });
   const f0 = op === 'del' || op === 'chunk' ? await db.prepare('SELECT * FROM lab_file WHERE id=?').bind(String(req.fid || '')).first() : null;
-  const r = await labFileCore(db, req, role);
+  const r = await runLabOrderFileOp(db, req, role);
   if (r && r.ok) {
     if (op === 'chunk' && r.done && f0 && !f0.done) await addLabEvent(db, req, f0.lab, 'fileUp', { detail: f0.name + ' (' + Math.round((f0.size || 0) / 1024) + ' KB)' });
     if (op === 'del' && f0) await addLabEvent(db, req, f0.lab, 'fileDel', { detail: f0.name });
   }
   return r;
 }
-/* the files of an order: begin, chunk, get, del; used only by labFile */
-async function labFileCore(db, req, role) {
+/* one operation on the files of an order: begin, chunk, get, del */
+async function runLabOrderFileOp(db, req, role) {
   const op = String(req.op || ''), me = await getLabActor(db, req), who = me.name || ROLE_LBL_S[role] || role;
   const mine = f => role === 'lab' ? (me.id ? f.uid === me.id : (!f.uid && f.role === 'lab')) || me.sup : f.role === role;
   if (op === 'begin') {

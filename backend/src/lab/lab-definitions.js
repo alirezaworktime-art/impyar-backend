@@ -1,17 +1,18 @@
 const ROLE_LBL_S = { staff: 'منشی', doctor: 'پزشک طرح درمان', consultant: 'مشاور', surgery: 'پزشک', lab: 'لابراتوار', manager: 'مدیر' };
+/* labDefs: read and edit the lab definitions */
 async function labDefs(db, req, role) {
-  /* m40: a plain lab employee reads the definitions (names only, needed for department names and choosing the next person) and changes nothing */
+  /* a plain lab employee reads the definitions (names only, needed for department names and choosing the next person) and changes nothing */
   const me = role === 'lab' ? await getPlainLabEmployee(db, req) : null;
   if (me && String(req.op || 'get') !== 'get') return M40_NO;
-  /* m36: lab data migration first */
+  /* old QC steps are removed before the lab reads */
   if (role === 'lab' || role === 'manager') await removeLabQcSteps(db);
-  const r = await labDefsCore(db, req, role);
+  const r = await runLabDefinitionOp(db, req, role);
   if (me && r && r.ok) { for (const k of Object.keys(r)) if (/^(plist|plists|acct|accts|price|prices|inv|ledger|set)$/.test(k)) delete r[k];
     if (Array.isArray(r.staff)) r.staff = r.staff.map(s => ({ id: s.id, name: s.name, active: s.active, depts: s.depts, sup: s.sup, recep: s.recep, designer: s.designer })); r.m40 = 1; }
   return r;
 }
-/* departments, processes, work types and staff: get and edit; used only by labDefs */
-async function labDefsCore(db, req, role) {
+/* one definition operation: get, dept, proc, wt (work type), colors */
+async function runLabDefinitionOp(db, req, role) {
   const op = String(req.op || 'get');
   if (op === 'get') { const D = await loadLabDefinitions(db); const out = Object.assign({ ok: true }, D); if (role !== 'lab' && role !== 'manager') out.staff = D.staff.filter(s => s.active).map(s => ({ id: s.id, name: s.name })); return out; }
   const me = await getLabActor(db, req); if (!(role === 'manager' || (role === 'lab' && me.sup))) return { ok: false, error: 'تعریف‌ها را سرپرست لابراتوار یا مدیر تغییر می‌دهد.' };

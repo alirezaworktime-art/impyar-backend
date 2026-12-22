@@ -23,9 +23,19 @@ async function backupAll(db) {
   try { await initLabFeedbackTables(db); if (r && r.tables) { r.tables.lf_case = (await db.prepare('SELECT * FROM lf_case').all()).results; r.tables.lf_img = (await db.prepare('SELECT * FROM lf_img').all()).results; } } catch (e) { }
   return r;
 }
-/* lf1: the import (nightly copy to Cloudflare) stores lf_case / lf_img and passes the rest on */
+/* check of a backup copy: row counts, nothing written */
+async function countTableRows(db, names) { const out = {}; for (const t of names.slice(0, 120)) { if (!/^[a-z_]{2,40}$/.test(String(t))) continue; try { const r = await db.prepare(`SELECT count(*) AS n FROM ${t}`).first(); out[t] = Number(r && r.n) || 0; } catch (e) { out[t] = null; } } return out; }
+/* the other clinics' treatment plans (oc_plan) of the nightly copy; also stored after a row-count check */
+async function importOtherClinicPlans(db, req) {
+  const T = req.tables || {}; const rows = Array.isArray(T.oc_plan) ? T.oc_plan : null; const wipe = Array.isArray(req.wipe) && req.wipe.includes('oc_plan');
+  if (!rows && !wipe) return;
+  try { const C = ['id', 'clinic', 'pat', 's', 'note', 'at', 'by', 'upd', 'st']; const ops = []; if (wipe) ops.push(db.prepare('DELETE FROM oc_plan'));
+    (rows || []).filter(x => x && x.id).forEach(x => ops.push(db.prepare(`INSERT OR REPLACE INTO oc_plan (${C.join(',')}) VALUES (${C.map(() => '?').join(',')})`).bind(...C.map(c => x[c] === undefined ? null : x[c]))));
+    if (ops.length) await db.batch(ops); } catch (e) { console.error('ex1 oc_plan import', e && e.message); }
+}
+/* import: full restore from a daily backup and the nightly copy to Cloudflare. First the lab-feedback tables (lf_case / lf_img), then everything else, last the other clinics' plans */
 async function importAll(db, req) {
-  if (Array.isArray(req.count)) return importAllOcPlan(db, req);
+  if (Array.isArray(req.count)) { const counts = await countTableRows(db, req.count); await importOtherClinicPlans(db, req); return { ok: true, counts }; }
   const T = req.tables || {}, W = Array.isArray(req.wipe) ? req.wipe : [], C = { lf_case: ['id', 'no', 'st', 'at', 'upd', 'data'], lf_img: ['id', 'cs', 'at', 'd'] };
   const mine = Object.keys(C).filter(t => Array.isArray(T[t]) || W.includes(t));
   if (mine.length) { await initLabFeedbackTables(db); const ops = [];
@@ -33,20 +43,6 @@ async function importAll(db, req) {
     for (let i = 0; i < ops.length; i += 50) await db.batch(ops.slice(i, i + 50)); }
   const rest = Object.assign({}, req, { tables: Object.fromEntries(Object.entries(T).filter(([t]) => !C[t])), wipe: W.filter(t => !C[t]) });
   if (mine.length && !Object.keys(rest.tables).length && !rest.wipe.length && !Array.isArray(req.items) && !req.settings) return { ok: true, n: 0 };
-  return importAllOcPlan(db, rest);
-}
-/* ex1 d2: the nightly copy sends oc_plan (other clinics' treatment plans) — stored after the import (also after a row-count check); only called by importAll */
-async function importAllOcPlan(db, req) {
-  const T = req.tables || {}; const rows = Array.isArray(T.oc_plan) ? T.oc_plan : null; const wipe = Array.isArray(req.wipe) && req.wipe.includes('oc_plan');
-  const r = await importAllCore(db, req);
-  if (r && r.ok && (rows || wipe)) { try { const C = ['id', 'clinic', 'pat', 's', 'note', 'at', 'by', 'upd', 'st']; const ops = []; if (wipe) ops.push(db.prepare('DELETE FROM oc_plan'));
-    (rows || []).filter(x => x && x.id).forEach(x => ops.push(db.prepare(`INSERT OR REPLACE INTO oc_plan (${C.join(',')}) VALUES (${C.map(() => '?').join(',')})`).bind(...C.map(c => x[c] === undefined ? null : x[c]))));
-    if (ops.length) await db.batch(ops); } catch (e) { console.error('ex1 oc_plan import', e && e.message); } }
-  return r;
-}
-/* ex1 d: backup copy check (row counts, nothing written), then the original importAll body; only called by importAllOcPlan */
-async function importAllCore(db, req) {
-  if (Array.isArray(req.count)) { const out = {}; for (const t of req.count.slice(0, 120)) { if (!/^[a-z_]{2,40}$/.test(String(t))) continue; try { const r = await db.prepare(`SELECT count(*) AS n FROM ${t}`).first(); out[t] = Number(r && r.n) || 0; } catch (e) { out[t] = null; } } return { ok: true, counts: out }; }
   PW_CACHE.clear(); Q_CACHE.clear(); S_CACHE.r = null;
   await initOtherClinicTables(db); const WIPE = { oc_pat: 1, oc_ses: 1, oc_pros: 1, lab_ev: 1, oc_clinic: 1, oc_work: 1, oc_pay: 1, audit: 1, plans: 1, tasks: 1, pays: 1, labs: 1, appts: 1, inv_items: 1, inv_moves: 1, inv_sup: 1, inv_cnt: 1, inv_budget: 1, inv_po: 1, inv_po_line: 1, exp: 1, cash: 1, att: 1, rxlog: 1, wb: 1, refunds: 1, users: 1, files: 1, intake: 1, events: 1, lab_dept: 1, lab_proc: 1, lab_wt: 1, lab_step: 1, lab_ret: 1, lab_file: 1, lab_acct: 1, lab_plist: 1, lab_box: 1, lab_inv: 1, lab_pay: 1, inv_asset: 1, inv_asset_log: 1, inv_kit: 1, inv_kitlog: 1, inv_loan: 1, inv_cset: 1, xl_work: 1, fx_note: 1, fin_acc: 1, fin_doc: 1, fin_line: 1, fin_svc: 1, fin_payee: 1, fin_fee: 1, fin_inv: 1, fin_bank: 1, fin_chqo: 1, fin_emp: 1, fin_payroll: 1, fin_budget: 1, fin_cost: 1 };
   await finInit(db); try { await initLabAccountTables(db); await initLabEventTables(db); await initConsignmentAssetTables(db); await initExcelTables(db); await initPatientNotesTable(db); } catch (e) { } /* sec8 AR1 + fx1 */
@@ -56,7 +52,6 @@ async function importAllCore(db, req) {
   const ops = items.filter(o => o && o.id).map(o => putRow(db, o));
   if (req.settings) ops.push(kvSet(db, 'settings', JSON.stringify(req.settings)));
   // full restore from a daily backup: kv (settings, extra passwords) and the inventory tables
-  const T = req.tables || {};
   (Array.isArray(T.kv) ? T.kv : []).filter(r => r && r.k && !String(r.k).startsWith('sid:')).forEach(r => ops.push(db.prepare('INSERT OR REPLACE INTO kv (k,v,t) VALUES (?,?,?)').bind(String(r.k), String(r.v ?? ''), Number(r.t) || Date.now())));
   const ICOL = ['id', 'k', 'kind', 'b', 'sys', 'd', 'l', 'name', 'unit', 'min', 'qty', 'upd', 'act', 'avg', 'val', 'cq', 'csup'], MCOL = ['id', 'item', 'delta', 'qty', 'type', 'at', 'by', 'note', 'ref', 'refName', 'sup', 'inv', 'price', 'cost', 'val', 'day', 'cid', 'po', 'cu', 'consign', 'who'];
   const ins = (tb, cols, r) => db.prepare(`INSERT OR REPLACE INTO ${tb} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`).bind(...cols.map(c => r[c] === undefined ? null : r[c]));
@@ -85,6 +80,7 @@ async function importAllCore(db, req) {
   ops.push(bump(db));
   for (let i = 0; i < ops.length; i += 50) await db.batch(ops.slice(i, i + 50));
   await fillStockMoveDays(db);
-  const c = await db.prepare('SELECT COUNT(*) AS n FROM plans').first();
-  return { ok: true, count: c.n };
+  const c = await db.prepare('SELECT COUNT(*) AS n FROM plans').first(), count = c.n;
+  await importOtherClinicPlans(db, req);
+  return { ok: true, count };
 }

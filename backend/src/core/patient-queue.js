@@ -1,9 +1,23 @@
 /* perf1: FNV-1a hash of a role's queue */
 const qHash = t => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36) + t.length.toString(36); };
+/* the work list of a role; { same: true } when the page already has this version (ver) or this content (qh). The built list is kept in Q_CACHE for 20 seconds per role, version and day */
 async function queue(db, ver, role, qh) {
   /* fix7a: «جراحی خارج نوبت» of a past day that never reached the surgeon (closeMissedTodaySurgeries) */
   try { await closeMissedTodaySurgeries(db); } catch (e) { console.error('fx7a tick', e && e.message); }
-  const r = await queueCore.apply(this, arguments);
+  const v = (await kvGet(db, 'qver')) || '0', sv = (await kvGet(db, 'sver')) || '0';
+  if (ver && String(ver) === v) return { ok: true, same: true, ver: v, sv };
+  const td = tehranDay(), ck = role + '|' + v + '|' + td, hit = Q_CACHE.get(ck);
+  let r;
+  if (hit && Date.now() - hit.t < 20000) r = hit.r;
+  else {
+    r = await buildRoleQueue(db, v, sv, role, td);
+    if (role === 'staff' || role === 'surgery') { try { r.pref = await listProsthesisReferrals(db, td); } catch (e) { r.pref = []; } }
+    if (role === 'staff') { try { r.psess = await listTodayProsthesisSessions(db, td); } catch (e) { r.psess = []; } }
+    r.qh = qHash(JSON.stringify(r)); /* perf1 */
+    if (Q_CACHE.size > 30) Q_CACHE.clear();
+    Q_CACHE.set(ck, { t: Date.now(), r });
+  }
+  if (qh && r.qh === qh) return { ok: true, same: true, ver: v, sv, qh };
   /* fix6a: «سفارش لاب ثبت نشده» list (staff f6no, surgery labNeed) */
   if (r && r.ok !== false && !r.same && (role === 'staff' || role === 'surgery')) { try { const L = await listProsthesisWithoutLabOrder(db); if (role === 'surgery') r.labNeed = L.map(x => { const y = Object.assign({}, x); delete y.phone; return y; }); else r.f6no = L; } catch (e) { console.error('fix6a noOrd', e && e.message); } }
   /* fix6b A4: every plan the client opens carries its version */
@@ -14,20 +28,6 @@ async function queue(db, ver, role, qh) {
         const m = {}; b.results.forEach(x => m[x.id] = (x.n || '') + (x.w ? ' (' + x.w + ')' : '')); r.items.forEach(x => { if (m[x.id]) x.back = m[x.id]; else delete x.back; }); } }
   } catch (e) { console.error('fx7a back', e && e.message); }
   return r;
-}
-/* queue base (perf1 cache, qh hash) without the fix layers above */
-async function queueCore(db, ver, role, qh) {
-  const v = (await kvGet(db, 'qver')) || '0', sv = (await kvGet(db, 'sver')) || '0';
-  if (ver && String(ver) === v) return { ok: true, same: true, ver: v, sv };
-  const td = tehranDay(), ck = role + '|' + v + '|' + td, hit = Q_CACHE.get(ck);
-  if (hit && Date.now() - hit.t < 20000) return qh && hit.r.qh === qh ? { ok: true, same: true, ver: v, sv, qh } : hit.r;
-  const r0 = await buildRoleQueue(db, v, sv, role, td);
-  if (role === 'staff' || role === 'surgery') { try { r0.pref = await listProsthesisReferrals(db, td); } catch (e) { r0.pref = []; } }
-  if (role === 'staff') { try { r0.psess = await listTodayProsthesisSessions(db, td); } catch (e) { r0.psess = []; } }
-  r0.qh = qHash(JSON.stringify(r0)); /* perf1 */
-  if (Q_CACHE.size > 30) Q_CACHE.clear();
-  Q_CACHE.set(ck, { t: Date.now(), r: r0 });
-  return qh && r0.qh === qh ? { ok: true, same: true, ver: v, sv, qh } : r0;
 }
 const Q_CACHE = new Map(), S_CACHE = { t: 0, r: null };
 async function buildRoleQueue(db, v, sv, role, td) {

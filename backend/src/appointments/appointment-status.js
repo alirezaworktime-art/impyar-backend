@@ -1,4 +1,4 @@
-/* applyAppointmentStatus — folded (step2 batch 6): fix7a pre-read → base → fix7a post → m38 post */
+/* writes the status of an appointment with its task; then closes booking tasks the patient does not need, and takes a waiting surgery patient back to booking */
 async function applyAppointmentStatus(db, req) {
   /* fix7a: R5 / A4 / A5 / W3b / W3c — noshow, cancel or «set again» of an appointment never creates or reopens a booking task for a patient who does not need one (open tasks read before) */
   const preAid = String((req && req.aid) || '');
@@ -28,7 +28,7 @@ async function applyAppointmentStatus(db, req) {
   if (a && a.plan && st === 'done') await advanceProsthesisAfterAppt(db, a, id, doc);
   await bump(db).run();
   const out = { ok: true };
-  /* fix7a (post) */
+  /* fix7a: close the booking tasks this change made or reopened for a patient who does not need one */
   if (preAp && preAp.plan) {
     try { const o = await getRow(db, preAp.plan); let why = surgeryBookingBlockReason(o); if (why === 'ponly') why = ''; /* prosthesis-only: reno for its prosthesis visits stays */
       if (why) { const kinds = why === 'lost' ? ['book', 'reno'] : ['book'];

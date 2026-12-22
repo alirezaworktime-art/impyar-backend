@@ -56,7 +56,7 @@ async function getLabActor(db, req) {
 }
 const l2Done = s => s.st === 'done' || s.st === 'skip';
 function isLabStepAvailable(steps, s, lst) {
-  /* runLabBillingOps: availability is per part */
+  /* lab6: availability is per part */
   if (s && s.part) steps = steps.filter(t => (t.part || '') === s.part);
   if (s.st !== 'pend' || lst !== 'making') return false;
   for (const t of steps) { if (t.idx >= s.idx) continue; if (t.grp > 0 && t.grp === s.grp) continue; if (!l2Done(t)) return false; }
@@ -64,7 +64,7 @@ function isLabStepAvailable(steps, s, lst) {
 }
 const l2CanWork = (me, s) => !!me.id && (me.sup || (s.asg ? s.asg === me.id : (me.depts.includes(Number(s.dept)) || (me.free || []).includes(Number(s.dept)))));
 function currentLabStep(steps) {
-  /* runLabBillingOps: with parts, the current step is per part */
+  /* lab6: with parts, the current step is per part */
   if (steps.some(s => s.part)) {
     const t = steps.length, n = steps.filter(l2Done).length, cur = [], by = [];
     for (const p of [...new Set(steps.map(s => s.part || ''))]) { const ss = steps.filter(s => (s.part || '') === p), acc = ss.filter(s => s.st === 'acc'); cur.push(...(acc.length ? acc : ss.filter(s => s.st === 'pend' && isLabStepAvailable(steps, s, 'making')))); by.push(...acc.map(s => s.acc_name)); }

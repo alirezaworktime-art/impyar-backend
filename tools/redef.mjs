@@ -3,8 +3,8 @@
 // load-order hazards. Read-only: never changes the code. Plain node, no dependencies, deterministic output.
 // The same file (an identical copy, allowlisted in tools/separated-allow.json) lives in the backend and the frontend repo's tools/; it finds the
 // layout by itself:
-//   backend : backend/parts.json order, backend/src/<feature>/NNN-*.js  (ONE ES-module bundle: hoisting is bundle-wide)
-//   frontend: src/index.html @@INCLUDE js/<feature>/NNN-*.js@@ order    (classic scripts, ONE global scope, hoisting per script)
+//   backend : backend/parts.json order, backend/src/<section>/<name>.js  (ONE ES-module bundle: hoisting is bundle-wide)
+//   frontend: src/index.html @@INCLUDE js/<section>/<name>.js@@ order  (classic scripts, ONE global scope, hoisting per script)
 //
 // usage: node tools/redef.mjs [<repo root>] [--json <out.json>] [--text <out.txt>] [--max <N>] [--quiet]
 //          prints the short text summary (stdout, or --text file); --json writes the full model (events with file:line,

@@ -14,16 +14,13 @@ async function checkArchiveMoneyEdit(db, req, role) {
   const s = (L, i) => L.reduce((t, v) => t + (Number(v[i]) || 0), 0);
   return { o, changed: 1, txt: 'مبالغ پرونده‌ی کاغذی: جمع هزینه ' + s(ov, 'cost') + ' ← ' + s(nv, 'cost') + ' · جمع پرداخت ' + s(ov, 'paid') + ' ← ' + s(nv, 'paid') };
 }
+/* may this patient be marked «undecided»? an error answer, or null when it is allowed */
 async function checkUndecidedAllowed(db, req) {
-  const r = await checkUndecidedAllowedCore(db, req); if (r) return r;
-  /* fix7a A9: «فکر می‌کند» only for a plan the patient has not signed (or a changed plan waiting for a new signature) */
-  const id = req && req.record && req.record.id; if (!id) return null; const o = await getRow(db, String(id)); if (!o) return null;
+  const id = req.record && req.record.id; if (!id) return null; let o = await getRow(db, String(id));
+  /* a treated patient is not «undecided»: that would take the debt out of every list */
+  if (o && fx4Treated(o)) return { ok: false, error: 'این بیمار درمان را شروع کرده است؛ «بیمار مردد است» برای او ممکن نیست. برای درمان تازه طرح جدید بسازید.' };
+  /* «فکر می‌کند» only for a plan the patient has not signed, or a changed plan waiting for a new signature (the row is read again) */
+  o = await getRow(db, String(id)); if (!o) return null;
   if (o.status === 'confirmed' || (o.status === 'modified' && !(parse(o.data, {}) || {}).fx4chg)) return { ok: false, error: 'طرح این بیمار تأیید و امضا شده است؛ «بیمار مردد است» برای او ممکن نیست. اگر منصرف شده، از صف نوبت‌دهی «انصراف داد» را بزنید.' };
-  return null;
-}
-/* checkUndecidedAllowed's own rule (called only by checkUndecidedAllowed): a treated patient is not «undecided»: that would take the debt out of every list */
-async function checkUndecidedAllowedCore(db, req) {
-  const id = req.record && req.record.id; if (!id) return null; const o = await getRow(db, String(id)); if (!o) return null;
-  if (fx4Treated(o)) return { ok: false, error: 'این بیمار درمان را شروع کرده است؛ «بیمار مردد است» برای او ممکن نیست. برای درمان تازه طرح جدید بسازید.' };
   return null;
 }

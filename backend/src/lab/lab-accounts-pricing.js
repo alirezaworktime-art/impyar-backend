@@ -1,4 +1,4 @@
-/* ---------- runLabOp (owner, 2026-10-30): Hani sections in the lab cartable — definitions (accounts, boxes, staff, price lists), order lists + edit,
+/* ---------- lab5 (owner, 2026-10-30): Hani sections in the lab cartable — definitions (accounts, boxes, staff, price lists), order lists + edit,
    «دفتر معین فاکتورها», comprehensive reports, general settings, file management (+ count-change notices) ---------- */
 const L5_SEED = {"acc":[],"pl":[],"box":["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50"]};
 const L5_SET0 = { lab_name: 'لابراتوار تخصصی حانی', phone1: '', phone2: '', address: '', national_id: '', economic_code: '', work_start: '08:00', work_end: '17:00', currency: 'ریال', vat: 0, auto_invoice: 1, color_required: 0, box_required: 0, def_acct: '', invoice_for: 'acct', bank: '' };
@@ -26,17 +26,18 @@ async function loadLabSettings(db) { return Object.assign({}, L5_SET0, parse(awa
 const l5Num = v => Math.max(0, Math.round(Number(String(v ?? '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[,،٬\s]/g, '')) || 0));
 const l5Day = iso => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); } catch (e) { return String(iso || '').slice(0, 10); } };
 const l5Units = (d, u) => { const t = Array.isArray(d.teeth) ? d.teeth : []; if (u === 'item') return 1; if (u === 'jaw') return Math.max(1, new Set(t.map(k => /^[UL]/.test(k) ? k[0] : (Number(String(k)[0]) <= 2 ? 'U' : 'L'))).size); return Math.max(1, t.length); };
-/* the account by the order's own choice, the doctor, the clinic or the default; used only by resolveLabAccount */
-async function resolveLabAccountCore(db, l, d, S, A) {
+/* the account named by the order itself, its doctor, its clinic or the default account of the settings */
+async function matchLabAccount(db, l, d, S, A) {
   if (d.acct && A.some(a => a.id === d.acct)) return d.acct;
   const doc = String(d.doc || '').replace(/^(دکتر|د\.)\s*/, '').trim();
   if (doc) { const m = A.find(a => a.active && a.name.replace(/^(دکتر|د\.)\s*/, '').trim() === doc); if (m) return m.id; }
   if (d.clinic) { const m = A.find(a => a.active && (a.name === d.clinic || a.name === 'کلینیک ' + d.clinic)); if (m) return m.id; }
   return l.plan ? (S.def_acct || '') : '';
 }
+/* the account that is billed for an order */
 async function resolveLabAccount(db, l, d, S, A) {
-  const id = await resolveLabAccountCore(db, l, d, S, A);
-  /* lab8: billing goes to the center when the doctor name matches a doctor under a center */
+  const id = await matchLabAccount(db, l, d, S, A);
+  /* billing goes to the center when the doctor name matches a doctor under a center */
   if (d && d.acct && (A || []).some(a => a.id === d.acct)) return id;
   const a = (A || []).find(x => x.id === id); if (a && a.parent) { const p = A.find(x => x.id === a.parent && x.active); if (p) return p.id; } return id;
 }
@@ -50,7 +51,7 @@ async function priceLabOrder(db, l, d, acct, A) {
   const q = l5Units(d, it.u), amt = Math.round(Number(it.p) * q + Number(it.b || 0));
   return { lines: [{ t: it.n + (it.v ? ' (' + it.v + ')' : ''), q, u: it.u, p: Number(it.p), b: Number(it.b || 0), amt }], plist: pl.name };
 }
-/* runLabBillingOps, owner 2026-11-03: the invoice rows of the moein are made by makeLabInvoiceRows, one per order or per part; a deleted order gets none */
+/* lab6, owner 2026-11-03: the invoice rows of the moein are made by makeLabInvoiceRows, one per order or per part; a deleted order gets none */
 async function makeLabInvoice(db, lid, by, force) {
   await initLabInvoiceTables(db);
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(lid || '')).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };

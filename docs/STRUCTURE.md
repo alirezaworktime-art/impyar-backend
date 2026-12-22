@@ -7,13 +7,15 @@
 | `impyar-frontend/src/index.html` | قالب صفحه و تنها فهرست ترتیب: `@@INCLUDE html/…@@`، `css/…` و `js/…`. چند `@@INCLUDE` داخل یک `<script>` یک اسکریپت می‌شوند (یک فضای سراسری). |
 | `impyar-frontend/src/{js,css,html}/<section>/` | اسکریپت، استایل و نشانه‌گذاری صفحه، هر فایل یک موضوع. |
 | `impyar-frontend/public/`, `impyar-frontend/assets.json` | فایل‌های ثابت (p.html و f.html = صفحه‌های بیمار، pdf، فونت، sw). |
-| `tools/` | `build.mjs` (+`--check`)، `test-all.mjs`، `release.mjs`، `leak-check.mjs`، `modules.mjs`. |
-| `tests/` | مجموعه‌تست‌ها (`npm test`)، `tests/sec` امنیت، `tests/golden` تور ایمنی. |
+| `tools/` | `build.mjs` (+`--check`)، `test-all.mjs`، `structure-check.mjs` (هر تابع یک بار؛ نام فایل‌ها خوانا)، `contract-gen.mjs` (قرارداد API)، `release.mjs`، `leak-check.mjs`، `modules.mjs`، `redef.mjs`، `separated-check.mjs`. |
+| `tests/` | مجموعه‌تست‌ها (`npm test`)، `tests/sec` امنیت، `tests/perm` دسترسی نقش‌ها، `tests/replay` بازپخش درخواست‌ها، `tests/golden` تور ایمنی. |
 
-## featureها
-core · security · reception · plan · consultant · surgery · prosthesis · lab · appointments · finance · inventory ·
-manager · archive · excel · other-clinics · portal · pdf · ui · start-guide · tasks.
-نقشه: `docs/MODULES.md`. نام‌های قدیم (مثل m22 یا fix7b) ← جدید: `docs/RENAMES.md`.
+## بخش‌ها (sectionها)
+- هر دو مخزن: core · security · reception · plan · consultant · surgery · prosthesis · lab · appointments · finance · inventory ·
+  manager · archive · other-clinics · tasks · ui.
+- فقط بک‌اند: excel · portal. فقط فرانت: auth (ورود) · pdf · start-guide.
+
+نقشه: `docs/MODULES.md`. هر تابع یک بار و در فایل موضوع خودش نوشته می‌شود؛ نام‌های قدیم (مثل m22 یا fix7b) ← جدید: `docs/RENAMES.md`.
 
 ## قانون‌ها
 - جابه‌جایی فایل (مرحله‌ی ساختار) باید خروجی بایت‌به‌بایت یکسان بدهد: `node tools/build.mjs --check <bundle مرجع>` → `same`.

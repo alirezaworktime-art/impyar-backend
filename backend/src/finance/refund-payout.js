@@ -2,8 +2,8 @@ async function refundList(db) {
   const r = await db.prepare(`SELECT * FROM refunds WHERE st='open' OR paidAt>=? ORDER BY st DESC, at`).bind(new Date(Date.now() - 60 * 864e5).toISOString()).all();
   return { ok: true, items: r.results };
 }
-async function refundPay(db, req) { /* folded (step2 batch 13): base → W2 */
-  { /* W2: a refund is paid only from money the patient still has with the clinic; closed day (M2) — an open refund only; the base reads the row again below */
+async function refundPay(db, req) {
+  { /* W2: a refund is paid only from money the patient still has with the clinic; closed day (M2) — an open refund only; the row is read again below */
     const x = await db.prepare('SELECT * FROM refunds WHERE id=?').bind(String(req.rid || '')).first();
     if (x && x.st === 'open') {
       const role = req._r5 || req._role || '';

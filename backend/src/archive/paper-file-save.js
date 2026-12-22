@@ -1,12 +1,18 @@
-function paperFileSessionsFromLinesCore(lines, now, hdoc) {
+/* one surgery session per treatment day of a paper file */
+function paperFileSessionsFromLines(lines, now, hdoc) {
   const by = {}; lines.forEach(l => { (by[l.day] = by[l.day] || []).push(l); });
-  return Object.keys(by).sort().map((day, i) => {
+  const S = Object.keys(by).sort().map((day, i) => {
     const L = by[day], solo = L.find(l => ARC6_SOLO[l.k]), imp = {}, sel = [];
     L.filter(l => l.k === 'imp' || l.k === 'sub' || l.k === 'reimp').forEach(l => l.teeth.forEach(t => { let k = t; while (imp[k]) k += 'b'; const m = l.imp[t] || {}; imp[k] = { b: m.b || '', sys: '', g: a6G(m.b), d: m.d || '', l: m.l || '', ht: '', hs: '', rs: (l.k === 'reimp' || l.ri > 0) ? 'redo' : 'new', note: (l.k === 'reimp' || l.ri > 0) ? 'پرونده‌ی کاغذی — کاشت مجدد' : 'پرونده‌ی کاغذی' }; if (l.k === 'imp' && !(l.ri > 0)) sel.push(t); }));
     const s = sel.length ? { imp: { sel: [...new Set(sel)] } } : {};
     return { n: i + 1, at: day + 'T10:00:00+03:30', jalali: pr2J(day), savedAt: now, by: (solo || L[0]).doc || hdoc || '', asst: '', sa: {}, sa2: {}, s, imp, fu: [], uncN: L.filter(l => l.k === 'unc').reduce((a, l) => a + l.n, 0),
       arcL: L.map(l => ({ id: l.id, k: l.k, txt: l.txt, n: l.n, teeth: l.teeth, doc: l.doc, sut: l.sut })), note: 'از پرونده‌ی کاغذی (بایگانی)', arc: 1 };
   });
+  /* «فیل اولیه»: rs = fail, counted by the failure reports; the fixture still leaves the store */
+  try { S.forEach(ses => { const day = String(ses.at || '').slice(0, 10), used = {};
+    lines.filter(l => l.day === day && (l.k === 'imp' || l.k === 'sub' || l.k === 'reimp')).forEach(l => (l.teeth || []).forEach(t => { if (!((l.imp || {})[t] || {}).f) return;
+      const k = Object.keys(ses.imp || {}).find(x => !used[x] && x.replace(/b+$/, '') === t); if (!k) return; used[k] = 1; ses.imp[k].rs = 'fail'; ses.imp[k].note = 'پرونده‌ی کاغذی — فیل اولیه'; })); }); } catch (e) { console.error('m2 fail', e && e.message); }
+  return S;
 }
 const a6Money = (o, n) => {
   const t = []; if (!o) return '';
@@ -16,11 +22,25 @@ const a6Money = (o, n) => {
   if (o.rem !== n.rem) t.push('مانده‌ی بدهی طبق پرونده ' + (o.rem == null ? '—' : o.rem) + ' ← ' + (n.rem == null ? '—' : n.rem));
   return t.join(' · ');
 };
-async function savePaperFileCore(db, req, role) {
+/* m33 (owner, 2026-11-16): «بیمار مشابه»: who was found (file no., last digits of mobile, entry date, what matched), so a namesake can be told apart; '' when nobody can be described */
+async function describeSimilarPatients(db, a, dup) {
+  try {
+    const nn = normN(a.name), ph = a6Ph(a.phone), ni = String(a.nid || '').replace(/[^\d]/g, '');
+    const parts = [];
+    for (const d of dup.slice(0, 5)) { const o = await getRow(db, d.id); if (!o) continue; const x = parse(o.data, {}) || {}, h = x.h || {};
+      const p = a6Ph(h.phone), n2 = String(o.nid || h.nid || '').replace(/[^\d]/g, ''), why = [];
+      if (nn && normN(o.name) === nn) why.push('نام'); if (ph.length === 10 && p === ph) why.push('موبایل'); if (ni.length >= 8 && n2 === ni) why.push('کد ملی');
+      const f = d.f || h.file || h.pfile || '', day = String(o.createdAt || '').slice(0, 10);
+      parts.push([o.name || d.name || '', f ? 'پرونده ' + f : 'بدون شماره پرونده', p ? 'موبایل …' + p.slice(-4) : 'بدون موبایل', n2 ? 'کد ملی …' + n2.slice(-3) : '', day ? 'ثبت ' + day : '', why.length ? 'یکسان: ' + why.join(' و ') : ''].filter(Boolean).join('، ')); }
+    return parts.join(' ؛ ');
+  } catch (e) { console.error('m33 dup', e && e.message); return ''; }
+}
+/* checks the whole paper-file form (a) and writes the patient, the payments and the balance; called only by savePaperFile, which adds the stock, the file kind and the follow-up tasks */
+async function writePaperFile(db, req, a, role) {
   if (!['staff', 'consultant', 'accountant'].includes(role)) return { ok: false, error: 'پرونده‌ی کاغذی را منشی، مشاور یا حسابدار ویرایش می‌کند.' };
   if (role === 'accountant' && !req.id) return { ok: false, error: 'ورود پرونده‌ی تازه با منشی یا مشاور است؛ حسابدار اطلاعات مالی پرونده را ویرایش می‌کند.' };
   await initPaymentMethodColumn(db);
-  const a = req.arc && typeof req.arc === 'object' ? req.arc : {}, who = tcut(req.by, 60) || '', now = nowIso(), td = tehranDay();
+  const who = tcut(req.by, 60) || '', now = nowIso(), td = tehranDay();
   const h = { name: tcut(a.name, 200), phone: tcut(fxNum(a.phone), 30), nid: tcut(fxNum(a.nid), 30), age: tcut(fxNum(a.age), 10), city: tcut(a.city, 60), doc: tcut(a.doc, 80), pfile: fxNum(a.pfile) };
   if (!h.name) return { ok: false, error: 'نام بیمار را بنویسید.' };
   if (h.pfile && !FX_FILE_RE.test(h.pfile)) return { ok: false, error: 'شماره پرونده‌ی کاغذی را درست بنویسید (حداکثر ۲۰ حرف؛ عدد، حرف، / یا -).' };
@@ -41,7 +61,8 @@ async function savePaperFileCore(db, req, role) {
     const nn = normN(h.name), ph = a6Ph(h.phone), ni = String(h.nid || '').replace(/[^\d]/g, '');
     const { results } = await db.prepare(`SELECT id, name, nid, CASE WHEN json_valid(data) THEN json_extract(data,'$.h.phone') END ph, CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.h.file'), json_extract(data,'$.h.pfile')) END f FROM plans`).all();
     const hit = results.filter(r => (nn && normN(r.name) === nn) || (ph.length === 10 && a6Ph(r.ph) === ph) || (ni.length >= 8 && String(r.nid || '').replace(/[^\d]/g, '') === ni)).slice(0, 5);
-    if (hit.length) return { ok: false, ack: 'dup', dup: hit.map(r => ({ id: r.id, name: r.name || '', f: r.f || '' })), error: 'A6DUP|' + hit.map(r => r.name + (r.f ? ' (پرونده ' + r.f + ')' : '')).join('، ') };
+    if (hit.length) { const dup = hit.map(r => ({ id: r.id, name: r.name || '', f: r.f || '' }));
+      return { ok: false, ack: 'dup', dup, error: 'A6DUP|' + (await describeSimilarPatients(db, a, dup) || hit.map(r => r.name + (r.f ? ' (پرونده ' + r.f + ')' : '')).join('، ')) }; }
   }
   if (h.pfile) { const ex10 = await fxFileUsed(db, h.pfile, o ? o.id : ''); if (ex10) return { ok: false, error: 'شماره پرونده‌ی ' + h.pfile + ' قبلاً به «' + (ex10.name || 'بیمار دیگر') + '» داده شده است.' }; h.file = h.pfile; if (/^\d{1,7}$/.test(h.pfile) && Number(h.pfile) > await highestFileNumber(db)) await kvSet(db, 'xl:fileno', h.pfile).run(); } /* arc10: the paper number is the site file number */
   if (h.pfile && !req.ackFile) { const ex = await db.prepare("SELECT id, name FROM plans WHERE json_valid(data) AND CAST(json_extract(data,'$.h.pfile') AS TEXT)=? AND id<>? LIMIT 1").bind(h.pfile, o ? o.id : '').first();

@@ -1,7 +1,7 @@
 /* reception: the re-implant appointment one week ahead shows in «صف من» (book task with a future due is listed from 7 days before) */
 /* accounting suggestions: assistants' extractions per assistant; sedation only when recorded as a name */
 async function finSuggest(db, req) {
-  const r = await finSuggestBase(db, req); if (!r || r.ok === false) return r;
+  const r = await buildDayInvoiceLines(db, req); if (!r || r.ok === false) return r;
   try {
     const o = await getRow(db, req.id), day = isDay(req.day) ? req.day : tehranDay(), sg = o ? parse(o.surg, {}) || {} : {};
     const pe = (await db.prepare('SELECT * FROM fin_payee WHERE active=1').all()).results, sv = (await db.prepare('SELECT * FROM fin_svc WHERE active=1').all()).results;

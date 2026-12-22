@@ -1,9 +1,8 @@
 /* ---------- psess: prosthesis session by the prosthesis doctor (read-only file + work of this session + lab order) ---------- */
 const L5_W = { impr: 'قالب‌گیری', rscr: 'امتحان رزین پیچ‌شونده', rabt: 'امتحان رزین اباتمنت', deliv: 'تحویل روکش', other: 'سایر' };
-/* prosSess: a prosthesis session. Layers folded in run order, outer first: lb1 and m53a (post-steps), m47a, m23 (3)+(4), m22 (2) deliv2, pk4;
-   then prosSessLab = lab8 + fix7c, and prosSessCore = the lab3 base. */
+/* prosSess: a prosthesis session: request checks and step types here, the lab order rules in prosSessLab, the session itself in recordProsthesisSession */
 async function prosSess(db, req) {
-  /* m47a, owner 2026-11-17: an order sent from a prosthesis session (order.m47) — no mandatory field; a missing «ساخت برای» becomes the first step
+  /* m47a (owner, 2026-11-17): an order sent from a prosthesis session (order.m47) — no mandatory field; a missing «ساخت برای» becomes the first step
      that fits the route (checkLabOrderPurpose), missing teeth come from the teeth of the session or the base-pontic map */
   try { const ord = req && req.order && typeof req.order === 'object' && req.order.m47 ? req.order : null;
     if (ord) { ord.m47 = 1; if (!isDay(req.due)) delete req.due;
@@ -18,7 +17,7 @@ async function prosSess(db, req) {
       }
     }
   } catch (e) { console.error('m47a prosSess', e && e.message); }
-  /* m23, owner 2026-11-13: (3) + (4) on a prosthesis session */
+  /* an impression on the surgery day, or a delivery date in the past, only with a confirmation */
   try { if (req && req.work === 'impr' && !req.sameDay) { const o = await getRow(db, String(req.id || '')); if (o) { const pr = parse(o.pros, null) || {}, sg = parse(o.surg, null) || {}, td = tehranDay();
       const days = (Array.isArray(sg.sessions) ? sg.sessions : []).map(s => s && s.at ? tehranDay(s.at) : '').concat([sg.finishedAt ? tehranDay(sg.finishedAt) : '', sg.lastDay || '']);
       if (days.includes(td) && !['aox', 'tmp1'].includes(pr2Type(pr))) return { ok: false, sameDay: 1, error: 'SAMEDAY||جراحی این بیمار همین امروز ثبت شده است. قالب‌گیری در روز جراحی فقط برای بارگذاری فوری معمول است. اگر واقعاً امروز قالب گرفته شده تأیید کنید.' }; } }
@@ -27,7 +26,7 @@ async function prosSess(db, req) {
   } catch (e) { console.error('m23 prosSess', e && e.message); }
   let r;
   if (req && req.work === 'deliv2') {
-    /* m22, owner 2026-11-13: (2) second delivery of the final crown: a prosthesis session of its own kind; the stage does not move, nothing is asked from the payment gate */
+    /* m22 (owner, 2026-11-13): second delivery of the final crown: a prosthesis session of its own kind; the stage does not move, nothing is asked from the payment gate */
     const o = await getRow(db, String(req.id || '')); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
     const pr = parse(o.pros, null);
     if (!pr || !pr.stage) return { ok: false, error: 'برای این بیمار پرونده‌ی پروتز باز نشده است.' };
@@ -46,7 +45,7 @@ async function prosSess(db, req) {
     await db.batch(ops);
     r = { ok: true, msg: '', stage: pr.stage, re2: n };
   } else {
-    /* pk4, owner 2026-11-09: prosthesis session = the 12 step types of the paper file; teeth (abutment / pontic), «مجدد» free, cement brand, amount for accounting */
+    /* pk4 (owner, 2026-11-09): prosthesis session = the 12 step types of the paper file; teeth (abutment / pontic), «مجدد» free, cement brand, amount for accounting */
     const ty = PK4_TY[req && req.work] ? req.work : '';
     if (!ty) r = await prosSessLab(db, req);
     else {
@@ -67,19 +66,19 @@ async function prosSess(db, req) {
       }
     }
   }
-  /* m53a: (4) + (5) after a prosthesis session */
+  /* tasks follow the start of the prosthesis */
   try { if (r && r.ok !== false && req && req.id) await updateTasksOnProsthesisStart(db, String(req.id)); } catch (e) { console.error('m53a pros', e && e.message); }
-  /* lb1, owner 2026-11-23: the step put the case at the lab and nothing is open there → an automatic lab item */
+  /* lb1 (owner, 2026-11-23): the step put the case at the lab and nothing is open there → an automatic lab item */
   try { if (r && r.ok && req && req.id) { const lid = await ensureLabFollowUp(db, req.id, tcut(req.by, 60) || 'پزشک', req.result === 'redo'); if (lid) r.lb = lid; } } catch (e) { }
   return r;
 }
-/* lab8 + fix7c around prosSessCore (used only by prosSess; pk4 may pass a copy of the request with work impr for crimpr) */
+/* the session with its lab order (prosSess passes a copy of the request with work impr for crimpr) */
 async function prosSessLab(db, req) {
-  /* lab8, owner 2026-11-04: the clinic side, a session with an order: mandatory work-order sheet fields, then the sheet fields are stored on the order */
+  /* lab8 (owner, 2026-11-04): a session with an order: mandatory work-order sheet fields, then the sheet fields are stored on the order */
   if (req && req.order && typeof req.order === 'object') { const e = checkLabSheetFields(req.order); if (e) return { ok: false, error: e }; }
-  /* fix7c: B4 order checked first; impression on heal / tmpd moves to «قالب‌گیری» before the order; temporary delivery → heal */
+  /* order checked first; impression on heal / tmpd moves to «قالب‌گیری» before the order; temporary delivery → heal */
   let r; const o = await getRow(db, req.id), pr = o ? parse(o.pros, null) : null;
-  if (!o || !pr || !pr.stage || ['pause', 'fail'].includes(pr.stage)) r = await prosSessCore(db, req);
+  if (!o || !pr || !pr.stage || ['pause', 'fail'].includes(pr.stage)) r = await recordProsthesisSession(db, req);
   else {
     const work = String(req.work || ''), ord = req.order && typeof req.order === 'object' ? req.order : null, by = tcut(req.by, 60) || 'پزشک';
     if (ord) {
@@ -87,7 +86,7 @@ async function prosSessLab(db, req) {
       if (!joins) { const e = checkProsthesisLabOrder(pr, ord, work === 'impr'); if (e) return { ok: false, error: e }; }
     }
     if (work === 'impr' && ['heal', 'tmpd'].includes(pr.stage) && !(ord && ord.for === 'tmp')) await prosSet(db, { id: o.id, stage: 'impr', by, note: 'قالب‌گیری در جلسه‌ی پروتز', _auto: 1 });
-    r = await prosSessCore(db, req);
+    r = await recordProsthesisSession(db, req);
     if (r && r.ok && work === 'deliv' && F7C_EARLY.includes(pr.stage)) {
       if (pr.stage === 'tmpd') { await prosSet(db, { id: o.id, stage: 'heal', by, note: 'پروتز موقت تحویل شد؛ دوره‌ی جوش خوردن ایمپلنت', _auto: 1 }); r.stage = 'heal'; }
       await closeTemporaryLabOrders(db, o.id, by);
@@ -96,8 +95,8 @@ async function prosSessLab(db, req) {
   if (r && r.ok && r.lid && req.order && typeof req.order === 'object') { try { await saveLabSheetFields(db, r.lid, req.order); } catch (e) { } }
   return r;
 }
-/* the lab3 base prosthesis session (used only by prosSess) */
-async function prosSessCore(db, req) {
+/* do the work of the session, register its lab order, close its appointment and keep the session in the prosthesis record */
+async function recordProsthesisSession(db, req) {
   let o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   let pr = parse(o.pros, null); if (!pr || !pr.stage) return { ok: false, error: 'مرحله‌ی پروتز این بیمار هنوز شروع نشده است.' };
   const work = Object.prototype.hasOwnProperty.call(L5_W, req.work) ? req.work : ''; if (!work) return { ok: false, error: 'کار این جلسه را انتخاب کنید.' };
@@ -106,22 +105,22 @@ async function prosSessCore(db, req) {
   if ((work === 'other' || res === 'redo') && !note) return { ok: false, error: work === 'other' ? 'بنویسید در این جلسه چه کاری انجام شد.' : 'بنویسید چه اصلاحی لازم است.' };
   if (['pause', 'fail'].includes(pr.stage)) return { ok: false, error: pr.stage === 'pause' ? 'درمان پروتز متوقف است؛ اول «ادامه‌ی درمان» را بزنید.' : 'شکست ایمپلنت ثبت شده است.' };
   let a = null;
-  if (req.aid) { a = await db.prepare(`SELECT id, task, kind FROM appts WHERE id=? AND plan=? AND day=? AND st='set' AND kind IN ('impr','tryin','rabt','deliv','rscr','rpr','pother','chkp','check')`).bind(String(req.aid), o.id, td).first(); } /* sec8 P3 */
+  if (req.aid) { a = await db.prepare(`SELECT id, task, kind FROM appts WHERE id=? AND plan=? AND day=? AND st='set' AND kind IN ('impr','tryin','rabt','deliv','rscr','rpr','pother','chkp','check')`).bind(String(req.aid), o.id, td).first(); }
   if (!a) a = await db.prepare(`SELECT id, task, kind FROM appts WHERE plan=? AND day=? AND st='set' AND kind IN ('impr','tryin','rabt','deliv','rscr','rpr','pother','chkp','check') ORDER BY time LIMIT 1`).bind(o.id, td).first();
   let lid = '', msg = '';
   if (work === 'impr') {
     const im = req.imp || {};
-    if (im.meth || im.shade || im.abut || im.ret) { const r = await prosActWithRules(db, { id: o.id, op: 'impr', meth: im.meth, shade: im.shade, abut: im.abut, ret: im.ret, by }); if (r && r.ok === false && !/مشخص کنید/.test(r.error || '')) return r; }
+    if (im.meth || im.shade || im.abut || im.ret) { const r = await runProsthesisAction(db, { id: o.id, op: 'impr', meth: im.meth, shade: im.shade, abut: im.abut, ret: im.ret, by }); if (r && r.ok === false && !/مشخص کنید/.test(r.error || '')) return r; }
     if (req.order && typeof req.order === 'object') { const r = await labNew(db, { id: o.id, lid: tcut(req.lid, 60) || uuid(), order: Object.assign({}, req.order, { by }), due: req.due }); if (!r.ok) return r; lid = r.id; }
     else { o = await getRow(db, o.id); pr = parse(o.pros, {}) || {}; if (['heal', 'tmpd', 'impr'].includes(pr.stage)) { const n = nextProsthesisStep(pr2Type(pr), 'impr'); if (n && n.st) await prosSet(db, { id: o.id, stage: n.st, by, note: 'قالب گرفته شد؛ سفارش لابراتوار هنوز ثبت نشده' + (note ? ' — ' + note : ''), _auto: 1 }); } }
   } else if (work === 'rscr' || work === 'rabt') {
-    if (PR2_TEST.includes(pr.stage)) { const r = await prosActWithRules(db, { id: o.id, op: res, note, by }); if (r && r.ok === false) return r; }
+    if (PR2_TEST.includes(pr.stage)) { const r = await runProsthesisAction(db, { id: o.id, op: res, note, by }); if (r && r.ok === false) return r; }
     else msg = 'مرحله‌ی فعلی پروتز «تست» نیست؛ جلسه فقط در پرونده ثبت شد.';
   } else if (work === 'deliv') {
-    if (pr.stage === 'tmpx') await prosSet(db, { id: o.id, stage: 'heal', by, note: 'موقت فوری تحویل شد؛ دوره‌ی جوش خوردن ایمپلنت' + (note ? ' — ' + note : '') }); /* sec8 P1 */
+    if (pr.stage === 'tmpx') await prosSet(db, { id: o.id, stage: 'heal', by, note: 'موقت فوری تحویل شد؛ دوره‌ی جوش خوردن ایمپلنت' + (note ? ' — ' + note : '') });
     else if (!['done', 'tmpd', 'heal'].includes(pr.stage)) await prosSet(db, { id: o.id, stage: 'done', by, note: 'تحویل روکش' + (note ? ' — ' + note : '') });
   }
-  /* h9b: a lab order (the work-order sheet) can go with every work of the session; with «اصلاح» it joins the reopened order */
+  /* a lab order (the work-order sheet) can go with every work of the session; with «اصلاح» it joins the reopened order */
   if (work !== 'impr' && req.order && typeof req.order === 'object') {
     const ro = res === 'redo' ? await db.prepare(`SELECT id, data FROM labs WHERE plan=? AND st='redo' ORDER BY created DESC LIMIT 1`).bind(o.id).first() : null;
     if (ro) { const d0 = parse(ro.data, {}) || {}, d1 = cleanOrder(req.order); d0.redoSheet = d1.note; ['shade', 'mat', 'ret', 'type', 'sys'].forEach(k => { if (d1[k]) d0[k] = d1[k]; });

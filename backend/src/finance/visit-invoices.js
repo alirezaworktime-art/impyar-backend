@@ -1,5 +1,6 @@
 /* ---- invoices (visit bills) ---- */
-async function finSuggestBase(db, req) {
+/* the invoice lines of a visit day, from the surgery sessions and the prosthesis log of the plan (finSuggest adds the rest) */
+async function buildDayInvoiceLines(db, req) {
   await initDoctorShareTable(db); /* m43c: implants of a live surgery session are invoiced on their own brand row (before: Iranian and Root went to the Korean row) */
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const day = isDay(req.day) ? req.day : tehranDay(), s = await settings(db), d = parse(o.data, {}), h = d.h || {}, sg = parse(o.surg, {}) || {}, pr = parse(o.pros, null);
@@ -97,12 +98,12 @@ async function finInvSave(db, req, role) {
   if (P.length && role !== 'accountant' && await isCashDayClosed(db, tehranDay())) return { ok: false, error: FX7_CLOSED(tehranDay()) };
   for (const p of P) if (p.kind === 'card' && !p.pos && !FIN1_ACC.includes(p.acct)) return { ok: false, error: 'کارتخوان (یا حساب کارت‌به‌کارت) را انتخاب کنید.' };
   const pays = []; for (const p of (Array.isArray(x.pays) ? x.pays : [])) pays.push(await mapPaymentAccount(db, p));
-  const out = await finInvSaveCore(db, Object.assign({}, req, { inv: Object.assign({}, x, { pays }) }), role); FX7_X = null;
+  const out = await saveInvoiceAndVoucher(db, Object.assign({}, req, { inv: Object.assign({}, x, { pays }) }), role); FX7_X = null;
   if (out && out.ok && x.plan) { try { await fixCardTransferRows(db, String(x.plan)); } catch (z) { } }
   return out;
 }
-/* finInvSave's own rule (called only by finInvSave) */
-async function finInvSaveCore(db, req, role) {
+/* checks the invoice, then writes it with its voucher and the payments taken at the counter */
+async function saveInvoiceAndVoucher(db, req, role) {
   const x = req.inv || {}, set = await loadFinanceSettings(db), day = isDay(x.day) ? x.day : '';
   if (!day) return { ok: false, error: 'تاریخ صورتحساب را درست بنویسید.' };
   let plan = tcut(x.plan, 60), pname = tcut(x.pname, 120);
@@ -144,11 +145,11 @@ async function finInvSaveCore(db, req, role) {
   return { ok: true, id };
 }
 async function finInvVoid(db, req) {
-  const r = await finInvVoidCore(db, req); FX7_X = null; /* M5: the M4 cache of other services is rebuilt */
+  const r = await voidInvoiceAndVoucher(db, req); FX7_X = null; /* the charges of other services are read again */
   return r;
 }
-/* finInvVoid's own rule (called only by finInvVoid) */
-async function finInvVoidCore(db, req) {
+/* marks the invoice void and voids its voucher; not inside a closed period, and only with a reason */
+async function voidInvoiceAndVoucher(db, req) {
   const o = await db.prepare('SELECT * FROM fin_inv WHERE id=?').bind(String(req.iid || '')).first(); if (!o || o.st === 'void') return { ok: false, error: 'صورتحساب پیدا نشد.' };
   const set = await loadFinanceSettings(db); if (set.lockDay && o.day <= set.lockDay) return { ok: false, error: 'دوره‌ی این صورتحساب بسته شده است.' };
   if (!tcut(req.note, 200)) return { ok: false, error: 'علت ابطال را بنویسید.' };

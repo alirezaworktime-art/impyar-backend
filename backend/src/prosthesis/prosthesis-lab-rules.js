@@ -1,7 +1,6 @@
 /* ---- fix7c: prosthesis and lab flow (journey review 2026-11-04: rv3 A1–A9, B1–B4; walker W7–W9; owner R6, R7) ----
-   no wrappers left: labNew, labSet (core/003-fix5.js), checkPaymentGate (finance/026-fx4.js) and handle (core/022-xl3.js) hold the fix7c parts. runLabBillingOps and makeAutoLabInvoice were folded into lab/016 and lab/015 in step2 batch 4;
-   prosSess, prosActWithRules, saveProsthesisToothMap, prosSet, closeReimplantedFailures, advanceProsthesisAfterAppt, patientView and prosList into their base definitions in step2 batch 5;
-   tidyFollowUpTasks (tasks/027), apptSave (core/003) and apptSet (surgery/007) in step2 batch 6. The lab order purpose «tmp» (temporary) was folded into PR2_FOR (finance/021-pros2.js). */
+   This file: the rules between the prosthesis stage and the lab orders. They are used by the lab orders, the prosthesis session, stage and action functions,
+   the payment gate and the request handler. */
 const F7C_EARLY = ['tmpx', 'tmpd'];
 const F7C_FOR = { fix: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], tmp1: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], aox: ['jig', 'frame', 'tryin', 'deliv'], ovd: ['bite', 'tryin', 'deliv'] };
 const F7C_FL = { tryin: 'رزین پیچ‌شونده', rabt: 'رزین اباتمنت', deliv: 'کار نهایی', abut: 'اباتمنت', frame: 'فریم', jig: 'جیگ', bite: 'موم و بایت', tmp: 'پروتز موقت' };

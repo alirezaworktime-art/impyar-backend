@@ -1,18 +1,19 @@
 /* ---------- surgery day ---------- */
+/* send the patient to the surgeon's list */
 async function toSurgery(db, id) {
-  /* fix7b R1 / A1 / A4: remember where the patient came from when sent to the surgeon */
+  /* remember where the patient came from when sent to the surgeon */
   const o = await getRow(db, id), pq = o ? (o.queue || '') : null, sg0 = o ? (parse(o.surg, null) || {}) : {};
   const ap = o ? (await db.prepare("SELECT id FROM appts WHERE plan=? AND day=? AND st='set' AND kind IN ('surg','tooth','soft')").bind(o.id, tehranDay()).all()).results.map(x => x.id) : [];
-  const r = await toSurgeryCore.apply(this, arguments);
+  const r = await sendPatientToSurgery(db, id);
   if (r && r.ok && o && pq !== 'surgery') {
     const back = { q: pq, fin: !!sg0.finished, at: nowIso(), ap: ap.slice(0, 20) };
     await db.prepare("UPDATE plans SET surg=json_set(CASE WHEN json_valid(surg) THEN surg ELSE '{}' END,'$.fx7back',json(?)) WHERE id=? AND queue='surgery'").bind(JSON.stringify(back), o.id).run();
   }
   return r;
 }
-/* toSurgery without the fix7b «came from» note: fix7a A7a check + the base */
-async function toSurgeryCore(db, id) {
-  /* fix7a A7a: a prosthesis-only patient is never referred to surgery */
+/* check the plan, consent and queue, then move the patient to the surgery queue */
+async function sendPatientToSurgery(db, id) {
+  /* a prosthesis-only patient is never referred to surgery */
   const o7 = await getRow(db, id);
   if (o7 && fx7aPOnly(o7) && o7.queue !== 'surgery') return { ok: false, error: 'این بیمار «فقط پروتز» است (ایمپلنت جای دیگر کاشته شده)؛ ارجاع به جراحی ندارد. برای کار پروتز از «ارجاع به پزشک…» قالب‌گیری یا مرحله‌ی پروتز را بزنید.' };
   const o = await getRow(db, id);

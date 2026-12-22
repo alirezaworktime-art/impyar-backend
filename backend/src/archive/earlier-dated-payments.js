@@ -22,7 +22,7 @@ async function saveEarlierPayment(db, req, role) {
   FIN_FP = ''; FIN_SYNC_AT = 0;
   return { ok: true, id, past: day };
 }
-/* the arc6 base, for a paper file or a patient not found: posted against 3103 like paper payments; called only by saveEarlierPayment */
+/* an earlier-dated payment of a paper file: posted against 3103 like the other paper payments; refused when the patient is not found; called only by saveEarlierPayment */
 async function savePaperFileEarlierPayment(db, req, role) {
   await initPaymentMethodColumn(db);
   const o = await getRow(db, String(req.id || '')); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };

@@ -1,7 +1,7 @@
 /* ---- fx5: full-sweep fixes (2026-11-03): sendDoc gate, approvals after success, task/appointment tidy, surgery not done, backup in parts ---- */
 const fx5PonlyNew = pros => { const p = parse(pros, null); return !!(p && p.pOnly && p.stage === 'impr' && (p.log || []).length <= 1); };
 const FX5_LV = { suture: 1, uncover: 2, impr: 3 };
-/* tidyFollowUpTasks — folded (step2 batch 6): fix7c pre-read → fix7b B2 pre-read → tidyFollowUpTasksCore (the fx5 base) → fix7b B2 post → fix7c post */
+/* closes the suture / uncover / impression tasks whose step is done (closeFinishedFollowUpTasks), then opens again the ones that were closed too early */
 async function tidyFollowUpTasks(db, planId) {
   /* fix7c A1 / A6: suture, uncover and impression reminders are not closed by the prosthesis stage before an impression really happened
      (tmpx / tmpd are «after surgery», not «after impression»); the suture reminder closes only by a done visit — open tasks and their appointments read before */
@@ -11,15 +11,15 @@ async function tidyFollowUpTasks(db, planId) {
   /* fix7b B2: an uncovering of earlier implants does not close the suture visit of a later session that is not due yet — open later suture tasks read before */
   const pid = String(planId || ''), today = tehranDay();
   const sutKeep = pid ? (await db.prepare("SELECT id, created FROM tasks WHERE plan=? AND done=0 AND kind='suture' AND due>?").bind(pid, today).all()).results : [];
-  const r = await tidyFollowUpTasksCore(db, planId);
-  /* fix7b B2 (post) */
+  await closeFinishedFollowUpTasks(db, planId);
+  /* fix7b B2: open again a later suture task that has no done suture visit since it was made */
   for (const t of sutKeep) {
     const cur = await db.prepare('SELECT done, note FROM tasks WHERE id=?').bind(t.id).first(); if (!cur || !Number(cur.done) || cur.note !== 'انجام شد (مرحله‌ی بعد ثبت شد)') continue;
     if (await db.prepare("SELECT id FROM appts WHERE plan=? AND kind='suture' AND st='done' AND day>=?").bind(pid, tehranDay(t.created) || '0000-00-00').first()) continue;
     await db.batch([db.prepare("UPDATE tasks SET done=0, doneAt='', note='' WHERE id=?").bind(t.id), db.prepare("UPDATE appts SET st='set' WHERE task=? AND st='cancel'").bind(t.id)]);
   }
-  /* fix7c (post) */
-  if (!o || !T.length) return r;
+  /* fix7c: open again a task (and its appointment) that neither a done visit nor the prosthesis stage really finished */
+  if (!o || !T.length) return;
   const after = new Map((await db.prepare(`SELECT id, done, note FROM tasks WHERE plan=? AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results.map(x => [x.id, x]));
   const A = (await db.prepare(`SELECT kind, day FROM appts WHERE plan=? AND st='done' AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results;
   const pr = parse(o.pros, null) || {}, st = pr.stage || '', lv = st === 'impr' ? 2 : (st && !['heal', 'impr', 'fail', 'pause', 'tmpx', 'tmpd'].includes(st)) ? 3 : 0, ops = [];
@@ -32,10 +32,9 @@ async function tidyFollowUpTasks(db, planId) {
     AP.filter(a => a.task === t.id).forEach(a => ops.push(db.prepare(`UPDATE appts SET st='set' WHERE id=? AND st='cancel'`).bind(a.id)));
   }
   if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
-  return r;
 }
-/* the fx5 base (only tidyFollowUpTasks calls it): automatic suture / uncover / impression tasks close when that step (or a later one) is done by any path */
-async function tidyFollowUpTasksCore(db, planId) {
+/* automatic suture / uncover / impression tasks close when that step (or a later one) is done by any path */
+async function closeFinishedFollowUpTasks(db, planId) {
   const o = await getRow(db, String(planId || '')); if (!o) return;
   const T = (await db.prepare(`SELECT id, kind, created FROM tasks WHERE plan=? AND done=0 AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results; if (!T.length) return;
   const A = (await db.prepare(`SELECT id, kind, day FROM appts WHERE plan=? AND st='done' AND kind IN ('suture','uncover','impr')`).bind(o.id).all()).results;

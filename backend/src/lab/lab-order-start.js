@@ -1,38 +1,35 @@
-/* labStart: receive and start the work. Layers folded in run order (outer first): m40, m36; then labStartWithSheet (lab8 + runLabBillingOps) → labStartCore (the base). */
+/* labStart: receive and start the work, in parts (startLabOrderParts) or as a whole (startWholeLabOrder) */
 async function labStart(db, req) {
   /* m40 (owner, 2026-11-17): not for a plain lab employee when called directly (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
   if (req && !req._m40in && await getPlainLabEmployee(db, req)) return M40_NO;
-  /* m36 (owner, 2026-11-16): lab data migration first; after the start the referral moves on and the work type of the stage is remembered */
+  /* old QC steps are removed first */
   await removeLabQcSteps(db);
   const l36 = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String((req && req.lid) || '')).first();
-  const r = await labStartWithSheet(db, req);
+  /* lab8 (owner, 2026-11-04): the box is checked against the box list */
+  const l0 = await db.prepare('SELECT st, data FROM labs WHERE id=?').bind(String(req.lid || '')).first(), b0 = l0 ? String((parse(l0.data, {}) || {}).box || '') : '';
+  if (req.box !== undefined && String(req.box).trim()) { try { req = Object.assign({}, req, { box: await checkLabBox(db, req.box) }); } catch (x) { return { ok: false, error: x.message }; } }
+  await initLabInvoiceTables(db);
+  let r;
+  if (Array.isArray(req.parts) && req.parts.length) r = await startLabOrderParts(db, req);
+  else {
+    const all = !(req.from !== '' && req.from !== null && req.from !== undefined && Number(req.from) >= 0); r = await startWholeLabOrder(db, req);
+    /* lab6 (owner, 2026-11-03): a full restart drops the old parts */
+    if (r && r.ok && all) { const l = await db.prepare('SELECT id, data FROM labs WHERE id=?').bind(String(req.lid || '')).first(); const d = l ? parse(l.data, {}) || {} : {}; if (d.parts) { d.partsOld = (d.partsOld || []).concat(d.parts).slice(-16); delete d.parts; await db.prepare('UPDATE labs SET data=? WHERE id=?').bind(JSON.stringify(d), l.id).run(); } }
+  }
   if (r && r.ok) {
-    try { const from = req.from !== undefined && req.from !== '' && req.from !== null && Number(req.from) >= 0, f = l36 ? (parse(l36.data, {}) || {}).for : '';
+    /* the start and a box change go to «نظارت» */
+    const l1 = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String(req.lid || '')).first(), d = parse(l1 && l1.data, {}) || {}, from = req.from !== undefined && req.from !== '' && req.from !== null && Number(req.from) >= 0;
+    await addLabEvent(db, req, req.lid, 'start', { detail: (from ? 'شروع اصلاح از مرحله‌ی ' + (Number(req.from) + 1) : 'دریافت و شروع کار') + (d.wt ? ' · ' + d.wt : '') + (d.procName ? ' · پروسه ' + d.procName : '') });
+    if (String(d.box || '') !== b0) await addLabEvent(db, req, req.lid, 'box', { detail: 'جعبه: ' + (b0 || '—') + ' ← ' + (d.box || '—') });
+    /* m36 (owner, 2026-11-16): the work type of the stage is remembered and the referral moves on */
+    try { const f = l36 ? (parse(l36.data, {}) || {}).for : '';
       if (!from && req.wt && f && !(Array.isArray(req.parts) && req.parts.length)) { const m = parse(await kvGet(db, 'm36:stwt'), {}) || {}; if (String(m[f]) !== String(Number(req.wt))) { m[f] = Number(req.wt); await db.batch([kvSet(db, 'm36:stwt', JSON.stringify(m))]); } }
       await advanceLabReferral(db, req.lid, { next: req.asg }); } catch (e) { console.error('m36 after start', e && e.message); }
   }
   return r;
 }
-/* the lab8 and runLabBillingOps layers of labStart (used only by labStart) */
-async function labStartWithSheet(db, req) {
-  /* lab8 (owner, 2026-11-04): the box is checked against the box list; start and box change go to «نظارت» */
-  const l0 = await db.prepare('SELECT st, data FROM labs WHERE id=?').bind(String(req.lid || '')).first(), b0 = l0 ? String((parse(l0.data, {}) || {}).box || '') : '';
-  if (req.box !== undefined && String(req.box).trim()) { try { req = Object.assign({}, req, { box: await checkLabBox(db, req.box) }); } catch (x) { return { ok: false, error: x.message }; } }
-  /* runLabBillingOps, owner 2026-11-03: multi-part start; a full restart drops the old parts */
-  await initLabInvoiceTables(db);
-  let r;
-  if (Array.isArray(req.parts) && req.parts.length) r = await startLabOrderParts(db, req);
-  else {
-    const all = !(req.from !== '' && req.from !== null && req.from !== undefined && Number(req.from) >= 0); r = await labStartCore(db, req);
-    if (r && r.ok && all) { const l = await db.prepare('SELECT id, data FROM labs WHERE id=?').bind(String(req.lid || '')).first(); const d = l ? parse(l.data, {}) || {} : {}; if (d.parts) { d.partsOld = (d.partsOld || []).concat(d.parts).slice(-16); delete d.parts; await db.prepare('UPDATE labs SET data=? WHERE id=?').bind(JSON.stringify(d), l.id).run(); } }
-  }
-  if (r && r.ok) { const l1 = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String(req.lid || '')).first(), d = parse(l1 && l1.data, {}) || {}, from = req.from !== undefined && req.from !== '' && req.from !== null && Number(req.from) >= 0;
-    await addLabEvent(db, req, req.lid, 'start', { detail: (from ? 'شروع اصلاح از مرحله‌ی ' + (Number(req.from) + 1) : 'دریافت و شروع کار') + (d.wt ? ' · ' + d.wt : '') + (d.procName ? ' · پروسه ' + d.procName : '') });
-    if (String(d.box || '') !== b0) await addLabEvent(db, req, req.lid, 'box', { detail: 'جعبه: ' + (b0 || '—') + ' ← ' + (d.box || '—') }); }
-  return r;
-}
-/* the base start (used only by labStart) */
-async function labStartCore(db, req) {
+/* start the order as a whole, or restart it from one step (req.from) */
+async function startWholeLabOrder(db, req) {
   const me = await getLabActor(db, req); if (!me.recep && !me.sup) return { ok: false, error: 'شروع کار با حساب پذیرش یا سرپرست لابراتوار است.' };
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
   const steps0 = await l2Steps(db, l.id);

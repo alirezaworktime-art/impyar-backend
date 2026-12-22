@@ -1,9 +1,9 @@
-/* labStep: work on one step. Layers folded in run order (outer first): m40, m36, m30, m27, m26, lab8; then labStepCore (the base). */
+/* labStep: work on one step: checks, the operation (runLabStepOp), then events, outsourcing, reopen time and referral */
 async function labStep(db, req) {
   /* m40 (owner, 2026-11-17): steps only on my orders; referring others stays with reception */
   const me = await getPlainLabEmployee(db, req);
   if (me && !req._m40in) { if (String(req.op || '') === 'assign') return M40_NO; if (!(await isLabOrderReferredTo(db, me, req.lid))) return M40_NOT; req._m40in = 1; }
-  /* m36 (owner, 2026-11-16): a step is done only by the person it was referred to; «back» / «assign»; after the step the referral moves on */
+  /* m36 (owner, 2026-11-16): a step is done only by the person it was referred to; «back» / «assign» */
   await removeLabQcSteps(db);
   const op = String((req && req.op) || ''), s0 = await db.prepare('SELECT * FROM lab_step WHERE id=? AND lab=?').bind(String((req && req.sid) || ''), String((req && req.lid) || '')).first();
   if (op === 'back') return returnLabStepToReception(db, req, s0);
@@ -17,20 +17,20 @@ async function labStep(db, req) {
       else return { ok: false, error: 'این مرحله هنوز به کسی ارجاع نشده است؛ اول انجام‌دهنده را تعیین کنید.', needAsg: 1 };
     }
   }
-  /* m30 (owner, 2026-11-14): (2) a reopened step of a «ارسال برای تست» department needs a NEW «ارسال جهت تست» before it can be completed */
+  /* m30 (owner, 2026-11-14): a reopened step of a «ارسال برای تست» department needs a NEW «ارسال جهت تست» before it can be completed */
   const lid = String((req && req.lid) || ''), sid = String((req && req.sid) || ''); /* op: the same String((req && req.op) || '') as above */
   try { if ((op === 'done' || op === 'quick') && lid && sid) { const l = await db.prepare('SELECT id, data, log FROM labs WHERE id=?').bind(lid).first(); const d = l ? (parse(l.data, {}) || {}) : {}, at = d.reop && d.reop[sid];
     if (at) { const s = await db.prepare('SELECT dept, dname, st FROM lab_step WHERE id=? AND lab=?').bind(sid, lid).first();
       if (s && (s.st === 'pend' || s.st === 'acc')) { const dp = ((await loadLabDefinitions(db)).depts || []).find(x => x.id === Number(s.dept));
         if (dp && dp.flags && dp.flags.test && !(parse(l.log, []) || []).some(g => g && /^ارسال جهت تست/.test(String(g.note || '')) && String(g.at || '') >= at)) return { ok: false, error: 'مرحله‌ی «' + (s.dname || dp.name) + '» دوباره باز شده است؛ پیش از تکمیل، «ارسال جهت تست» را دوباره ثبت کنید.' }; } } } } catch (e) { console.error('m30 labStep', e && e.message); }
-  /* m26 (owner, 2026-11-13): (1) department «الزام ارسال برای تست»: the step cannot be completed before a «ارسال جهت تست» in its own turn */
+  /* m26 (owner, 2026-11-13): department «الزام ارسال برای تست»: the step cannot be completed before a «ارسال جهت تست» in its own turn */
   try { const op = String((req && req.op) || ''); if (op === 'done' || op === 'quick') { const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first();
     if (l) { const steps = await l2Steps(db, l.id), s = steps.find(x => x.id === String(req.sid || '')); if (s && (s.st === 'pend' || s.st === 'acc')) { const dp = ((await loadLabDefinitions(db)).depts || []).find(d => d.id === Number(s.dept));
       if (dp && dp.flags && dp.flags.test) { const since = l3Since(steps, s, l), lg = parse(l.log, []) || [];
         if (!lg.some(g => g && /^ارسال جهت تست/.test(String(g.note || '')) && String(g.at || '') >= since)) return { ok: false, error: 'دپارتمان «' + (s.dname || dp.name) + '» باید پیش از تکمیل «ارسال جهت تست» شود؛ اول از منوی سفارش «ارسال جهت تست» را ثبت کنید.' }; } } } } } catch (e) { console.error('m26 labStep', e && e.message); }
   /* lab8 (owner, 2026-11-04): the person and the step go to «نظارت» */
   const s8 = await db.prepare('SELECT * FROM lab_step WHERE id=?').bind(String(req.sid || '')).first(); /* op: the same String(req.op || '') as above */
-  const r = await labStepCore(db, req);
+  const r = await runLabStepOp(db, req);
   if (r && r.ok && s8) { const s1 = (await db.prepare('SELECT * FROM lab_step WHERE id=?').bind(s8.id).first()) || s8, o = { step: s8.dname, dept: String(s8.dept) };
     if (op === 'accept') { await addLabEvent(db, req, s8.lab, 'accept', o); if (s1.st === 'done') await addLabEvent(db, req, s8.lab, 'done', o); }
     else if (op === 'quick' || op === 'done') await addLabEvent(db, req, s8.lab, 'done', Object.assign({ detail: tcut(req.text, 200) }, o));
@@ -41,18 +41,18 @@ async function labStep(db, req) {
     if (r.all) await addLabEvent(db, req, s8.lab, 'alldone', { detail: 'همه‌ی مراحل انجام شد؛ آماده‌ی ارسال' }); }
   /* m27 (owner, 2026-11-13): an outsourced step comes back when it is completed */
   try { const op = String((req && req.op) || ''); if (r && r.ok && (op === 'done' || op === 'quick') && req.lid && req.sid) { const s = await db.prepare('SELECT st FROM lab_step WHERE id=?').bind(String(req.sid)).first(); if (s && s.st === 'done') { let by = ''; try { by = (await getLabActor(db, req)).name || ''; } catch (e) { } await m27Back(db, req.lid, String(req.sid), by || 'لابراتوار', 1); } } } catch (e) { console.error('m27 labStep', e && e.message); }
-  /* m30 (2): the time of the reopening is kept (labs.data.reop[<step>]) */
+  /* the time of the reopening is kept (labs.data.reop[<step>]) */
   try { if (r && r.ok && op === 'reopen' && lid && sid) { const l = await db.prepare('SELECT id, data FROM labs WHERE id=?').bind(lid).first(); if (l) { const d = parse(l.data, {}) || {}; d.reop = d.reop && typeof d.reop === 'object' ? d.reop : {}; d.reop[sid] = nowIso(); const ks = Object.keys(d.reop); if (ks.length > 60) delete d.reop[ks[0]];
     await db.prepare('UPDATE labs SET data=? WHERE id=?').bind(JSON.stringify(d), l.id).run(); } } } catch (e) { console.error('m30 reopen', e && e.message); }
-  /* m36: after the step */
+  /* after the step the referral moves on */
   if (r && r.ok && req && req.lid) {
     try { const cur = await advanceLabReferral(db, req.lid, { next: (op === 'done' || op === 'quick' || op === 'accept') ? req.next : '' });
       if (cur && (op === 'done' || op === 'quick' || op === 'accept')) { if (cur.all && !r.all) await addLabEvent(db, req, req.lid, 'alldone', { detail: 'همه‌ی مراحل انجام شد؛ آماده‌ی خروج' }); r.all = cur.all; } } catch (e) { console.error('m36 after step', e && e.message); }
   }
   return r;
 }
-/* the base step operation (used only by labStep) */
-async function labStepCore(db, req) {
+/* one operation on a step: accept, done, quick, note, assign, reopen, skip */
+async function runLabStepOp(db, req) {
   const me = await getLabActor(db, req);
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
   const steps = await l2Steps(db, l.id), s = steps.find(x => x.id === String(req.sid || '')); if (!s) return { ok: false, error: 'این مرحله پیدا نشد.' };

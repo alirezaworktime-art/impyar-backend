@@ -1,5 +1,6 @@
 const LAB_ST_FA = { new: 'سفارش تازه', recv: 'دریافت‌شده', making: 'در حال ساخت', ready: 'ارسال‌شده به کلینیک', redo: 'برگشت برای اصلاح', done: 'تحویل‌شده', cancel: 'لغو' };
-/* runLabOp: the lab operations. Layers in run order, outer first: m40 here; then runLabReferralOps = m36; runLabExtendedOps = m27, m26, m25; runLabAuditedOps = runLabOp ops / lab8 audit; runLabOpCore = the base. */
+/* runLabOp: the lab operations, in run order: access of a plain lab employee (here), runLabReferralOps (referral checks), runLabExtendedOps (outsourcing, returns, account fields),
+   runLabAuditedOps (boxes, events, account delete, audit), runLabCartableOp (the cartable operations) */
 /* m40, owner 2026-11-17: a plain lab employee reaches only the orders referred to him */
 async function runLabOp(db, req, role) { const op = String((req && req.op) || '');
   if (role === 'lab' && op === 'm40mine') { const me = await getLabActor(db, req); if (!me.id) return { ok: true, items: [], days: 0 };
@@ -32,7 +33,7 @@ async function runLabReferralOps(db, req, role) {
     try { const cur = await advanceLabReferral(db, req.lid, { next: op === 'perf' ? req.next : '' }); if (cur && (op === 'perf' || op === 'finishAll') && r.all !== undefined || (cur && op === 'perf')) r.all = cur.all; } catch (e) { console.error('m36 after lab5', e && e.message); }
   }
   return r; }
-/* runLabExtendedOps: the m27, m26 and m25 layers of runLabOp; used only by runLabReferralOps */
+/* outsourcing (m27), extra account fields and deleting several boxes (m26), returns by the doctor and renewals (m25); used only by runLabReferralOps */
 async function runLabExtendedOps(db, req, role) {
   const op = String((req && req.op) || '');
   /* m27, owner 2026-11-13: a step handed to an outside company — out / outBack / outs */
@@ -103,7 +104,7 @@ async function runLabExtendedOps(db, req, role) {
       ops.push(db.prepare('UPDATE labs SET data=?, log=?, upd=? WHERE id=?').bind(JSON.stringify(d), JSON.stringify(log.slice(-80)), now, l.id), lbump(db), bump(db));
       await db.batch(ops); return { ok: true, mrj: d.mrj };
     }
-    /* retUndo */
+    /* retUndo: takes back the return of an order */
     if (!sup) return { ok: false, error: 'لغو مرجوعی با حساب سرپرست لابراتوار است.' };
     if (!d.mrj) return { ok: false, error: 'این سفارش مرجوع ثبت نشده است.' };
     const ops = [];
@@ -114,7 +115,7 @@ async function runLabExtendedOps(db, req, role) {
   }
   return runLabAuditedOps(db, req, role);
 }
-/* runLabOp ops, lab8: boxes, events, account delete/use, migration; the audit events after each change; used only by runLabExtendedOps */
+/* boxes, events, account delete/use, center links; every other operation runs in runLabCartableOp and its change is written to the lab events */
 async function runLabAuditedOps(db, req, role) {
   await initLabEventTables(db);
   const op = String(req.op || ''), me = await getLabActor(db, req), sup = role === 'manager' || (role === 'lab' && me.sup);
@@ -135,12 +136,12 @@ async function runLabAuditedOps(db, req, role) {
     if (x.parent !== undefined && x.parent !== '' && x.parent !== null) { const p = await db.prepare('SELECT id, parent FROM lab_acct WHERE id=?').bind(String(x.parent)).first(); if (!p || p.parent) return { ok: false, error: 'مرکز انتخاب‌شده درست نیست.' };
       if (x.id && String(x.id) === p.id) return { ok: false, error: 'یک طرف حساب زیر خودش نمی‌رود.' }; if (x.id && (await db.prepare('SELECT 1 x FROM lab_acct WHERE parent=?').bind(String(x.id)).first())) return { ok: false, error: 'این طرف حساب خودش پزشک‌هایی دارد و زیر مرکز دیگری نمی‌رود.' };
       req = Object.assign({}, req, { x: Object.assign({}, x, { kind: 'doctor' }) }); }
-    const r = await runLabOpCore(db, req, role);
+    const r = await runLabCartableOp(db, req, role);
     if (r && r.ok && x.parent !== undefined) await db.prepare('UPDATE lab_acct SET parent=? WHERE id=?').bind(x.parent ? String(x.parent) : null, r.id).run();
     return r; }
   const L0 = req.lid ? await db.prepare('SELECT st, data FROM labs WHERE id=?').bind(String(req.lid)).first() : null, d0 = L0 ? parse(L0.data, {}) || {} : {};
   const s0 = req.sid ? await db.prepare('SELECT * FROM lab_step WHERE id=?').bind(String(req.sid)).first() : null;
-  const r = await runLabOpCore(db, req, role);
+  const r = await runLabCartableOp(db, req, role);
   if (r && r.ok && !r.same) {
     if (op === 'boot') { const x = await listLabBoxes(db); r.boxes = x.boxes; }
     else if (op === 'edit') { if (req.x && req.x.acct !== undefined) await fillLabOrderDoctor(db, req.lid);

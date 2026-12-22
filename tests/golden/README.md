@@ -89,11 +89,11 @@ sheet or dialog is a DIFF. A broken flow step fails cmp even when it is broken i
 - Screenshot noise is a box tolerance: a real layout change inside a listed box with a small delta is not seen on that
   screen (its text, requests, errors and DB still are). Text in inputs (values) is not part of innerText.
 - Before every screenshot snap.mjs brings timer-loaded data up to date, because x2 showed it differing between two runs of
-  one bundle: the queue is fetched now (`pollQ(true)`; the list drawn by a poll that landed while the page was still parsing
-  keeps the old «نزد پزشک» label otherwise), the inventory role's stock is loaded once (`pollInv(true)`; the home KPIs were 0
+  one bundle: the queue is fetched now (`pollQueue(true)`; the list drawn by a poll that landed while the page was still parsing
+  keeps the old «نزد پزشک» label otherwise), the inventory role's stock is loaded once (`pollInventory(true)`; the home KPIs were 0
   until the first timer poll), and the accountant's section menu (`#dm4Nav`) is drawn when a late list redrew the view without
   it. So a refactor that breaks only the page's own timer refresh of these is not seen by snap (flows and the DB still are).
-  Before the visible text is read, the app's queued word fixes are applied (`uxFlush`), else a title drawn a moment before
+  Before the visible text is read, the app's queued word fixes are applied (`flushTextTidyQueue`), else a title drawn a moment before
   reads «انکاوری» in one run and «آنکاوری» in the other.
 - A page left paused by the caught-exception recorder is resumed by a watchdog (common.mjs `watch`), and one snap screenshot
   may take at most 90 s: a hung page becomes a `shotfail` event (never noise) and the run goes on instead of being killed.

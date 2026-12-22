@@ -8,28 +8,28 @@ async function handle(req, env) {
   try { if (req && (req.action === 'surgSave' || req.action === 'surgEdit') && env && env.DB && typeof req.id === 'string' && req.id && req.id.length < 80) { id = req.id; await initSurgerySnapshots(env.DB); pre = await takeSurgerySnapshot(env.DB, id); } } catch (e) { console.error('m42d pre', e && e.message); pre = null; }
   /* m41b: once, the paper files stored with a raised total */
   try { if (env && env.DB && req && req.password) await recomputeOverpaidPaperFiles(env.DB); } catch (e) { }
-  /* m40: work list: only my open orders, without money */
+  /* m40: the internal mark _m40in is never accepted from outside */
   if (req && typeof req === 'object') delete req._m40in;
-  let r = await handleCore.apply(this, arguments);
+  let r = await authorizeAndRouteAction(req, env);
   /* fix7b A5 / W1: the payment-gate acks deferred by checkPaymentGate are written only after the step succeeded */
   if (req && Array.isArray(req._fx7acks) && req._fx7acks.length) { const A = req._fx7acks; req._fx7acks = [];
     if (r && typeof r === 'object' && r.ok !== false) for (const a of A) { try { await logPaymentGateAck(env.DB, a[0], a[1], a[2], a[3], req, a[4]); } catch (e) { console.error('fix7b ack', e && e.message); } } }
   /* fix7c: a lost / reopened plan keeps its tasks and appointments in step */
   try { if (r && r.ok !== false && req && ['bookLost', 'undecidedSet', 'undecided', 'bookUndo', 'queueReopen', 'confirm'].includes(req.action)) { const id = String(req.id || (req.record && req.record.id) || (r && r.id) || ''); if (id) await syncLostProsthesisPatient(env.DB, id); } } catch (e) { console.error('fix7c lost', e && e.message); }
-  /* m40 (post) */
+  /* m40: work list of a plain lab employee: only his own open orders, without money */
   try { if (req && req.action === 'labList' && r && r.ok && Array.isArray(r.items) && m40Plain(r.me)) { const id = r.me.id;
     r.items = r.items.filter(x => !['done', 'cancel'].includes(x.st) && (x.steps || []).some(s => (s.st === 'pend' || s.st === 'acc') && (s.asg === id || s.acc_by === id))).map(x => Object.assign({}, x, { data: hideLabMoneyFields(x.data), log: m40Log(x.log) })); r.m40 = 1; } }
-  catch (e) { console.error('m40 list', e && e.message); if (req && req.action === 'labList' && r && m40Plain(r.me)) r = { ok: false, error: 'فهرست کارها آماده نشد. دوباره تلاش کنید.' }; /* was the m40 layer's return value */ }
+  catch (e) { console.error('m40 list', e && e.message); if (req && req.action === 'labList' && r && m40Plain(r.me)) r = { ok: false, error: 'فهرست کارها آماده نشد. دوباره تلاش کنید.' }; /* never the unfiltered list */ }
   /* m42: ping tells the page which roles this person holds */
   try { if (req && req.action === 'ping' && r && r.ok && req._user && Array.isArray(req._user.roles)) { r.roles = req._user.roles; r.uid = req._user.id; } } catch (e) { }
-  /* m42d (post): the picture after the save */
+  /* m42d: the picture after the save */
   try { if (pre && r && r.ok && req._role === 'surgery') { const db = env.DB, post = await takeSurgerySnapshot(db, id), now = nowIso();
     if (post && req._m42dEdit) { if (req._m42dEdit.before) await db.prepare('UPDATE surg_snap SET before=?, after=?, edits=COALESCE(edits,0)+1 WHERE pid=? AND n=?').bind(JSON.stringify(req._m42dEdit.before), JSON.stringify(post), id, req._m42dEdit.n).run(); else await db.prepare('UPDATE surg_snap SET after=?, edits=COALESCE(edits,0)+1 WHERE pid=? AND n=?').bind(JSON.stringify(post), id, req._m42dEdit.n).run(); }
     else if (post && Number(post.plan.surgN) === Number(pre.plan.surgN) + 1) await db.batch([
       db.prepare('INSERT OR REPLACE INTO surg_snap (pid,n,at,day,by,name,edits,before,after) VALUES (?,?,?,?,?,?,0,?,?)').bind(id, Number(post.plan.surgN), now, tehranDay(), tcut(req.by || (req.session && req.session.by), 60), tcut(post.plan.name, 80), JSON.stringify(pre), JSON.stringify(post)),
       db.prepare('DELETE FROM surg_snap WHERE at<?').bind(new Date(Date.now() - 7 * 864e5).toISOString())]); } }
   catch (e) { console.error('m42d snap', e && e.message); }
-  /* dm5 (post) */
+  /* dm5: the returned patient's tasks and his open refund */
   if (pid && was === 'lost' && r && r.ok !== false) { try { await tidyReturnedPatient(env.DB, pid); } catch (e) { console.error('dm5 unlost', e && e.message); } }
   if (a === 'fx4RefundCancel' && r && r.ok && r.plan && env && env.DB) { try { const db = env.DB; if (!(await db.prepare("SELECT id FROM refunds WHERE plan=? AND st='open'").bind(String(r.plan)).first()))
     await db.batch([db.prepare("UPDATE tasks SET done=1, doneAt=?, note='استرداد لغو شد' WHERE plan=? AND kind='collect' AND done=0 AND info LIKE 'بیمار برگشته ولی استرداد باز%'").bind(nowIso(), String(r.plan)), bump(db)]); } catch (e) { console.error('dm5 rfc', e && e.message); } }

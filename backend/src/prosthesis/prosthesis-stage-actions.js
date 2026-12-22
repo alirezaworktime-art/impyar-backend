@@ -1,5 +1,6 @@
-async function prosActBase(db, req) {
-  /* fix6a: the tested piece the lab sent («ready») is taken over when the test is approved, so the next step gets its own order */
+/* one prosthesis action: type, impr, ok, skip, redo, fail, reimp, pause, resume, stop, repair, rfix, rlab */
+async function applyProsthesisAction(db, req) {
+  /* the tested piece the lab sent («ready») is taken over when the test is approved, so the next step gets its own order */
   {
     const op = String(req.op || '');
     if (op === 'ok' || op === 'skip') {
@@ -135,9 +136,10 @@ async function prosActBase(db, req) {
   await db.batch(ops);
   return { ok: true, pros: pr, evt };
 }
-async function prosActWithUndo(db, req) {
+/* the action with the before / after difference of the patient, kept for undo */
+async function runUndoableProsthesisAction(db, req) {
   const before = await takePatientSnapshot(db, String(req.id || ''));
-  const out = await prosActWithRules(db, req);
+  const out = await runProsthesisAction(db, req);
   if (out && out.ok && out.evt) { const after = await takePatientSnapshot(db, String(req.id || '')); out._undo = Object.assign(diffPatientSnapshots(before, after), { plan: String(req.id || '') }); }
   return out;
 }
