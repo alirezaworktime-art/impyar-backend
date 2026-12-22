@@ -3,7 +3,7 @@ const FX_ST = { reg: 'پذیرش', plan: 'طرح درمان', cons: 'مشاور�
 const FX_W = { staff: 1, doctor: 1, consultant: 1, surgery: 1, accountant: 1, lab: 1 }; /* lab: pk3, the lab writes notes */
 let FX_READY = false;
 let NT2_MIG = false; /* nt2 */
-async function fxInit(db) {
+async function initPatientNotesTable(db) {
   if (!FX_READY) {
     await db.batch([db.prepare('CREATE TABLE IF NOT EXISTS fx_note (id TEXT PRIMARY KEY, plan TEXT, at TEXT, stage TEXT, role TEXT, by TEXT, kind TEXT, text TEXT, img TEXT, upd TEXT, updBy TEXT, del INTEGER DEFAULT 0)'),
       db.prepare('CREATE INDEX IF NOT EXISTS fx_note_plan ON fx_note (plan, at)')]);
@@ -15,16 +15,16 @@ async function fxInit(db) {
 const fxNum = v => String(v == null ? '' : v).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).trim();
 const FX_FILE_RE = /^[0-9A-Za-z\u0600-\u06FF\/\-_. ]{1,20}$/;
 const fxFileUsed = async (db, f, id) => { try { return await db.prepare("SELECT id, name FROM plans INDEXED BY plans_hfile WHERE json_valid(data) AND CAST(json_extract(data,'$.h.file') AS TEXT)=? AND id<>? LIMIT 1").bind(f, id || '').first(); } catch (e) { return db.prepare("SELECT id, name FROM plans WHERE json_valid(data) AND CAST(json_extract(data,'$.h.file') AS TEXT)=? AND id<>? LIMIT 1").bind(f, id || '').first(); } }; /* pf1: use the index */
-async function fxMaxNo(db) {
+async function highestFileNumber(db) {
   let n = xlNum(await kvGet(db, 'xl:fileno'));
   if (!n) { const { results } = await db.prepare("SELECT json_extract(data,'$.h.file') f FROM plans WHERE json_valid(data)").all(); results.forEach(r => { const f = xlNum(r.f); if (f > n && f < 10000000) n = f; }); if (n < 1000) n = 1000; await kvSet(db, 'xl:fileno', String(n)).run(); }
   return n;
 }
-async function fxNextNo(db) { let n = (await fxMaxNo(db)) + 1; for (let i = 0; i < 30 && await fxFileUsed(db, String(n), ''); i++) n++; return String(n); }
+async function nextFreeFileNumber(db) { let n = (await highestFileNumber(db)) + 1; for (let i = 0; i < 30 && await fxFileUsed(db, String(n), ''); i++) n++; return String(n); }
 /* keep the number and the archive data when a form saved in a browser does not carry them */
-function fxKeep(old, nd) { if (!nd || typeof nd !== 'object') return; const oh = (old && old.h) || {}; nd.h = nd.h || {}; for (const k of ['file', 'arc']) if (oh[k] && !nd.h[k]) nd.h[k] = oh[k]; for (const k of ['arc', 'parts', 'quote']) if (old && old[k] && !nd[k]) nd[k] = old[k]; }
+function keepFileNumberAndArchive(old, nd) { if (!nd || typeof nd !== 'object') return; const oh = (old && old.h) || {}; nd.h = nd.h || {}; for (const k of ['file', 'arc']) if (oh[k] && !nd.h[k]) nd.h[k] = oh[k]; for (const k of ['arc', 'parts', 'quote']) if (old && old[k] && !nd[k]) nd[k] = old[k]; }
 /* the stage a new note belongs to by default (same steps as the path bar of the patient file) */
-function fxStage(o, tasks) {
+function currentNoteStage(o, tasks) {
   const pr = parse(o.pros, null), q = o.queue || '';
   if (pr && pr.stage) { const s = pr.stage;
     if (s === 'done') return 'chk'; if (s === 'deliv') return 'deliv'; if (['rabt', 'frame', 'bite', 'tryin', 'jig'].includes(s)) return 'try'; if (s === 'lab') return 'lab'; if (s === 'impr') return 'impr';
@@ -35,10 +35,10 @@ function fxStage(o, tasks) {
   if (o.status === 'confirmed' || o.status === 'modified') return 'cons';
   return 'reg';
 }
-const fxNotes = async (db, plan) => { await fxInit(db); return db.prepare('SELECT id, at, stage, role, by, kind, text, img, upd, updBy, author, tos FROM fx_note WHERE plan=? AND del=0 ORDER BY at').bind(plan).all().then(r => r.results); }; /* nt2 */
-async function fxFile(db, req, role) {
+const fxNotes = async (db, plan) => { await initPatientNotesTable(db); return db.prepare('SELECT id, at, stage, role, by, kind, text, img, upd, updBy, author, tos FROM fx_note WHERE plan=? AND del=0 ORDER BY at').bind(plan).all().then(r => r.results); }; /* nt2 */
+async function savePatientFileNumber(db, req, role) {
   if (role !== 'staff' && role !== 'consultant') return { ok: false, error: 'شماره پرونده را پذیرش (منشی) یا مشاور ثبت می‌کند.' };
-  if (req.op === 'next') return { ok: true, next: await fxNextNo(db) };
+  if (req.op === 'next') return { ok: true, next: await nextFreeFileNumber(db) };
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const f = fxNum(req.file);
   if (!f) return { ok: false, error: 'شماره پرونده را بنویسید.' };
@@ -48,13 +48,13 @@ async function fxFile(db, req, role) {
   if (old === f) return { ok: true, file: f, old };
   d.h.file = f;
   const ops = [db.prepare('UPDATE plans SET data=? WHERE id=?').bind(JSON.stringify(d), o.id), bump(db)];
-  if (/^\d{1,7}$/.test(f) && Number(f) > await fxMaxNo(db)) ops.push(kvSet(db, 'xl:fileno', f));
+  if (/^\d{1,7}$/.test(f) && Number(f) > await highestFileNumber(db)) ops.push(kvSet(db, 'xl:fileno', f));
   await db.batch(ops);
   return { ok: true, file: f, old };
 }
 /* nt2: the recipients a note can be addressed to (also paper-file notes, a10Msgs) */
 const NT2_K = ['surg', 'unc', 'pros', 'lab', 'plan', 'cons', 'staff'];
-async function fxNote(db, req, role) {
+async function handlePatientNote(db, req, role) {
   /* pk3: the lab writes notes at stage «لابراتوار» and may change / delete only its own notes */
   if (role === 'lab') { const op = String((req && req.op) || 'list');
     if (op === 'add' || op === 'edit') { req.stage = 'lab'; if (!tcut(String(req.author || '').trim(), 60)) req.author = tcut(req.by, 60) || 'لابراتوار'; }
@@ -62,19 +62,19 @@ async function fxNote(db, req, role) {
   /* nt2: writer required on add / edit; writer + recipients stored after the note is saved */
   const op = String((req && req.op) || 'list');
   if (op === 'add' || op === 'edit') { if (!tcut(String(req.author || '').trim(), 60)) return { ok: false, error: 'نویسنده‌ی توضیح را بنویسید.' }; }
-  const r = await fxNoteCore(db, req, role);
+  const r = await handlePatientNoteCore(db, req, role);
   if (r && r.ok && r.nid && (op === 'add' || op === 'edit')) {
     const to = [...new Set((Array.isArray(req.to) ? req.to : []).map(String).filter(k => NT2_K.includes(k)))];
     await db.prepare('UPDATE fx_note SET author=?, tos=? WHERE id=?').bind(tcut(String(req.author || '').trim(), 60), JSON.stringify(to), r.nid).run();
   }
   return r;
 }
-/* fx1 base of fxNote (called only by fxNote) */
-async function fxNoteCore(db, req, role) {
-  await fxInit(db);
+/* fx1 base of handlePatientNote (called only by handlePatientNote) */
+async function handlePatientNoteCore(db, req, role) {
+  await initPatientNotesTable(db);
   const op = String(req.op || 'list');
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
-  if (op === 'list') { const t = await db.prepare('SELECT kind, done FROM tasks WHERE plan=?').bind(o.id).all(); return { ok: true, notes: await fxNotes(db, o.id), stage: fxStage(o, t.results) }; }
+  if (op === 'list') { const t = await db.prepare('SELECT kind, done FROM tasks WHERE plan=?').bind(o.id).all(); return { ok: true, notes: await fxNotes(db, o.id), stage: currentNoteStage(o, t.results) }; }
   if (!FX_W[role]) return { ok: false, error: 'با این ورود فقط می‌توانید توضیحات را ببینید.' };
   const who = tcut(req.by, 60) || '', now = nowIso();
   if (op === 'del') {

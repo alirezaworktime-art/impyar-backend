@@ -1,7 +1,7 @@
 /* ---- q10 (owner, 2026-11-10): account names K70 → K700 and پاد → K10 (lists + old records); cheque payees + … and a typed («سایر») payee ---- */
 /* dm1: no account renames */
 const Q10_REN = [['پاد', 'K10'], ['K70', 'K700']];
-async function q10Mig(db) {
+async function renameOldAccounts(db) {
   if (await kvGet(db, 'q10Mig')) return;
   for (const [a, b] of Q10_REN) {
     const ex = await db.prepare(`SELECT id FROM fin_bank WHERE kind='pos' AND name=?`).bind(b).first();

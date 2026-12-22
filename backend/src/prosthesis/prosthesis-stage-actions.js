@@ -1,11 +1,11 @@
-async function prosAct00(db, req) {
+async function prosActBase(db, req) {
   /* fix6a: the tested piece the lab sent («ready») is taken over when the test is approved, so the next step gets its own order */
   {
     const op = String(req.op || '');
     if (op === 'ok' || op === 'skip') {
       const o = await getRow(db, req.id), pr = o ? parse(o.pros, null) : null;
       if (pr && pr.stage && PR2_TEST.includes(pr.stage)) {
-        const t = pr2Type(pr), valid = op === 'ok' ? pr2Path(t).includes(pr.stage) : (PR2_OPT[t] || []).includes(pr.stage), n = valid ? pr2Next(t, pr.stage) : null;
+        const t = pr2Type(pr), valid = op === 'ok' ? pr2Path(t).includes(pr.stage) : (PR2_OPT[t] || []).includes(pr.stage), n = valid ? nextProsthesisStep(t, pr.stage) : null;
         if (n && n.st === 'lab') {
           const rd = (await db.prepare(`SELECT id, log FROM labs WHERE plan=? AND st='ready'`).bind(o.id).all()).results, now = nowIso();
           const ops = rd.map(l => { const lg = parse(l.log, []) || []; lg.push({ st: 'done', at: now, by: tcut(req.by, 60), note: 'تست تأیید شد؛ کار تحویل کلینیک شد', lab: 0 }); return db.prepare(`UPDATE labs SET st='done', upd=?, log=? WHERE id=? AND st='ready'`).bind(now, JSON.stringify(lg.slice(-80)), l.id); });
@@ -44,7 +44,7 @@ async function prosAct00(db, req) {
     const P = pr2Path(t);
     if (op === 'ok' && !(PR2_TEST.includes(st) && P.includes(st))) return { ok: false, error: 'در این مرحله «تأیید» معنا ندارد.' };
     if (op === 'skip' && !(PR2_OPT[t] || []).includes(st)) return { ok: false, error: 'این مرحله را نمی‌شود رد کرد.' };
-    const n = pr2Next(t, st);
+    const n = nextProsthesisStep(t, st);
     if (n.st === 'lab') {
       const l = await openLab();
       if (l) { const d = parse(l.data, {}) || {}; d.for = n.for; delete d.redo; delete d.redoFor; labUpd(l, 'new', d, 'مرحله‌ی بعد: ساخت برای ' + pr2L(n.for) + (note ? ' — ' + note : '')); }
@@ -135,9 +135,9 @@ async function prosAct00(db, req) {
   await db.batch(ops);
   return { ok: true, pros: pr, evt };
 }
-async function prosAct1(db, req) {
-  const before = await evSnap(db, String(req.id || ''));
-  const out = await prosAct0(db, req);
-  if (out && out.ok && out.evt) { const after = await evSnap(db, String(req.id || '')); out._undo = Object.assign(evDiffSnap(before, after), { plan: String(req.id || '') }); }
+async function prosActWithUndo(db, req) {
+  const before = await takePatientSnapshot(db, String(req.id || ''));
+  const out = await prosActWithRules(db, req);
+  if (out && out.ok && out.evt) { const after = await takePatientSnapshot(db, String(req.id || '')); out._undo = Object.assign(diffPatientSnapshots(before, after), { plan: String(req.id || '') }); }
   return out;
 }

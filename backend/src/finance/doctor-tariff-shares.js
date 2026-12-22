@@ -5,7 +5,7 @@
    automatic invoices too (owner's rule); after that only new work. ---------- */
 const M43_IR = 'هزینه جراحی ایرانی', M43_KO = 'هزینه جراحی کره ای', M43_RT = 'هزینه جراحی رووت';
 let M43_READY = false;
-async function m43Init(db) { if (M43_READY) return; await finInit(db);
+async function initDoctorShareTable(db) { if (M43_READY) return; await finInit(db);
   await db.prepare('CREATE TABLE IF NOT EXISTS fin_share (svc TEXT, payee TEXT, mode TEXT, val REAL, upd TEXT, by TEXT, PRIMARY KEY (svc, payee))').run();
   try { const sv = (await db.prepare('SELECT id, name, price, ord FROM fin_svc').all()).results, by = n => sv.find(x => normN(x.name) === normN(n)), ko = by(M43_KO), ops = [];
     let ir = by(M43_IR); const rt = by(M43_RT);
@@ -18,7 +18,7 @@ async function m43Init(db) { if (M43_READY) return; await finInit(db);
   M43_READY = true; }
 const m43Amt = (r, price) => { const v = Number(r.val) || 0; return r.mode === 'p' ? Math.round((Number(price) || 0) * Math.min(100, Math.max(0, v)) / 100) : Math.max(0, Math.round(v)); };
 /* write the rules into fin_fee: an exception for the doctor, else the rule for all doctors; a service without any rule keeps its old per-doctor amounts */
-async function m43Mat(db) { await m43Init(db);
+async function applyDoctorShareRules(db) { await initDoctorShareTable(db);
   const [sv, pe, sh] = await db.batch([db.prepare('SELECT id, price, rule FROM fin_svc'), db.prepare(`SELECT id FROM fin_payee WHERE kind='doctor'`), db.prepare('SELECT * FROM fin_share')]);
   const R = {}; sh.results.forEach(r => { R[r.svc + '|' + r.payee] = r; }); const ops = []; let n = 0;
   for (const s of sv.results) { if (s.rule === 'clinic') continue; const def = R[s.id + '|*'];
@@ -28,11 +28,11 @@ async function m43Mat(db) { await m43Init(db);
   if (n) { try { FIN_FP = ''; FIN_SYNC_AT = 0; } catch (e) { } }
   return n; }
 const m43Week = async db => { const t = Date.parse((await kvGet(db, 'm43Start')) || ''); return Number.isFinite(t) ? Math.max(0, Math.ceil((t + 7 * 864e5 - Date.now()) / 864e5)) : 0; };
-async function m43Get(db) { await m43Mat(db);
+async function getDoctorTariffs(db) { await applyDoctorShareRules(db);
   const [sv, pe, fe, sh] = await db.batch([db.prepare('SELECT * FROM fin_svc ORDER BY ord, name'), db.prepare('SELECT * FROM fin_payee ORDER BY ord, name'), db.prepare('SELECT * FROM fin_fee'), db.prepare('SELECT svc, payee, mode, val FROM fin_share')]);
   const n = await db.prepare(`SELECT COUNT(*) c FROM fin_inv WHERE st='ok' AND by='خودکار'`).first();
   return { ok: true, svc: sv.results, payees: pe.results, fees: fe.results, shares: sh.results, weekLeft: await m43Week(db), autoInv: (n && n.c) || 0, brandSvc: [M43_IR, M43_KO, M14_BR.it, M14_BR.sw, M43_RT] }; }
-async function m43Save(db, req) { await m43Init(db); const rows = (Array.isArray(req.rows) ? req.rows : []).slice(0, 2000), by = tcut(req.by, 60) || 'مدیر', now = nowIso(), ops = [];
+async function saveDoctorTariffs(db, req) { await initDoctorShareTable(db); const rows = (Array.isArray(req.rows) ? req.rows : []).slice(0, 2000), by = tcut(req.by, 60) || 'مدیر', now = nowIso(), ops = [];
   const sv = new Set((await db.prepare('SELECT id FROM fin_svc').all()).results.map(x => x.id)), pe = new Set((await db.prepare(`SELECT id FROM fin_payee WHERE kind='doctor'`).all()).results.map(x => x.id)); let n = 0;
   for (const r of rows) { const svc = tcut(r && r.svc, 40), payee = r && r.payee === '*' ? '*' : tcut(r && r.payee, 40); if (!sv.has(svc) || !(payee === '*' || pe.has(payee))) return { ok: false, error: 'خدمت یا پزشک ناشناخته است؛ صفحه را تازه کنید.' };
     const mode = r.mode === 'p' ? 'p' : r.mode === 'a' ? 'a' : '', raw = toEnD(String(r.val == null ? '' : r.val)).replace(/[^\d.]/g, ''), val = raw === '' ? NaN : Number(raw);
@@ -41,12 +41,12 @@ async function m43Save(db, req) { await m43Init(db); const rows = (Array.isArray
     if (mode === 'a' && val > 1e12) return { ok: false, error: 'مبلغ سهم پزشک نامعتبر است.' };
     ops.push(db.prepare('INSERT OR REPLACE INTO fin_share (svc,payee,mode,val,upd,by) VALUES (?,?,?,?,?,?)').bind(svc, payee, mode, mode === 'p' ? Math.round(val * 100) / 100 : Math.round(val), now, by)); n++; }
   for (let i = 0; i < ops.length; i += 80) await db.batch(ops.slice(i, i + 80));
-  const mat = await m43Mat(db); req.note = n + ' ردیف سهم پزشک';
-  return Object.assign(await m43Get(db), { saved: n, mat }); }
+  const mat = await applyDoctorShareRules(db); req.note = n + ' ردیف سهم پزشک';
+  return Object.assign(await getDoctorTariffs(db), { saved: n, mat }); }
 /* earlier automatic invoices are built again with today's tariffs and shares (hand-made invoices and closed days are left) */
-async function m43Apply(db, req) { await m43Init(db); const after = tcut(req.after, 80), lim = 25;
+async function rebuildAutomaticInvoices(db, req) { await initDoctorShareTable(db); const after = tcut(req.after, 80), lim = 25;
   const { results } = await db.prepare(`SELECT id, plan, day FROM fin_inv WHERE st='ok' AND by='خودکار' AND id>? ORDER BY id LIMIT ?`).bind(after, lim).all(); let done = 0, skip = 0;
-  for (const v of results) { try { if (!v.plan || String(v.plan).startsWith('x:') || await fx7Closed(db, v.day)) { skip++; continue; } await xlAuto(db, v.plan, v.day, 'خودکار'); done++; } catch (e) { skip++; console.error('m43 apply', e && e.message); } }
+  for (const v of results) { try { if (!v.plan || String(v.plan).startsWith('x:') || await isCashDayClosed(db, v.day)) { skip++; continue; } await autoWriteExcelDayForm(db, v.plan, v.day, 'خودکار'); done++; } catch (e) { skip++; console.error('m43 apply', e && e.message); } }
   try { FIN_FP = ''; FIN_SYNC_AT = 0; } catch (e) { }
   return { ok: true, done, skip, next: results.length === lim ? results[results.length - 1].id : '' }; }
-/* arc6Route: the m43c layer was folded into archive/036-arc6.js */
+/* routeEarlyActions: the m43c layer was folded into archive/036-arc6.js */

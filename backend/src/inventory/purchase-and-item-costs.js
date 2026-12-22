@@ -1,6 +1,6 @@
 /* ---- pa9: «خرید و بهای انبار» for the storekeeper — purchases + supplier balances (read only), inventory cost per patient
    (no revenue / profit / doctor shares), and item purchase costs (view + edit; the same fin_cost table the accountant edits) ---- */
-async function invFin(db, req, role) {
+async function handleStockPurchaseCosts(db, req, role) {
   if (role !== 'inventory') return { ok: false, error: 'این بخش برای انباردار است.' };
   const op = String(req.op || ''), from = isDay(req.from) ? req.from : addDays(-30), to = isDay(req.to) ? req.to : tehranDay();
   if (op === 'buy') {

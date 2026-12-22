@@ -26,11 +26,11 @@ async function init(db) {
   // surgery-day columns (added after launch; ALTER fails harmlessly when the column already exists)
   for (const c of ['surg TEXT', 'surgN INTEGER', 'surgAt TEXT', 'settle TEXT', 'photo TEXT']) { try { await db.prepare('ALTER TABLE plans ADD COLUMN ' + c).run(); } catch (e) { } }
   await db.prepare(`CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, plan TEXT, name TEXT, phone TEXT, kind TEXT, due TEXT, done INTEGER, doneAt TEXT, note TEXT, by TEXT, created TEXT, info TEXT)`).run();
-  await extInit(db);
-  await inv2Init(db);
-  await inv3Init(db);
-  await l2Init(db);
-  await l3Init(db);
+  await initTreatmentFlowTables(db);
+  await initStockTables(db);
+  await initConsignmentAssetTables(db);
+  await initLabWorkflowTables(db);
+  await initProsthesisReferrals(db);
   READY = true;
 }
 const kvGet = async (db, k) => { const r = await db.prepare('SELECT v FROM kv WHERE k=?').bind(k).first(); return r ? r.v : null; };

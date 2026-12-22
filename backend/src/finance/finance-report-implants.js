@@ -1,6 +1,6 @@
 /* ---- m5 (owner 2026-11-10): «مالی» — implants used in the period: date, patient, file number, tooth, brand, system, diameter, length (fixtures that went back to the store are taken off) */
-async function m1Rep(db, req, role) {
-  const r = await m1RepCore(db, req, role);
+async function getFinanceReport(db, req, role) {
+  const r = await getFinanceReportCore(db, req, role);
   /* m49a: each implant row carries the kind of the fixture (rs: new / redo / fail), read from the surgery session of that tooth */
   try { if (r && r.ok && r.imp && Array.isArray(r.imp.rows) && r.imp.rows.length) {
     const ids = [...new Set(r.imp.rows.map(x => x.id).filter(Boolean))], M = {};
@@ -14,11 +14,11 @@ async function m1Rep(db, req, role) {
   } } catch (e) { console.error('m49a imp', e && e.message); }
   return r;
 }
-/* the ops of m1Rep (m35, m33) and the original m1Rep body (only called by m1Rep above) */
-async function m1RepCore(db,req,role) {
-  /* m35: doctor-share report */ if (req && req.op === 'drRxc') return m35RxcSet(db, req, role); if (req && /^dr(Rep|Map|MapSave)$/.test(String(req.op || ''))) return m35Op(db, req, role);
-  /* m33: patient info / delete / trash / restore */ if (req && /^pt(Info|Del|Trash|Rest)$/.test(String(req.op || ''))) return m33Op(db, req, role);
-  const r = await m1Rep0(db, req, role); if (!r || !r.ok) return r;
+/* the ops of getFinanceReport (m35, m33) and the original getFinanceReport body (only called by getFinanceReport above) */
+async function getFinanceReportCore(db,req,role) {
+  /* m35: doctor-share report */ if (req && req.op === 'drRxc') return setPrescriptionTrackingCode(db, req, role); if (req && /^dr(Rep|Map|MapSave)$/.test(String(req.op || ''))) return runDoctorServiceReportOp(db, req, role);
+  /* m33: patient info / delete / trash / restore */ if (req && /^pt(Info|Del|Trash|Rest)$/.test(String(req.op || ''))) return handleDeletedPatients(db, req, role);
+  const r = await getFinanceReportBase(db, req, role); if (!r || !r.ok) return r;
   try {
     const q = await db.prepare(`SELECT m.id, m.day, m.at, m.type, m.delta, m.note, m.ref, m.refName, m.item, i.b, i.sys, i.d, i.l, CASE WHEN json_valid(p.data) THEN COALESCE(json_extract(p.data,'$.h.file'), json_extract(p.data,'$.h.pfile')) END fno, p.name pname FROM inv_moves m JOIN inv_items i ON i.id=m.item LEFT JOIN plans p ON p.id=m.ref WHERE i.kind='fix' AND m.type IN ('use','ret') AND COALESCE(m.ref,'')<>'' AND m.day>=? AND m.day<=? ORDER BY m.day, m.at`).bind(r.from, r.to).all();
     const use = [], back = {};

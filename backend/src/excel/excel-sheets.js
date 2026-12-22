@@ -1,6 +1,6 @@
 /* the other sheets: «2», «محاسبات پزشکان», «محاسبات بیماران», BANK, «اطلاعات ايمپلنت» */
-async function finXlSheet(db, req) {
-  await xl3Init(db);
+async function buildExcelSheet(db, req) {
+  await initExcelTables(db);
   const kind = String(req.kind || ''), from = isDay(req.from) ? req.from : addDays(-30), to = isDay(req.to) ? req.to : tehranDay();
   if (kind === 'bank') {
     const { results } = await db.prepare('SELECT id, name, nid, data, createdAt FROM plans ORDER BY createdAt').all();

@@ -4,7 +4,7 @@ const P5_SOLO = ['imp', 'ovd', 'aox', 'sub', 'pon']; /* pon: m11, pontics on the
 const p5Units = s => { if (!s || typeof s !== 'object') return []; const on = v => Array.isArray(v) ? v : Object.keys(v || {}).filter(k => v[k]); return [...on(s.sel), ...on(s.isel)]; };
 const p5CleanSt = st => { const out = {}; if (!st || typeof st !== 'object') return out; Object.keys(st).slice(0, 30).forEach(id => { const m = st[id]; if (!m || typeof m !== 'object' || P5_SOLO.includes(id)) return; const o = {}; Object.keys(m).slice(0, 64).forEach(k => { const v = tcut(m[k], 60); if (v) o[tcut(k, 12)] = v; }); if (Object.keys(o).length) out[id] = o; }); return out; };
 /* who did each unit of a section: {name: [keys]} */
-function p5Who(ses, id) {
+function groupSurgeryUnitsByAssistant(ses, id) {
   const S = (ses && ses.s) || {}, s = S[id]; if (!s || P5_SOLO.includes(id)) return null;
   const a1 = (ses.sa || {})[id] || ses.asst || ses.by || '', a2 = (ses.sa2 || {})[id] || '', st = (ses.st || {})[id] || {}, out = {};
   p5Units(s).forEach(k => { const w = st[k] || a1; if (!w) return; (out[w] = out[w] || []).push(k); });
@@ -36,15 +36,15 @@ async function surgSave(db, req) {
     if (L.length) ses.oth = L; else delete ses.oth; } } catch (e) { console.error('m31 surgSave', e && e.message); if (req && req.session) delete req.session.oth; }
   const r = await surgSaveCore(db, req);
   /* r2 (fix7d): an open refund is netted against a new extra surgery cost; only the remainder is collected */
-  if (r && r.ok) { try { const n = await fx7NetPlan(db, req.id, req.by || 'سیستم', 'surgery'); if (n.used) { r.settle = n.settle; r.fx7net = n.used; } } catch (e) { console.error('fix7d net', e && e.message); } }
+  if (r && r.ok) { try { const n = await netRefundAgainstExtraCost(db, req.id, req.by || 'سیستم', 'surgery'); if (n.used) { r.settle = n.settle; r.fx7net = n.used; } } catch (e) { console.error('fix7d net', e && e.message); } }
   /* pl11: «فقط ایمپلنت» — no prosthesis stage, impression or lab tasks */
-  try { if (r && r.ok !== false) await pl11Clean(db, req.id); } catch (e) { console.error('pl11 surg', e && e.message); }
+  try { if (r && r.ok !== false) await clearImplantOnlyProsthesis(db, req.id); } catch (e) { console.error('pl11 surg', e && e.message); }
   /* m45a: (3) a finished surgery whose cost is far from the plan leaves a line in the patient's history */
   try { if (r && r.ok && req && req.finish) { const o = await getRow(db, req.id), sg = o && parse(o.surg, null);
     if (sg && sg.finished) { const p = Number(sg.planned) || 0, a = Number(sg.actual) || 0;
       if (p > 0 && Math.abs(a - p) > Math.max(0.3 * p, 5e6)) await fx7Ev(db, o.id, 'surgAmt', 'اختلاف زیاد هزینه‌ی جراحی با طرح', 'طرح ' + p + ' تومان · انجام‌شده ' + a + ' تومان · اختلاف ' + (a - p), tcut(req.by || (req.session || {}).by, 60), req._role || 'surgery').run(); } } } catch (e) { console.error('m45a post', e && e.message); }
   /* m53a: the impression task waits while the surgery is not finished, and comes back when it is */
-  try { if (r && r.ok && req && req.id) { if (r.finished === false) await m53Hold(db, String(req.id)); else if (r.finished === true) await m53Release(db, String(req.id)); } } catch (e) { console.error('m53a impr', e && e.message); }
+  try { if (r && r.ok && req && req.id) { if (r.finished === false) await holdImpressionTask(db, String(req.id)); else if (r.finished === true) await releaseImpressionTask(db, String(req.id)); } } catch (e) { console.error('m53a impr', e && e.message); }
   return r;
 }
 /* surgSave without the later layers: fix7b (A9 fixture check, A3 prosthesis stash, follow-ups) around the pa5 base */
@@ -54,23 +54,23 @@ async function surgSaveCore(db, req) {
   const bad = Object.keys(imp).filter(k => { const m = imp[k] || {}; return !String(m.b == null ? '' : m.b).trim() || !String(m.d == null ? '' : m.d).trim() || !String(m.l == null ? '' : m.l).trim(); });
   if (bad.length) return { ok: false, error: 'برند، قطر و طول فیکسچر این دندان‌ها ثبت نشده: ' + bad.slice(0, 12).map(k => tcut(k, 4)).join('، ') };
   const id = String(req.id || ''), o = await getRow(db, id);
-  const stash = o && o.queue === 'surgery' && req.finish ? await fx7bStash(db, o) : null;
+  const stash = o && o.queue === 'surgery' && req.finish ? await stashUnstagedProsthesis(db, o) : null;
   const before = o ? (await db.prepare("SELECT id, kind, due, info, created FROM tasks WHERE plan=? AND done=0 AND kind IN ('uncover','impr')").bind(id).all()).results : [];
   let r; try {
     /* pa5: assistant per tooth (ses.st) */
     if (req.session && typeof req.session === 'object') { req.session.st = p5CleanSt(req.session.st); if (!Object.keys(req.session.st).length) delete req.session.st; }
-    r = await surgSave0(db, req);
-    if (r && r.ok !== false) await p5AfterSurg(db, req).catch(e => console.error('p5AfterSurg', e && e.message));
-  } catch (e) { if (stash) await fx7bUnstash(db, id, stash, false); throw e; }
+    r = await storeSurgerySession(db, req);
+    if (r && r.ok !== false) await closeReimplantedFailures(db, req).catch(e => console.error('p5AfterSurg', e && e.message));
+  } catch (e) { if (stash) await restoreStashedProsthesis(db, id, stash, false); throw e; }
   /* fix7b: after a saved session — Friday shift, no months-long delay of merged dates, no duplicate calls, «تعیین انکاوری» */
-  if (stash) await fx7bUnstash(db, id, stash, !!(r && r.ok !== false));
-  if (r && r.ok !== false && o) await fx7bAfterSurg(db, o, req, before).catch(e => console.error('fix7b surg', e && e.message));
+  if (stash) await restoreStashedProsthesis(db, id, stash, !!(r && r.ok !== false));
+  if (r && r.ok !== false && o) await updateSurgeryFollowUps(db, o, req, before).catch(e => console.error('fix7b surg', e && e.message));
   return r;
 }
-/* p5AfterSurg: fix7c around p5AfterSurgCore = the pa5 base. A3: re-implant after a partial failure — the tooth is back on the chart; a delivered case reopens at «ترمیم و جوش خوردن» */
-async function p5AfterSurg(db, req) {
+/* closeReimplantedFailures: fix7c around closeReimplantedFailuresCore = the pa5 base. A3: re-implant after a partial failure — the tooth is back on the chart; a delivered case reopens at «ترمیم و جوش خوردن» */
+async function closeReimplantedFailures(db, req) {
   const o0 = await getRow(db, req.id), p0 = o0 ? parse(o0.pros, null) : null;
-  await p5AfterSurgCore(db, req);
+  await closeReimplantedFailuresCore(db, req);
   if (!p0 || !Array.isArray(p0.fails)) return;
   const o = await getRow(db, req.id), pr = parse(o.pros, null); if (!pr || !Array.isArray(pr.fails)) return;
   const ended = pr.fails.filter((f, i) => f.res === 'reimp' && f.end && !(p0.fails[i] && p0.fails[i].end)); if (!ended.length) return;
@@ -82,7 +82,7 @@ async function p5AfterSurg(db, req) {
   await db.batch([db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id), bump(db)]);
 }
 /* a new surgery session re-places failed abutments: close the pending partial failure and its re-implant task */
-async function p5AfterSurgCore(db, req) {
+async function closeReimplantedFailuresCore(db, req) {
   const o = await getRow(db, req.id); if (!o || !o.pros) return;
   const pr = parse(o.pros, null); if (!pr || !Array.isArray(pr.fails)) return;
   const placed = new Set(Object.keys((req.session || {}).imp || {})); if (!placed.size) return;

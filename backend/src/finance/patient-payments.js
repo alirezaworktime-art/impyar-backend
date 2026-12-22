@@ -1,6 +1,6 @@
 /* ---- payments (consultant) ---- */
-function cleanPay(p) { return fin1Pay(p, cleanPay0(p)); }
-function cleanPay0(p) {
+function cleanPay(p) { return describePaymentDestination(p, cleanPaymentFields(p)); }
+function cleanPaymentFields(p) {
   p = p || {}; const kind = ['cash', 'card', 'chq'].includes(p.kind) ? p.kind : '';
   const amount = Math.max(0, Math.min(1e13, parseInt(toEnD(p.amount).replace(/[^\d]/g, ''), 10) || 0));
   return { kind, part: ['s', 'p'].includes(p.part) ? p.part : '', amount, due: kind === 'chq' && isDay(p.due) ? p.due : '', no: tcut(toEnD(p.no), 40), bank: tcut(p.bank, 60), note: tcut(p.note, 300), by: tcut(p.by, 60), pos: kind === 'card' ? tcut(p.pos, 40) : '' };
@@ -9,17 +9,17 @@ async function payAdd(db, req) { /* folded (step2 batch 13): base (payAddCore) �
   /* q10 (owner, 2026-11-10): cheque payee check (a typed payee is accepted; «*» alone is refused) */
   { const e = q10Payee(req); if (e) return { ok: false, error: e }; }
   /* fix7d: amount check (M7), closed cash day (M2), card-to-card / cheque fields (M3) */
-  await fx7Init(db);
-  { const e = fx7AmtErr(req.pay && req.pay.amount); if (e) return { ok: false, error: e }; }
+  await initPaymentFields(db);
+  { const e = amountError(req.pay && req.pay.amount); if (e) return { ok: false, error: e }; }
   const role = req._r5 || req._role || '';
   const ex = req.pid ? await db.prepare('SELECT st FROM pays WHERE id=?').bind(tcut(req.pid, 60)).first() : null;
-  if (role !== 'accountant' && !(ex && ex.st !== 'del') && await fx7Closed(db, tehranDay())) return { ok: false, error: FX7_CLOSED(tehranDay()) };
-  const q = await fx7MapPay(db, req.pay);
+  if (role !== 'accountant' && !(ex && ex.st !== 'del') && await isCashDayClosed(db, tehranDay())) return { ok: false, error: FX7_CLOSED(tehranDay()) };
+  const q = await mapPaymentAccount(db, req.pay);
   const r = await payAddCore(db, Object.assign({}, req, { pay: q }));
   if (r && r.ok && !r.dup && r.id) { try { await fx7PayCols(db, r.id, q).run(); } catch (x) { } }
   /* m18 (4): «وصول مانده» closes when nothing is left to collect (cheques in hand count as paid, as everywhere) */
   try { if (r && r.ok && req && req.id) { const tk = await db.prepare("SELECT id FROM tasks WHERE plan=? AND kind='collect' AND done=0").bind(String(req.id)).all();
-    if (tk.results.length) { const o = await getRow(db, req.id), b = o ? await fx4Bal(db, o) : null;
+    if (tk.results.length) { const o = await getRow(db, req.id), b = o ? await getPatientBalance(db, o) : null;
       if (b && b.rest <= 0) { const now = nowIso(); await db.batch([...tk.results.map(t => db.prepare("UPDATE tasks SET done=1, doneAt=?, note=?, by=? WHERE id=? AND done=0").bind(now, 'مانده پرداخت شد', tcut((req.pay || {}).by, 60), t.id)), bump(db)]); r.collectClosed = tk.results.length; } } } } catch (e) { }
   return r;
 }
@@ -46,11 +46,11 @@ async function paySet(db, req, role) { /* folded (step2 batch 13): base → q10 
   const row = await db.prepare('SELECT * FROM pays WHERE id=?').bind(String(req.pid || '')).first();
   if (!row) return { ok: false, error: 'این پرداخت پیدا نشد.' };
   if (row.st === 'del') return { ok: false, error: 'این پرداخت قبلاً حذف شده است.' };
-  { const set = await finSet(db); if (set.lockDay && tehranDay(row.at) <= set.lockDay) return { ok: false, error: 'این دوره‌ی حسابداری بسته شده است.' }; }
+  { const set = await loadFinanceSettings(db); if (set.lockDay && tehranDay(row.at) <= set.lockDay) return { ok: false, error: 'این دوره‌ی حسابداری بسته شده است.' }; }
   if (role !== 'accountant') { const cl = await db.prepare('SELECT day FROM cash WHERE day=?').bind(tehranDay(row.at)).first(); if (cl) return { ok: false, error: 'صندوق آن روز بسته شده است؛ تغییر یا حذف این پرداخت فقط با حسابدار ممکن است.' }; }
   const r = await db.prepare('UPDATE pays SET st=?, upd=?, note=CASE WHEN ?<>\'\' THEN ? ELSE note END WHERE id=?').bind(st, nowIso(), tcut(req.note, 300), tcut(req.note, 300), row.id).run();
   if (!r.meta.changes) return { ok: false, error: 'این پرداخت پیدا نشد.' };
-  if (st === 'bounce') { try { await fx3Collect(db, row.plan, 'چک برگشتی ' + (Number(row.amount) || 0) + ' تومان' + (row.no ? ' (شماره ' + row.no + ')' : '')); } catch (e) { } } /* fx3 */
+  if (st === 'bounce') { try { await addCollectionTask(db, row.plan, 'چک برگشتی ' + (Number(row.amount) || 0) + ' تومان' + (row.no ? ' (شماره ' + row.no + ')' : '')); } catch (e) { } } /* fx3 */
   await bump(db).run();
   return { ok: true, pay: { patient: tcut(row.name, 60), kind: row.kind, amount: Number(row.amount) || 0, day: tehranDay(row.at), from: row.st, to: st } };
 }

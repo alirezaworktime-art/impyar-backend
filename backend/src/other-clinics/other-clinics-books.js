@@ -5,7 +5,7 @@ const OC_SVC0 = [['imp', 'IMP'], ['gbr', 'GBR'], ['hard', 'نسج سخت'], ['ex
 const OC_SEED = []; /* dm1: no other-clinics seed */
 const OC_KIND = { tr: 'انتقال به حساب', pour: 'واریز به پور', chq: 'چک', cash: 'نقد' };
 let OC_READY = false;
-async function ocInit(db) {
+async function initOtherClinicTables(db) {
   if (OC_READY) return;
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS oc_clinic (id TEXT PRIMARY KEY, name TEXT, ord INTEGER, active INTEGER DEFAULT 1, svc TEXT, ob INTEGER DEFAULT 0, obDay TEXT, upd TEXT, by TEXT)`),
@@ -27,7 +27,7 @@ async function ocInit(db) {
 const ocAmt = v => { const n = Math.round(Number(toEnD(String(v ?? '')).replace(/[,\s٬،]/g, ''))); return Number.isFinite(n) && n >= 0 && n <= 1e13 ? n : NaN; };
 const ocId = (v, p) => /^[A-Za-z0-9_-]{6,48}$/.test(String(v || '')) ? String(v) : p + '-' + uuid();
 const ocDay = v => isDay(String(v || '')) ? String(v) : '';
-async function ocClinics(db) {
+async function listOtherClinics(db) {
   const L = (await db.prepare('SELECT * FROM oc_clinic ORDER BY ord, name').all()).results.map(c => Object.assign(c, { svc: parse(c.svc, []) || [] }));
   /* oc2: the fixed tariff rows are always present on every clinic (merged in, never removed by a clinic save) */
   for (const c of L) { const svc = Array.isArray(c.svc) ? c.svc : []; for (const f of OC2_FIXED()) if (!svc.some(s => s.k === f.k)) svc.push({ k: f.k, n: f.n, p: 0, fixed: 1 }); svc.forEach(s => { if (/^(bp_|ps_)/.test(s.k)) s.fixed = 1; }); c.svc = svc; }
@@ -35,11 +35,11 @@ async function ocClinics(db) {
   for (const c of L) { const svc = (c.svc || []).filter(s => !/^bp_/.test(s.k)); if (!svc.some(s => s.k === 'imp')) svc.unshift({ k: 'imp', n: 'ایمپلنت (هر دندان)', p: 0, fixed: 1, sec: 'imp' }); svc.forEach(s => { if (s.k === 'imp') { s.fixed = 1; s.sec = 'imp'; } else if (/^ps_/.test(s.k)) s.sec = ''; else s.sec = OC3_SEC(s.sec); }); c.svc = svc; }
   return L;
 }
-async function oc(db, req) {
+async function handleOtherClinics(db, req) {
   /* id1 (owner, 2026-11-05): other clinics — optional phone, a same-name patient asks «same patient / new patient» */
-  { await id1Init(db); const op = String(req.op || ''), role = req._role || '', by = req._user ? req._user.name : (role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش'), now = nowIso();
+  { await initOtherClinicPhoneColumn(db); const op = String(req.op || ''), role = req._role || '', by = req._user ? req._user.name : (role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش'), now = nowIso();
   if (op === 'patNew') {
-    const L = await ocClinics(db), c = L.find(x => x.id === String(req.clinic || '')); if (!c) return { ok: false, error: 'کلینیک را انتخاب کنید.' };
+    const L = await listOtherClinics(db), c = L.find(x => x.id === String(req.clinic || '')); if (!c) return { ok: false, error: 'کلینیک را انتخاب کنید.' };
     const nm = tcut(String(req.name || '').trim(), 80), ph = tcut(toEnD(String(req.phone || '')).replace(/\D/g, ''), 20); if (!nm) return { ok: false, error: 'نام بیمار را بنویسید.' };
     const same = (await db.prepare('SELECT id, name, phone FROM oc_pat WHERE clinic=? AND name=? AND st=\'ok\' ORDER BY upd DESC').bind(c.id, nm).all()).results;
     const pick = String(req.pick || '');
@@ -50,36 +50,36 @@ async function oc(db, req) {
   }
   }
   /* oc3 (owner, 2026-11-05): three tabs per patient (ses3 / plan3 / patNew, load extras) */
-  await oc3Init(db); const op = String(req.op || ''), role = req._role || '', by = req._user ? req._user.name : (role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش'), now = nowIso();
-  if (op === 'ses3') return oc3Session(db, req, by, now);
-  if (op === 'plan3') return oc3Plan(db, req, by, now);
-  if (op === 'patNew') { const L = await ocClinics(db), c = L.find(x => x.id === String(req.clinic || '')); if (!c) return { ok: false, error: 'کلینیک را انتخاب کنید.' }; try { const p = await oc2Pat(db, c.id, '', req.name, by, now); return { ok: true, id: p.id, name: p.name }; } catch (e) { return { ok: false, error: e.message }; } }
-  const r = await ocOc2Layer.apply(this, arguments);
+  await initOtherClinicPlanTable(db); const op = String(req.op || ''), role = req._role || '', by = req._user ? req._user.name : (role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش'), now = nowIso();
+  if (op === 'ses3') return saveOtherClinicSectionSession(db, req, by, now);
+  if (op === 'plan3') return saveOtherClinicPlan(db, req, by, now);
+  if (op === 'patNew') { const L = await listOtherClinics(db), c = L.find(x => x.id === String(req.clinic || '')); if (!c) return { ok: false, error: 'کلینیک را انتخاب کنید.' }; try { const p = await findOrAddOtherClinicPatient(db, c.id, '', req.name, by, now); return { ok: true, id: p.id, name: p.name }; } catch (e) { return { ok: false, error: e.message }; } }
+  const r = await handleOtherClinicPatients.apply(this, arguments);
   if (r && r.ok && op === 'load') { r.secs = OC3_SECS; r.pros = OC3_PROS; }
   return r; }
-/* oc2 (owner, 2026-11-05): per-patient treatment of the other clinics (pats / pat / session / pros / sesDel / prosDel, guarded del / undel, load extras); called only by oc */
-async function ocOc2Layer(db, req) { /* the route already gates oclin/accountant and calls oc(db, req); the role is on req._role */
-  await oc2Init(db); const op = String(req.op || ''), role = req._role || '', by = req._user ? req._user.name : (role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش'), now = nowIso();
+/* oc2 (owner, 2026-11-05): per-patient treatment of the other clinics (pats / pat / session / pros / sesDel / prosDel, guarded del / undel, load extras); called only by handleOtherClinics */
+async function handleOtherClinicPatients(db, req) { /* the route already gates oclin/accountant and calls handleOtherClinics(db, req); the role is on req._role */
+  await initOtherClinicPatientTables(db); const op = String(req.op || ''), role = req._role || '', by = req._user ? req._user.name : (role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش'), now = nowIso();
   if (op === 'pats') { const cl = String(req.clinic || ''), q = tcut(String(req.q || '').trim(), 40); const R = (await db.prepare(`SELECT p.*, (SELECT COUNT(*) FROM oc_ses s WHERE s.pat=p.id AND s.st='ok') ns, (SELECT stage FROM oc_pros r WHERE r.pat=p.id AND r.st='ok' ORDER BY r.at DESC LIMIT 1) stage FROM oc_pat p WHERE p.st='ok'${cl ? ' AND p.clinic=?' : ''}${q ? ' AND p.name LIKE ?' : ''} ORDER BY p.upd DESC LIMIT 300`).bind(...[cl, q ? '%' + q + '%' : ''].filter(Boolean)).all()).results; return { ok: true, pats: R, ps: OC2_PS, g: OC2_G.map(g => [g, OC2_GN[g]]) }; }
-  if (op === 'pat') return oc2PatView(db, req.id);
-  if (op === 'session') return oc2Session(db, req, by, now);
-  if (op === 'pros') return oc2Pros(db, req, by, now);
+  if (op === 'pat') return loadOtherClinicPatient(db, req.id);
+  if (op === 'session') return saveOtherClinicSession(db, req, by, now);
+  if (op === 'pros') return saveOtherClinicProsthesisStage(db, req, by, now);
   if (op === 'sesDel') { const s = await db.prepare('SELECT * FROM oc_ses WHERE id=? AND st=\'ok\'').bind(String(req.id || '')).first(); if (!s) return { ok: false, error: 'جلسه پیدا نشد.' }; await db.batch([db.prepare('UPDATE oc_ses SET st=\'del\', upd=? WHERE id=?').bind(now, s.id), db.prepare('UPDATE oc_work SET st=\'del\', upd=? WHERE id=?').bind(now, s.work || '')]); return { ok: true }; }
   if (op === 'prosDel') { const r = await db.prepare('SELECT * FROM oc_pros WHERE id=? AND st=\'ok\'').bind(String(req.id || '')).first(); if (!r) return { ok: false, error: 'مرحله پیدا نشد.' }; const lastR = await db.prepare('SELECT id FROM oc_pros WHERE pat=? AND st=\'ok\' ORDER BY at DESC LIMIT 1').bind(r.pat).first(); if (!lastR || lastR.id !== r.id) return { ok: false, error: 'فقط آخرین مرحله را می‌توان برداشت.' }; await db.batch([db.prepare('UPDATE oc_pros SET st=\'del\' WHERE id=?').bind(r.id), db.prepare('UPDATE oc_work SET st=\'del\', upd=? WHERE id=?').bind(now, r.work || '')]); return { ok: true }; }
   /* a plain «کار» delete must not reach a session/stage row by its work id */
   if (op === 'del' || op === 'undel') { const w = await db.prepare('SELECT src FROM oc_work WHERE id=?').bind(String(req.id || '')).first(); if (w && w.src) return { ok: false, error: 'این ردیف از جلسه/مرحله‌ی پروتز بیمار آمده؛ از پرونده‌ی بیمار حذف کنید.' }; }
-  const r = await ocBase(db, req); /* m7 + oc1 base (m7 called it with (db, req) only) */
+  const r = await handleOtherClinicBooks(db, req); /* m7 + oc1 base (m7 called it with (db, req) only) */
   if (r && r.ok && op === 'load') { r.ps = OC2_PS; r.g = OC2_G.map(g => [g, OC2_GN[g]]); r.catalog = ((await settings(db)) || {}).catalog || []; }
   return r; }
-/* oc1 base; called only by ocOc2Layer */
-async function ocBase(db, req) {
+/* oc1 base; called only by handleOtherClinicPatients */
+async function handleOtherClinicBooks(db, req) {
   if (String(req.op || '') === 'chq' && !['wait', 'ok', 'back'].includes(req.cst)) return { ok: false, error: 'وضعیت چک نامعتبر است.' }; /* M7 B4: «سایر کلینیک‌ها» cheque status must be one of the three */
-  await ocInit(db);
+  await initOtherClinicTables(db);
   const op = String(req.op || 'load'), now = nowIso(), by = req._user ? req._user.name : (req._role === 'accountant' ? 'حسابدار' : 'دکتر آرش نیک‌منش');
   if (op === 'load') {
     const from = ocDay(req.from) || tehranDay(Date.now() - 31 * 864e5), to = ocDay(req.to) || tehranDay();
     if (from > to || Date.parse(to) - Date.parse(from) > 800 * 864e5) return { ok: false, error: 'بازه‌ی تاریخ درست نیست (حداکثر دو سال).' };
-    const clinics = await ocClinics(db);
+    const clinics = await listOtherClinics(db);
     const works = (await db.prepare(`SELECT * FROM oc_work WHERE st='ok' AND day>=? AND day<=? ORDER BY day DESC, at DESC LIMIT 5000`).bind(from, to).all()).results.map(w => Object.assign(w, { items: parse(w.items, []) || [] }));
     const pays = (await db.prepare(`SELECT * FROM oc_pay WHERE st='ok' AND day>=? AND day<=? ORDER BY day DESC, at DESC LIMIT 5000`).bind(from, to).all()).results;
     const W = (await db.prepare(`SELECT clinic, SUM(amount) s, COUNT(*) n FROM oc_work WHERE st='ok' GROUP BY clinic`).all()).results;
@@ -89,7 +89,7 @@ async function ocBase(db, req) {
     return { ok: true, from, to, today: tehranDay(), clinics, sel: parse(await kvGet(db, 'oc:sel'), null), works, pays, bal, chq, kinds: OC_KIND };
   }
   if (op === 'sel') {
-    const ids = new Set((await ocClinics(db)).map(c => c.id));
+    const ids = new Set((await listOtherClinics(db)).map(c => c.id));
     const sel = (Array.isArray(req.ids) ? req.ids : []).map(String).filter(x => ids.has(x)).slice(0, 30);
     if (!sel.length) return { ok: false, error: 'دست‌کم یک کلینیک را انتخاب کنید.' };
     await kvSet(db, 'oc:sel', JSON.stringify(sel)).run(); return { ok: true, sel };
@@ -97,7 +97,7 @@ async function ocBase(db, req) {
   if (op === 'clinic') {
     const c = req.c || {}, name = tcut(String(c.name || '').trim(), 60);
     if (!name) return { ok: false, error: 'نام کلینیک را بنویسید.' };
-    const L = await ocClinics(db), old = c.id ? L.find(x => x.id === String(c.id)) : null;
+    const L = await listOtherClinics(db), old = c.id ? L.find(x => x.id === String(c.id)) : null;
     if (L.some(x => x.name === name && (!old || x.id !== old.id))) return { ok: false, error: 'کلینیکی با همین نام هست.' };
     const seen = new Set(), svc = [];
     for (const s of (Array.isArray(c.svc) ? c.svc : []).slice(0, 40)) {
@@ -114,7 +114,7 @@ async function ocBase(db, req) {
     return { ok: true, id: old.id };
   }
   if (op === 'work') {
-    const w = req.w || {}, L = await ocClinics(db), c = L.find(x => x.id === String(w.clinic || ''));
+    const w = req.w || {}, L = await listOtherClinics(db), c = L.find(x => x.id === String(w.clinic || ''));
     if (!c) return { ok: false, error: 'کلینیک را انتخاب کنید.' };
     const day = ocDay(w.day); if (!day) return { ok: false, error: 'تاریخ درست نیست.' };
     if (day > tehranDay(Date.now() + 864e5)) return { ok: false, error: 'تاریخ کار نمی‌تواند در آینده باشد.' };
@@ -135,7 +135,7 @@ async function ocBase(db, req) {
     return { ok: true, id, amount, zero: items.some(x => !x.p) };
   }
   if (op === 'pay') {
-    const p = req.p || {}, L = await ocClinics(db);
+    const p = req.p || {}, L = await listOtherClinics(db);
     if (!L.some(x => x.id === String(p.clinic || ''))) return { ok: false, error: 'کلینیک را انتخاب کنید.' };
     const day = ocDay(p.day); if (!day) return { ok: false, error: 'تاریخ درست نیست.' };
     const kind = OC_KIND[p.kind] ? String(p.kind) : ''; if (!kind) return { ok: false, error: 'نوع دریافت را انتخاب کنید.' };

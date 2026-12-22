@@ -1,6 +1,6 @@
 /* ---- payroll ---- */
 async function finPayroll(db, req) {
-  const set = await finSet(db), month = String(req.month || '');
+  const set = await loadFinanceSettings(db), month = String(req.month || '');
   if (!/^\d{4}-\d{2}$/.test(month)) return { ok: false, error: 'ماه نامعتبر' };
   const from = isDay(req.from) ? req.from : '', to = isDay(req.to) ? req.to : ''; if (!from || !to) return { ok: false, error: 'بازه‌ی ماه نامعتبر' };
   const [em, pr, at] = await db.batch([db.prepare('SELECT * FROM fin_emp WHERE active=1 ORDER BY name'), db.prepare('SELECT * FROM fin_payroll WHERE month=?').bind(month), db.prepare('SELECT uid, day, inAt, outAt FROM att WHERE day>=? AND day<=?').bind(from, to)]);
@@ -19,7 +19,7 @@ function finPayCalc(r, set) {
   return Object.assign(r, { ot, gross, insE, insR, tax, net: gross - insE - tax - pAmt(r.advance) - pAmt(r.other) });
 }
 async function finPayrollSave(db, req) {
-  const set = await finSet(db), month = String(req.month || ''), post = !!req.post, day = isDay(req.day) ? req.day : '';
+  const set = await loadFinanceSettings(db), month = String(req.month || ''), post = !!req.post, day = isDay(req.day) ? req.day : '';
   if (!/^\d{4}-\d{2}$/.test(month)) return { ok: false, error: 'ماه نامعتبر' }; if (post && !day) return { ok: false, error: 'تاریخ سند حقوق را بنویسید.' };
   const em = {}; (await db.prepare('SELECT * FROM fin_emp').all()).results.forEach(e => em[e.id] = e);
   const ops = [], L = []; let n = 0;
@@ -34,7 +34,7 @@ async function finPayrollSave(db, req) {
       if (r.advance) L.push({ acc: '1107', cr: r.advance, party, pname: e.name }); if (r.other) L.push({ acc: '2109', cr: r.other, party, pname: e.name, note: 'سایر کسورات' });
       if (r.net) L.push(r.net > 0 ? { acc: '2104', cr: r.net, party, pname: e.name } : { acc: '2104', dr: -r.net, party, pname: e.name }); }
   }
-  if (post) { if (!L.length) return { ok: false, error: 'ردیفی برای ثبت نیست.' }; const v = finPostOps(db, { day, desc: 'سند حقوق ماه ' + month, src: 'payroll', ref: month, by: req.by, lines: L }, set); if (v.error) return { ok: false, error: v.error };
+  if (post) { if (!L.length) return { ok: false, error: 'ردیفی برای ثبت نیست.' }; const v = buildVoucherOps(db, { day, desc: 'سند حقوق ماه ' + month, src: 'payroll', ref: month, by: req.by, lines: L }, set); if (v.error) return { ok: false, error: v.error };
     ops.push(...v.ops, db.prepare(`UPDATE fin_payroll SET doc=? WHERE month=? AND st='posted' AND (doc='' OR doc IS NULL)`).bind(v.id, month)); }
   for (let i = 0; i < ops.length; i += 60) await db.batch(ops.slice(i, i + 60));
   return { ok: true, n };

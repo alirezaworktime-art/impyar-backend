@@ -1,6 +1,6 @@
-async function prosMap(db, req) {
+async function saveProsthesisToothMap(db, req) {
   /* fix7c W8: no prosthesis case for a patient without surgery (prosthesis-only and paper files excepted) */
-  { const o = await getRow(db, req.id); if (o && !o.pros && !f7cCanPros(o)) return { ok: false, error: F7C_NOSURG }; }
+  { const o = await getRow(db, req.id); if (o && !o.pros && !canStartProsthesis(o)) return { ok: false, error: F7C_NOSURG }; }
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const src = req.map && typeof req.map === 'object' && !Array.isArray(req.map) ? req.map : {}, m = {};
   Object.keys(src).slice(0, 40).forEach(k => { if (/^[UL][RL][1-8]$/.test(k) && (src[k] === 'a' || src[k] === 'p')) m[k] = src[k]; });

@@ -9,7 +9,7 @@ const EV_AST = { done: 'انجام شد', noshow: 'بیمار نیامد', cance
 const EV_RL = { staff: 'منشی', doctor: 'پزشک طرح درمان', consultant: 'مشاور', surgery: 'پزشک', manager: 'مدیر', accountant: 'حسابدار', lab: 'لابراتوار', inventory: 'انبار', system: 'سیستم' };
 const evMoney = n => { n = Math.round(Number(n) || 0); return n.toLocaleString('en-US') + ' تومان'; };
 const EV_CAT = { sendDoc: 'appt', apptRef: 'appt', prosSess: 'pros', prosRef: 'pros', labStart: 'pros', pay: 'fin', paySet: 'fin', settleDone: 'fin', refundPay: 'fin', confirm: 'plan', save: 'plan', toConsult: 'plan', queueReopen: 'plan', undecided: 'plan', undecidedSet: 'plan', bookLost: 'plan', bookUndo: 'plan', apptSave: 'appt', apptSet: 'appt', taskDone: 'appt', toSurgery: 'surg', surgSave: 'surg', surgStop: 'surg', discharge: 'surg', rxGive: 'surg', prosSet: 'pros', prosAct: 'pros', labNew: 'pros', labSet: 'pros', queueAdd: 'plan', queueUpdate: 'plan', queueOpen: 'plan', queueDelete: 'plan', fileAdd: 'file', fileDel: 'file', setPhoto: 'file', patLink: 'file', intakeNew: 'file', evUndo: 'appt', fxNote: 'plan', fxFile: 'plan', fxArc: 'plan', fx7aLeft: 'plan', fx7aBack: 'plan', fx7aName: 'plan' }; /* fx*: fx1 stage notes / file no. / paper archive; fx7a*: fix7a history titles */
-function evPlanDiff(prev, d) {
+function describePlanChanges(prev, d) {
   if (!prev || !d) return '';
   const L = [], pt = Number(prev.total) || 0, nt = Number(d._total) || 0;
   if (pt !== nt && (pt || nt)) L.push('مبلغ ' + evMoney(pt) + ' ← ' + evMoney(nt));
@@ -21,7 +21,7 @@ function evPlanDiff(prev, d) {
   if (sec.length) L.push('بخش‌ها: ' + sec.slice(0, 8).join('، ') + (sec.length > 8 ? '…' : ''));
   return L.join(' · ');
 }
-async function evPlanOf(db, req, out) {
+async function findPlanOfAction(db, req, out) {
   if (req.action === 'taskDone' && req.id) { const t = await db.prepare('SELECT plan FROM tasks WHERE id=?').bind(String(req.id)).first(); return t ? t.plan : ''; }
   if (req.action === 'evUndo') return (out && out.id) || '';
   if (req.appt && typeof req.appt === 'object' && req.appt.plan) return String(req.appt.plan);
@@ -36,8 +36,8 @@ async function evPlanOf(db, req, out) {
   if (req.eid) { const e = await db.prepare('SELECT plan FROM events WHERE id=?').bind(String(req.eid)).first(); return e ? e.plan : ''; }
   return '';
 }
-async function evTitle(db, req, out) {
-  /* fix7a: history titles (consultant opens; fx7aLeft / fx7aBack / fx7aName) */
+async function patientEventTitle(db, req, out) {
+  /* fix7a: history titles (consultant opens; markPatientLeft / returnPlanToDoctor / savePatientName) */
   const a7 = req && req.action;
   if (a7 === 'queueOpen' && (req._role === 'consultant')) return ['مشاور پرونده را باز کرد', ''];
   if (a7 === 'fx7aLeft') return ['بیمار رفت؛ به پیگیری مردد رفت', [out && out.from ? 'از ' + (out.from === 'waiting' || out.from === 'reviewing' ? 'کارتابل پزشک طرح درمان' : 'کارتابل مشاور') : '', tcut(req.note, 300)].filter(Boolean).join(' · ')];
@@ -50,9 +50,9 @@ async function evTitle(db, req, out) {
     case 'queueOpen': return ['پزشک طرح درمان را باز کرد', ''];
     case 'queueReopen': return ['دوباره به کارتابل پزشک فرستاده شد', 'کارهای قبلی بسته و نوبت‌های جراحی آینده لغو شد'];
     case 'queueDelete': return ['از صف پذیرش حذف شد', ''];
-    case 'save': { const df = evPlanDiff(req._prev, Object.assign({ _total: req.record && req.record.total }, d)); return [d.status === 'draft' ? 'پیش‌نویس طرح ذخیره شد' : 'طرح ویرایش شد', df]; }
-    case 'toConsult': { const df = evPlanDiff(req._prev, Object.assign({ _total: req.record && req.record.total }, d)); return ['طرح به مشاور ارسال شد', df]; }
-    case 'confirm': { const nx = { book: 'نوبت جراحی بعداً', today: 'جراحی همین امروز' }[req.next] || ''; const df = evPlanDiff(req._prev, Object.assign({ _total: req.record && req.record.total }, d)); return [(req._prev && (req._prev.status === 'confirmed' || req._prev.status === 'modified')) ? 'طرح دوباره تأیید شد' : 'طرح تأیید شد', ['مبلغ ' + evMoney(req.record && req.record.total), req.sign ? 'با امضای بیمار' : 'بدون امضا', nx, df].filter(Boolean).join(' · ')]; }
+    case 'save': { const df = describePlanChanges(req._prev, Object.assign({ _total: req.record && req.record.total }, d)); return [d.status === 'draft' ? 'پیش‌نویس طرح ذخیره شد' : 'طرح ویرایش شد', df]; }
+    case 'toConsult': { const df = describePlanChanges(req._prev, Object.assign({ _total: req.record && req.record.total }, d)); return ['طرح به مشاور ارسال شد', df]; }
+    case 'confirm': { const nx = { book: 'نوبت جراحی بعداً', today: 'جراحی همین امروز' }[req.next] || ''; const df = describePlanChanges(req._prev, Object.assign({ _total: req.record && req.record.total }, d)); return [(req._prev && (req._prev.status === 'confirmed' || req._prev.status === 'modified')) ? 'طرح دوباره تأیید شد' : 'طرح تأیید شد', ['مبلغ ' + evMoney(req.record && req.record.total), req.sign ? 'با امضای بیمار' : 'بدون امضا', nx, df].filter(Boolean).join(' · ')]; }
     case 'undecided': return ['بیمار مردد است', [req.reason ? 'دلیل: ' + req.reason : '', req.note].filter(Boolean).join(' · ')];
     case 'undecidedSet': return [req.to === 'lost' ? 'انصراف قطعی بیمار' : out && out.to === 'consult' ? 'بیمار پذیرفت؛ به کارتابل مشاور برگشت' : 'بیمار پذیرفت؛ به صف نوبت‌دهی رفت', out && out.to === 'consult' ? 'طرح هنوز تأیید و امضا نشده بود' : ''];
     case 'bookLost': return ['انصراف داد؛ به بایگانی رفت', 'نوبت‌های جراحی آینده لغو شد'];
@@ -91,11 +91,11 @@ async function evTitle(db, req, out) {
     default: return null;
   }
 }
-async function evLog(db, req, out) {
+async function logPatientEvent(db, req, out) {
   if (!req || !req._role || !out || out.ok === false || out.same || out.stale) return;
   if (!EV_CAT[req.action] && req.action !== 'payAdd' && req.action !== 'wbSnooze') return;
-  const plan = await evPlanOf(db, req, out); if (!plan) return;
-  const t = await evTitle(db, req, out); if (!t) return;
+  const plan = await findPlanOfAction(db, req, out); if (!plan) return;
+  const t = await patientEventTitle(db, req, out); if (!t) return;
   const who = (req._user && req._user.name) || (typeof req.by === 'string' && req.by.trim()) || '';
   const eid = uuid(); await db.prepare('INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,?,0)')
     .bind(eid, plan, nowIso(), tcut(who, 60), req._role, tcut(req.action, 30), EV_CAT[req.action] || 'fin', tcut(t[0], 200), tcut(t[1] || '', 500), out._undo ? JSON.stringify(out._undo).slice(0, 20000) : '').run();
@@ -106,9 +106,9 @@ async function events(db, req, role) {
   const lim = Math.min(500, Math.max(20, Number(req.limit) || 300));
   const r = await db.prepare('SELECT id, at, user, role, kind, cat, title, detail, undone, CASE WHEN undo<>\'\' THEN 1 ELSE 0 END canUndo FROM events WHERE plan=? ORDER BY at DESC LIMIT ?').bind(id, lim).all();
   let items = r.results.map(e => Object.assign(e, { who: e.user || EV_RL[e.role] || e.role, canUndo: e.canUndo && !e.undone && Date.now() - Date.parse(e.at) < 864e5 ? 1 : 0 }));
-  if (role === 'doctor' || role === 'surgery') items = items.filter(e => e.cat !== 'fin').map(e => Object.assign(e, { title: sec6Money(e.title), detail: sec6Money(e.detail) }));
+  if (role === 'doctor' || role === 'surgery') items = items.filter(e => e.cat !== 'fin').map(e => Object.assign(e, { title: maskMoneyInText(e.title), detail: maskMoneyInText(e.detail) }));
   if (!['staff', 'consultant', 'doctor'].includes(role)) items.forEach(e => { e.canUndo = 0; });
   /* fix6a: only the newest change of a patient can be undone */
-  { const nw = await f6Newest(db, String(req.id || '')); items.forEach(x => { if (!nw || x.id !== nw.id) x.canUndo = 0; }); }
+  { const nw = await getNewestPatientEvent(db, String(req.id || '')); items.forEach(x => { if (!nw || x.id !== nw.id) x.canUndo = 0; }); }
   return { ok: true, items };
 }

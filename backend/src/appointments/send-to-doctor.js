@@ -2,7 +2,7 @@
    other kinds → today's appointment of that kind (made if missing) + referral (appts.ref), so it lands in the doctor's matching section ---------- */
 const AP2_K = { surg: 1, uncover: 1, suture: 1, chks: 1, impr: 1, rscr: 1, rabt: 1, deliv: 1, chkp: 1, pother: 1 };
 async function sendDoc(db, req, role) {
-  await ap1Init(db); await l3Init(db);
+  await initAppointmentReferral(db); await initProsthesisReferrals(db);
   if (role !== 'staff') return { ok: false, error: 'ارسال به پزشک با ورود منشی است.' };
   const kind = String(req.kind || ''), pid = tcut(req.id, 60), by = tcut(req.by, 60), td = tehranDay(), now = nowIso();
   if (!AP2_K[kind]) return { ok: false, error: 'نوع کار را انتخاب کنید.' };
@@ -25,7 +25,7 @@ async function sendDoc(db, req, role) {
 }
 
 async function prosRef(db, req, role) {
-  await l3Init(db); await ap1Init(db);
+  await initProsthesisReferrals(db); await initAppointmentReferral(db);
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const op = req.op === 'clear' ? 'clear' : 'set', td = tehranDay();
   if (op === 'set') {
@@ -43,10 +43,10 @@ async function prosRef(db, req, role) {
   await db.batch([db.prepare('UPDATE plans SET pref=NULL WHERE id=?').bind(o.id)].concat(pa0 && pa0.aid ? [db.prepare('UPDATE appts SET ref=NULL, refBy=NULL WHERE id=?').bind(String(pa0.aid))] : []).concat([bump(db)]));
   return { ok: true };
 }
-async function l3ClearAppt(db, aid) {
-  try { await l3Init(db); const a = await db.prepare('SELECT plan FROM appts WHERE id=?').bind(String(aid || '')).first(); if (!a || !a.plan) return;
+async function clearProsthesisReferral(db, aid) {
+  try { await initProsthesisReferrals(db); const a = await db.prepare('SELECT plan FROM appts WHERE id=?').bind(String(aid || '')).first(); if (!a || !a.plan) return;
     const r = await db.prepare(`UPDATE plans SET pref=NULL WHERE id=? AND pref IS NOT NULL AND json_valid(pref) AND json_extract(pref,'$.aid')=?`).bind(a.plan, String(aid)).run(); if (r.meta && r.meta.changes) await bump(db).run(); } catch (e) { }
 }
 
 /* ---------- ponly: prosthesis-only plan confirmed → prosthesis starts at impression, reception books the impression ---------- */
-function l4PrType(d) { const s = (d && d.s) || {}; const on = k => { const v = s[k]; return v && typeof v === 'object' && ((Array.isArray(v.sel) && v.sel.length) || (v.sel && typeof v.sel === 'object' && Object.keys(v.sel).length) || Number(v.cnt) > 0); }; return on('aox') ? 'aox' : on('ovd') ? 'ovd' : 'fix'; }
+function prosthesisTypeOfPlan(d) { const s = (d && d.s) || {}; const on = k => { const v = s[k]; return v && typeof v === 'object' && ((Array.isArray(v.sel) && v.sel.length) || (v.sel && typeof v.sel === 'object' && Object.keys(v.sel).length) || Number(v.cnt) > 0); }; return on('aox') ? 'aox' : on('ovd') ? 'ovd' : 'fix'; }

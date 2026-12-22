@@ -21,12 +21,12 @@ async function invFind(db, x, create = true) {
   return db.prepare('SELECT * FROM inv_items WHERE k=?').bind(o.k).first();
 }
 const invBump = db => kvSet(db, 'iver', String(Date.now()));
-function invMoveOps0(db, item, delta, type, by, note, ref, refName) {
+function simpleStockMoveOps(db, item, delta, type, by, note, ref, refName) {
   const at = nowIso();
   return [db.prepare('UPDATE inv_items SET qty=qty+?, upd=?, act=1 WHERE id=?').bind(delta, at, item),
     db.prepare('INSERT INTO inv_moves (id,item,delta,qty,type,at,by,note,ref,refName) VALUES (?,?,?,(SELECT qty FROM inv_items WHERE id=?),?,?,?,?,?,?)').bind(uuid(), item, delta, item, type, at, tcut(by, 60), tcut(note, 300), tcut(ref, 60), tcut(refName, 200))];
 }
-async function invGet0(db, ver) {
+async function readSimpleStockList(db, ver) {
   const v = (await kvGet(db, 'iver')) || '0';
   if (ver && String(ver) === v) return { ok: true, same: true, ver: v };
   const since = new Date(Date.now() - 30 * 864e5).toISOString();
@@ -36,7 +36,7 @@ async function invGet0(db, ver) {
     db.prepare(`SELECT item, -SUM(delta) AS n FROM inv_moves WHERE type IN ('use','out') AND at>=? GROUP BY item`).bind(since)]);
   return { ok: true, ver: v, items: it.results, moves: mv.results, usage: us.results };
 }
-async function invMove0(db, req) {
+async function saveSimpleStockMove(db, req) {
   const type = ['in', 'out', 'adj'].includes(req.type) ? req.type : '';
   if (!type) return { ok: false, error: 'نوع جابه‌جایی مشخص نیست.' };
   let it = null;

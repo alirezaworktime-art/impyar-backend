@@ -37,23 +37,23 @@ for (const role of ROLES) for (const [vn, vp] of VIEWS) {
   const shot = name => Promise.race([shot0(name), new Promise((_, j) => setTimeout(() => j(new Error('timed out after 90 s (page hung)')), 90000))]).catch(e => ev({ k: 'shotfail', where, msg: 'shot ' + name + ': ' + e.message.slice(0, 120) }));
   const shot0 = async name => { shotN++; const base = (role + '-' + vn + '-' + name).replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 80); let f = base + '.png'; for (let i = 2; used.has(f); i++) f = base + '~' + i + '.png'; used.add(f);
     await T.settle(150, 500);
-    // the app bar pill says «ذخیره شد» for 4 s after a form was left (netPill, UX_NP.until): wait that window out and redraw the
+    // the app bar pill says «ذخیره شد» for 4 s after a form was left (renderConnectionStatus, UX_NP.until): wait that window out and redraw the
     // pill, so the screen shows its steady state and not whatever moment the 4 s timer was at (it shifts the whole layout)
     await pg.waitForFunction(() => typeof UX_NP === 'undefined' || Date.now() >= UX_NP.until, null, { timeout: 6000, polling: 100 }).catch(() => { });
-    await pg.evaluate(() => { try { if (typeof netPill === 'function') netPill() } catch (e) { } }).catch(() => { });
+    await pg.evaluate(() => { try { if (typeof renderConnectionStatus === 'function') renderConnectionStatus() } catch (e) { } }).catch(() => { });
     // data the page loads by timer, not by the action (x2 found these differing between two runs of one bundle):
-    //  - the queue (pollQ): a page could show the patient list from before the last queueOpen (still «منتظر پزشک»), depending on
+    //  - the queue (pollQueue): a page could show the patient list from before the last queueOpen (still «منتظر پزشک»), depending on
     //    the poll phase → fetch it now (forced, ver '') and wait for it; 'queue' is a poll, so it is not part of the compared requests
-    //  - the inventory (pollInv): the inventory home KPIs were 0 until the first timer poll → load once (inventory role, not loaded yet)
-    //  - the lab list in the background (lb1Bg, staff / manager, at most every 20 s on activity): where it landed moved its audit
+    //  - the inventory (pollInventory): the inventory home KPIs were 0 until the first timer poll → load once (inventory role, not loaded yet)
+    //  - the lab list in the background (refreshLabFollowups, staff / manager, at most every 20 s on activity): where it landed moved its audit
     //    row (the audit log records it) and the manager's audit screen between runs → loaded once at the first shot, then held
     //    (LB1.at in the far future; opening the lab tile still loads it the normal way)
     //  - the accountant's section menu (#dm4Nav): a list that lands late redraws the view without it → draw it when it is missing
     await pg.evaluate(async () => { const W = ms => new Promise(r => setTimeout(r, ms)); await Promise.race([W(15000), (async () => {
-      try { if (typeof pollQ === 'function' && typeof ROLE !== 'undefined' && ROLE) { for (let i = 0; i < 50 && QBUSY; i++) await W(100); await pollQ(true) } } catch (e) { }
-      try { if (typeof pollInv === 'function' && typeof INV !== 'undefined' && ROLE === 'inventory' && !INV.ver) { for (let i = 0; i < 50 && INV.busy; i++) await W(100); if (!INV.ver) await pollInv(true) } } catch (e) { }
-      try { if (typeof lb1Bg === 'function' && typeof LB1 !== 'undefined' && LB1_T[ROLE]) { if (!LB1.d && !LB1.busy) { LB1.at = 0; lb1Bg(); for (let i = 0; i < 100 && !LB1.d; i++) await W(100) } LB1.at = Date.now() + 1e9 } } catch (e) { }
-      try { if (typeof dm4View === 'function' && dm4View() && !(document.getElementById('dm4Nav') || {}).isConnected) dm4Draw() } catch (e) { } })()]) }).catch(() => { });
+      try { if (typeof pollQueue === 'function' && typeof ROLE !== 'undefined' && ROLE) { for (let i = 0; i < 50 && QBUSY; i++) await W(100); await pollQueue(true) } } catch (e) { }
+      try { if (typeof pollInventory === 'function' && typeof INV !== 'undefined' && ROLE === 'inventory' && !INV.ver) { for (let i = 0; i < 50 && INV.busy; i++) await W(100); if (!INV.ver) await pollInventory(true) } } catch (e) { }
+      try { if (typeof refreshLabFollowups === 'function' && typeof LB1 !== 'undefined' && LB1_T[ROLE]) { if (!LB1.d && !LB1.busy) { LB1.at = 0; refreshLabFollowups(); for (let i = 0; i < 100 && !LB1.d; i++) await W(100) } LB1.at = Date.now() + 1e9 } } catch (e) { }
+      try { if (typeof findOpenFinanceView === 'function' && findOpenFinanceView() && !(document.getElementById('dm4Nav') || {}).isConnected) renderFinanceSideMenu() } catch (e) { } })()]) }).catch(() => { });
     await T.settle(100, 400);
     // and the page must have stopped changing (same innerText and same pressed / selected buttons for 3 reads 200 ms apart;
     // at most 8 s): parts drawn by timers after the last request (the accountant's section header, a segment button's pressed
@@ -63,9 +63,9 @@ for (const role of ROLES) for (const [vn, vp] of VIEWS) {
     // the visible text of the page at that moment (compared exactly by cmp.mjs; never noise): money figures drawn only in the page show up here
     // read after two animation frames: the app rewrites some words in a requestAnimationFrame (uxFlush: انکاوری → آنکاوری),
     // so a list redrawn by a poll just before the read would otherwise be caught with the raw words; then the word fixes still
-    // queued (MutationObserver → requestAnimationFrame) are applied now (uxFlush), else a title set a moment before the read
+    // queued (MutationObserver → requestAnimationFrame) are applied now (flushTextTidyQueue), else a title set a moment before the read
     // stays «انکاوری» in one run and «آنکاوری» in the other
-    texts[f] = normText(await pg.evaluate(async () => { await Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise(r => setTimeout(r, 500))]); await new Promise(r => setTimeout(r, 0)); try { if (typeof uxFlush === 'function') uxFlush() } catch (e) { } return document.body.innerText }).catch(e => 'TEXT FAILED: ' + e.message.slice(0, 80))); };
+    texts[f] = normText(await pg.evaluate(async () => { await Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise(r => setTimeout(r, 500))]); await new Promise(r => setTimeout(r, 0)); try { if (typeof flushTextTidyQueue === 'function') flushTextTidyQueue() } catch (e) { } return document.body.innerText }).catch(e => 'TEXT FAILED: ' + e.message.slice(0, 80))); };
   await shot('home');
   const tiles = await pg.evaluate(() => typeof tileList === 'function' ? tileList().map(t => t.k) : []).catch(() => []);
   for (const t of tiles) { where = role + '/' + vn + '/' + t;

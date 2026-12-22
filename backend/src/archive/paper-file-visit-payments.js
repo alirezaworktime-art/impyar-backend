@@ -1,6 +1,6 @@
 /* ---- fx2: forgotten (paper) files carry dated visits with cost and payments ---- */
 const FX2_M = { cash: 'نقد', card: 'کارت', bank: 'واریز بانکی', chq: 'چک' };
-function fx2PayOps(db, o, visits, who, now) {
+function paperVisitPaymentOps(db, o, visits, who, now) {
   const ops = [db.prepare("UPDATE pays SET st='del', upd=? WHERE plan=? AND kind='arc' AND st<>'del'").bind(now, o.id)];
   (visits || []).forEach(v => { if (!(v.paid > 0)) return;
     ops.push(db.prepare('INSERT INTO pays (id,plan,name,kind,part,amount,due,no,bank,st,at,by,note,upd,pos) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')

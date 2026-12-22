@@ -1,5 +1,5 @@
 /* ---- q7 (owner, 2026-11-10): plan chosen by reception on the surgery day («ارجاع به پذیرش جهت نوبت‌دهی»); the other plans are archived in data.alts, never deleted ---- */
-async function q7Plan(db, req, role) {
+async function choosePatientPlan(db, req, role) {
   if (!['staff', 'consultant'].includes(role)) return { ok: false, error: 'این کار با منشی یا مشاور است.' };
   const o = await getRow(db, String(req.id || '')); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   if (!['confirmed', 'modified'].includes(o.status)) return { ok: false, error: 'طرح این بیمار تأیید نشده است.' };
@@ -16,5 +16,5 @@ async function q7Plan(db, req, role) {
     db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, now, tcut(who, 60), role, 'q7Plan', 'plan', 'طرح درمان بیمار انتخاب شد', tcut('طرح ' + n + ' از ' + all.length + ' (توسط ' + who + ')', 300)), bump(db)]);
   return { ok: true, pick: n, total };
 }
-/* step2 batch 11: the q7 layer of fx4Gate was folded into finance/026-fx4.js */
+/* step2 batch 11: the q7 layer of checkPaymentGate was folded into finance/026-fx4.js */
 

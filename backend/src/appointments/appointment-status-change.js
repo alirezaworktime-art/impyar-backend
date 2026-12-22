@@ -1,10 +1,10 @@
-/* apptSet — folded (step2 batch 6): fix7e pre-check → apptSet2 → p5 → fix7b → fix7c → fix7e → pl11 (every post step runs on the same result) */
+/* apptSet — folded (step2 batch 6): fix7e pre-check → setAppointmentWithUndo → p5 → fix7b → fix7c → fix7e → pl11 (every post step runs on the same result) */
 async function apptSet(db, req) {
   /* fix7e: a cancelled / missed surgery appointment of a patient who left (lost / undecided) is not set back by hand */
   if (req && req.st === 'set' && !req.sms) { const a = await db.prepare('SELECT plan, kind, st FROM appts WHERE id=?').bind(String(req.aid || '')).first();
     if (a && a.plan && a.st !== 'set' && FX7E_BK.includes(a.kind)) { const o = await getRow(db, a.plan); if (o && ['lost', 'undecided'].includes(o.queue || '')) return { ok: false, error: o.queue === 'lost' ? 'بیمار انصراف داده است؛ اول انصراف را برگردانید یا او را دوباره به پزشک بفرستید.' : 'بیمار هنوز تصمیم نگرفته است؛ اول نتیجه‌ی مشاوره را ثبت کنید.' }; } }
   /* p5 (base): implant removal / uncovering visit done */
-  const r = await apptSet2(db, req); if (r && r.ok !== false && req.st === 'done' && req.aid) { try { const a = await db.prepare('SELECT plan, kind, doc FROM appts WHERE id=?').bind(String(req.aid)).first(); if (a && a.kind === 'rmv' && a.plan) { const o2 = await getRow(db, a.plan), pr2 = o2 ? parse(o2.pros, null) : null; if (pr2 && pr2.stage !== 'fail' && Array.isArray(pr2.fails) && pr2.fails.some(f => f.cont && !f.end && !f.removed)) await p5ReimpCont(db, o2, pr2, { by: a.doc || req.doc, note: 'نوبت برداشتن ایمپلنت انجام شد' }); else await p5FixReimpDue(db, a.plan); } if (a && a.kind === 'uncover' && a.plan && Array.isArray(req.unc)) await p5Unc(db, a.plan, req.unc, a.doc || req.doc); } catch (e) { console.error('p5 appt', e && e.message); } }
+  const r = await setAppointmentWithUndo(db, req); if (r && r.ok !== false && req.st === 'done' && req.aid) { try { const a = await db.prepare('SELECT plan, kind, doc FROM appts WHERE id=?').bind(String(req.aid)).first(); if (a && a.kind === 'rmv' && a.plan) { const o2 = await getRow(db, a.plan), pr2 = o2 ? parse(o2.pros, null) : null; if (pr2 && pr2.stage !== 'fail' && Array.isArray(pr2.fails) && pr2.fails.some(f => f.cont && !f.end && !f.removed)) await recordFailedImplantRemoval(db, o2, pr2, { by: a.doc || req.doc, note: 'نوبت برداشتن ایمپلنت انجام شد' }); else await fixReimplantDueDate(db, a.plan); } if (a && a.kind === 'uncover' && a.plan && Array.isArray(req.unc)) await recordUncoveredImplants(db, a.plan, req.unc, a.doc || req.doc); } catch (e) { console.error('p5 appt', e && e.message); } }
   /* fix7b: an appointment set back to «تعیین‌شده» reopens its follow-up task; another open task of the same kind is merged, not doubled */
   try { if (r && r.ok !== false && req && req.st === 'set' && req.aid) { const a = await db.prepare('SELECT plan, task FROM appts WHERE id=?').bind(String(req.aid)).first();
     const t = a && a.task ? await db.prepare('SELECT id, plan, kind, done FROM tasks WHERE id=?').bind(a.task).first() : null;
@@ -27,11 +27,11 @@ async function apptSet(db, req) {
   if (r && r.ok !== false && req && req.aid && !req.sms) { try { const a = await db.prepare('SELECT task FROM appts WHERE id=?').bind(String(req.aid)).first(); const t = a && a.task ? await db.prepare('SELECT id, plan, kind, done FROM tasks WHERE id=?').bind(a.task).first() : null;
     if (t && t.plan && !Number(t.done) && await db.prepare('SELECT id FROM tasks WHERE plan=? AND kind=? AND done=0 AND id<>?').bind(t.plan, t.kind, t.id).first()) await db.batch([db.prepare("UPDATE tasks SET done=1, doneAt=?, note=? WHERE id=?").bind(nowIso(), 'همین کار باز است', t.id), bump(db)]); } catch (e) { console.error('fix7e appt task', e && e.message); } }
   /* pl11: «فقط ایمپلنت» — no prosthesis stage / tasks */
-  try { if (r && r.ok !== false && req.aid) { const a = await db.prepare('SELECT plan FROM appts WHERE id=?').bind(String(req.aid)).first(); if (a && a.plan) await pl11Clean(db, a.plan); } } catch (e) { console.error('pl11 appt', e && e.message); }
+  try { if (r && r.ok !== false && req.aid) { const a = await db.prepare('SELECT plan FROM appts WHERE id=?').bind(String(req.aid)).first(); if (a && a.plan) await clearImplantOnlyProsthesis(db, a.plan); } } catch (e) { console.error('pl11 appt', e && e.message); }
   return r;
 }
 /* which abutments were uncovered, and by whom */
-async function p5Unc(db, id, teeth, by) {
+async function recordUncoveredImplants(db, id, teeth, by) {
   const o = await getRow(db, id); if (!o) return; const pr = parse(o.pros, null) || { log: [] }; const sg = parse(o.surg, null) || {}, all = new Set(); (sg.sessions || []).forEach(s => Object.keys(s.imp || {}).forEach(k => all.add(k)));
   const T = teeth.slice(0, 32).map(v => tcut(v, 4)).filter(v => all.has(v)); if (!T.length) return; const now = nowIso(); pr.unc = pr.unc || {}; T.forEach(k => { pr.unc[k] = { at: now, by: tcut(by, 60) }; });
   pr.log = (pr.log || []).concat([{ k: pr.stage || 'heal', at: now, by: tcut(by, 60), note: 'آنکاوری — دندان ' + T.join('، ') }]).slice(-80);

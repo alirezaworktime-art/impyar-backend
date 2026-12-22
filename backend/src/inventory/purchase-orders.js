@@ -1,5 +1,5 @@
 /* purchase orders: open → partial → received (from the linked receipts) or cancel */
-async function inv2PoSt(db, id) {
+async function refreshPurchaseOrderStatus(db, id) {
   const po = await db.prepare('SELECT * FROM inv_po WHERE id=?').bind(id).first(); if (!po || po.st === 'cancel') return;
   const L = (await db.prepare(`SELECT l.item, l.qty, COALESCE((SELECT SUM(delta) FROM inv_moves m WHERE m.po=l.po AND m.item=l.item AND m.type='in'),0) AS got FROM inv_po_line l WHERE l.po=?`).bind(id).all()).results;
   const any = await db.prepare(`SELECT COUNT(*) n FROM inv_moves WHERE po=? AND type='in'`).bind(id).first();
@@ -18,7 +18,7 @@ async function invPo(db, req, role) {
     await db.prepare(`UPDATE inv_po SET st='cancel', note=? WHERE id=?`).bind(tcut((po.note ? po.note + ' — ' : '') + 'لغو: ' + tcut(req.note, 120), 300), po.id).run(); return { ok: true, id: po.id }; }
   if (op !== 'new') return { ok: false, error: 'عملیات نامعتبر' };
   const x = req.po && typeof req.po === 'object' ? req.po : {}, L = Array.isArray(x.lines) ? x.lines : [];
-  const sup = await inv2Sup(db, x.sup); if (!sup) return { ok: false, error: 'تأمین‌کننده را انتخاب کنید.' };
+  const sup = await getStockSupplier(db, x.sup); if (!sup) return { ok: false, error: 'تأمین‌کننده را انتخاب کنید.' };
   if (!L.length || L.length > 60) return { ok: false, error: 'بین ۱ تا ۶۰ ردیف وارد کنید.' };
   const day = isDay(x.day) ? x.day : tehranDay(), due = isDay(x.due) ? x.due : ''; if (due && due < day) return { ok: false, error: 'تاریخ تحویل نباید قبل از تاریخ سفارش باشد.' };
   const P = [];

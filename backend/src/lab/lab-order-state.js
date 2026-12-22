@@ -1,7 +1,7 @@
 /* labSet: change of an order state. Layers folded in run order (outer first): m40, m36, m23 (2)+(3), m22 (5), lab8; then labSetPros (fix7c) → labSetCore (the base). */
 async function labSet(db, req, role) {
   /* m40 (owner, 2026-11-17): not for a plain lab employee when called directly (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
-  if (req && !req._m40in && await m40Me(db, req)) return M40_NO;
+  if (req && !req._m40in && await getPlainLabEmployee(db, req)) return M40_NO;
   /* m23 (owner, 2026-11-13): (2) «اصلاح» on an order the lab has not started is an edit of the order, not a return; (3) a delivery date in the past only with a confirmation */
   if (req && role !== 'lab') { let l0 = null; try { l0 = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); } catch (e) { }
     if (l0 && isDay(req.due) && req.due !== l0.due) { const e = m23DuePast(req); if (e) return e; }
@@ -19,7 +19,7 @@ async function labSet(db, req, role) {
   /* lab8 (owner, 2026-11-04): the status change goes to «نظارت» */
   const l8 = await db.prepare('SELECT st FROM labs WHERE id=?').bind(String(req.lid || '')).first();
   const r = await labSetPros.apply(this, arguments);
-  if (r && r.ok && l8 && req.st && req.st !== l8.st) { const A = { ready: 'send', redo: 'clientRedo', done: 'deliv', cancel: 'cancel', new: 'reopenClin' }[req.st]; if (A) await l8Ev(db, req, req.lid, A, { detail: tcut(req.note, 300) }); }
+  if (r && r.ok && l8 && req.st && req.st !== l8.st) { const A = { ready: 'send', redo: 'clientRedo', done: 'deliv', cancel: 'cancel', new: 'reopenClin' }[req.st]; if (A) await addLabEvent(db, req, req.lid, A, { detail: tcut(req.note, 300) }); }
   /* m22 (5): cancelling the only order; sending a ready order back to «جدید» */
   try { if (r && r.ok && l22 && l22.plan && role !== 'lab' && req.st && req.st !== l22.st && (req.st === 'cancel' || req.st === 'new')) {
     const o = await getRow(db, l22.plan), pr = o ? parse(o.pros, null) : null;
@@ -34,7 +34,7 @@ async function labSet(db, req, role) {
       }
       if (ops.length) { ops.push(bump(db)); await db.batch(ops); } } } } catch (e) { console.error('m22 labSet', e && e.message); }
   /* m36 (owner, 2026-11-16): «ready» by the lab: the steps finished without acceptance get the sender as the person */
-  if (r && r.ok && role === 'lab' && req && req.st === 'ready') { try { const me = await l2Me(db, req); await db.prepare(`UPDATE lab_step SET done_by=?, done_name=?, done_at=? WHERE lab=? AND done_by='system' AND st='done' AND note='بدون پذیرش'`).bind(me.id || 'shared', me.name || 'لابراتوار', nowIso(), String(req.lid || '')).run(); } catch (e) { } }
+  if (r && r.ok && role === 'lab' && req && req.st === 'ready') { try { const me = await getLabActor(db, req); await db.prepare(`UPDATE lab_step SET done_by=?, done_name=?, done_at=? WHERE lab=? AND done_by='system' AND st='done' AND note='بدون پذیرش'`).bind(me.id || 'shared', me.name || 'لابراتوار', nowIso(), String(req.lid || '')).run(); } catch (e) { } }
   return r;
 }
 /* fix7c A2 temporary, A4 the lab's own work, A5 return / cancel, B2 next piece while a test decision is pending, W9 off-path stage (used only by labSet) */
@@ -79,8 +79,8 @@ async function labSetCore(db, req, role) {
   if (!st && !note) return { ok: true };
   if (role === 'lab' && (st === 'recv' || st === 'making')) return { ok: false, error: 'برای شروع کار از «دریافت و شروع کار» استفاده کنید.' };
   if (role === 'lab' && st === 'ready' && l.st !== 'making') return { ok: false, error: 'این کار در حال ساخت نیست؛ برای کار برگشتی اول «دریافت و شروع کار» را بزنید.' }; /* sec8 L3 */
-  if (role === 'lab' && st === 'ready') { const S = await l2Steps(db, l.id), me = await l2Me(db, req); if (!S.length) return { ok: false, error: 'اول «دریافت و شروع کار» را بزنید.' }; if (!me.recep && !me.sup) return { ok: false, error: 'ارسال با حساب پذیرش یا سرپرست لابراتوار است.' }; if (!S.every(l2Done) && !me.sup) return { ok: false, error: 'همه‌ی مراحل ساخت هنوز انجام نشده است.' }; }
-  if (st === 'redo' && role !== 'lab' && changed) { await (await l2Ret(db, l, 'client_return', await l2Steps(db, l.id), null, note, req.by)).run(); }
+  if (role === 'lab' && st === 'ready') { const S = await l2Steps(db, l.id), me = await getLabActor(db, req); if (!S.length) return { ok: false, error: 'اول «دریافت و شروع کار» را بزنید.' }; if (!me.recep && !me.sup) return { ok: false, error: 'ارسال با حساب پذیرش یا سرپرست لابراتوار است.' }; if (!S.every(l2Done) && !me.sup) return { ok: false, error: 'همه‌ی مراحل ساخت هنوز انجام نشده است.' }; }
+  if (st === 'redo' && role !== 'lab' && changed) { await (await recordLabReturn(db, l, 'client_return', await l2Steps(db, l.id), null, note, req.by)).run(); }
   const now = nowIso(), log = parse(l.log, []);
   log.push({ st: st || '', at: now, by: tcut(req.by, 60) || (role === 'lab' ? 'لابراتوار' : ''), note, lab: role === 'lab' ? 1 : 0 });
   const ops = [db.prepare('UPDATE labs SET st=?, upd=?, log=?, due=? WHERE id=?').bind(st || l.st, now, JSON.stringify(log.slice(-80)), (role !== 'lab' && isDay(req.due)) ? req.due : l.due, l.id), lbump(db), bump(db)];

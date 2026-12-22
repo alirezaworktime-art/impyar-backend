@@ -1,11 +1,11 @@
 /* -- win-back: patients who drifted away -- */
-async function winback(db) {
+async function listWinbackPatients(db) {
   const td = tehranDay(), now = nowIso(), y1 = new Date(Date.now() - 365 * 864e5).toISOString(), d30 = new Date(Date.now() - 30 * 864e5).toISOString();
   const [pl, rc, sn] = await db.batch([
     db.prepare(`SELECT id, name, status, queue, data, lost, doneAt, updatedAt, surgN, pros FROM plans WHERE ? <> '' AND (queue IN ('undecided','lost') OR (status IN ('confirmed','modified') AND (queue IS NULL OR queue IN ('','done')) AND COALESCE(surgN,0)=0) OR (pros IS NOT NULL AND pros<>''))`).bind(y1),
     db.prepare(`SELECT t.plan, t.name, t.phone, t.due FROM tasks t WHERE t.kind='recall' AND t.done=0 AND t.due < ?`).bind(addDays(-14)),
     db.prepare(`SELECT plan, kind, until FROM wb WHERE until > ?`).bind(now)]);
-  const skip = new Set(sn.results.map(x => x.plan + '|' + x.kind)), out = [], BUSY = await pr2Busy(db, td);
+  const skip = new Set(sn.results.map(x => x.plan + '|' + x.kind)), out = [], BUSY = await listPatientsWithOpenWork(db, td);
   const add = (kind, o, since, info, phone) => { if (!skip.has(o.id + '|' + kind)) out.push({ kind, id: o.id, name: o.name || '', phone: phone || '', since: since || '', info: info || '' }); };
   for (const o of pl.results) {
     const h = (parse(o.data, {}).h) || {};
@@ -35,7 +35,7 @@ async function winback(db) {
     r.items = r.items.filter(x => !S.has(x.id)); r.items.sort((a, b) => String(b.since).localeCompare(String(a.since))); r.total = r.items.length; } } catch (e) { console.error('m54a winback', e && e.message); }
   return r;
 }
-async function wbSnooze(db, req) {
+async function snoozeWinbackPatient(db, req) {
   const kind = ['lost', 'nosurg', 'recall', 'pros'].includes(req.kind) ? req.kind : ''; if (!kind) return { ok: false, error: 'نوع نامعتبر' };
   const days = Math.max(1, Math.min(3650, Number(req.days) || 30)), until = new Date(Date.now() + days * 864e5).toISOString();
   await db.prepare('INSERT OR REPLACE INTO wb (id,plan,kind,until,note,by,at) VALUES (?,?,?,?,?,?,?)').bind(tcut(req.id, 60) + '|' + kind, tcut(req.id, 60), kind, until, tcut(req.note, 300), tcut(req.by, 60), nowIso()).run();

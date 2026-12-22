@@ -3,20 +3,20 @@ async function surgStop(db, req) {
   /* ex1: what the patient still owes when he does not continue — asked first (EX1|owe|name), then waived or collected */
   const o = await getRow(db, req.id);
   let r = null;
-  if (o && o.queue === 'surgpart') { const owe = await ex1Owe(db, o, r => { const sg = parse(r.surg, null) || {}; const ac = Number(sg.actual), pl = Number(sg.planned); sg.diff = (Number.isFinite(ac) ? ac : 0) - (Number.isFinite(pl) ? pl : 0); return Object.assign({}, r, { surg: JSON.stringify(sg), queue: 'surgdone' }); });
+  if (o && o.queue === 'surgpart') { const owe = await amountOwedForDoneWork(db, o, r => { const sg = parse(r.surg, null) || {}; const ac = Number(sg.actual), pl = Number(sg.planned); sg.diff = (Number.isFinite(ac) ? ac : 0) - (Number.isFinite(pl) ? pl : 0); return Object.assign({}, r, { surg: JSON.stringify(sg), queue: 'surgdone' }); });
     if (owe > 0) { if (!ex1Valid(req.ex1)) r = { ok: false, error: 'EX1|' + owe + '|' + (o.name || '') }; else req._ex1owe = owe; } }
   if (!r) {
     /* fix7b A3: a prosthesis record without a stage does not stop the prosthesis start */
-    const id = String(req.id || ''), o7 = await getRow(db, id), stash = o7 && o7.queue === 'surgpart' ? await fx7bStash(db, o7) : null;
-    try { r = await surgStopCore(db, req); } catch (e) { if (stash) await fx7bUnstash(db, id, stash, false); throw e; }
-    if (stash) await fx7bUnstash(db, id, stash, !!(r && r.ok !== false));
+    const id = String(req.id || ''), o7 = await getRow(db, id), stash = o7 && o7.queue === 'surgpart' ? await stashUnstagedProsthesis(db, o7) : null;
+    try { r = await surgStopCore(db, req); } catch (e) { if (stash) await restoreStashedProsthesis(db, id, stash, false); throw e; }
+    if (stash) await restoreStashedProsthesis(db, id, stash, !!(r && r.ok !== false));
     /* r2 (fix7d): an open refund is netted against a new extra surgery cost */
-    if (r && r.ok) { try { const n = await fx7NetPlan(db, req.id, req.by || 'سیستم', 'staff'); if (n.used) { r.settle = n.settle; r.fx7net = n.used; } } catch (e) { console.error('fix7d net', e && e.message); } }
+    if (r && r.ok) { try { const n = await netRefundAgainstExtraCost(db, req.id, req.by || 'سیستم', 'staff'); if (n.used) { r.settle = n.settle; r.fx7net = n.used; } } catch (e) { console.error('fix7d net', e && e.message); } }
     /* ex1 */
-    if (r && r.ok && req._ex1owe) await ex1Apply(db, o, req, 'ادامه ندادن جراحی').catch(e => console.error('ex1 apply', e && e.message));
+    if (r && r.ok && req._ex1owe) await applyDropoutBalance(db, o, req, 'ادامه ندادن جراحی').catch(e => console.error('ex1 apply', e && e.message));
   }
   /* m53a: the held impression task comes back */
-  try { if (r && r.ok && req && req.id) await m53Release(db, String(req.id)); } catch (e) { console.error('m53a stop', e && e.message); }
+  try { if (r && r.ok && req && req.id) await releaseImpressionTask(db, String(req.id)); } catch (e) { console.error('m53a stop', e && e.message); }
   return r;
 }
 /* flow4 base: partial surgery that the patient does not continue */
@@ -29,7 +29,7 @@ async function surgStopCore(db, req) {
   const nd = sg.diff - (Number(sg.settledDiff) || 0), settle = nd ? 'pending' : (o.settle === 'done' ? 'done' : '');
   const ops = [db.prepare(`UPDATE plans SET surg=?, queue='surgdone', settle=?, updatedAt=? WHERE id=? AND queue='surgpart'`).bind(JSON.stringify(sg), settle, now, o.id), closeTasks(db, o.id, ['book'], 'بیمار ادامه نداد'),
     db.prepare(`UPDATE appts SET st='cancel' WHERE plan=? AND st='set' AND day>=? AND kind IN ('surg','tooth','soft')`).bind(o.id, tehranDay()), bump(db)];
-  if (!o.pros && (sg.sessions || []).some(x => Object.keys(x.imp || {}).length)) ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr2Init(o, null, addMonths(4), by, 'جراحی ناتمام بسته شد؛ دوره‌ی جوش خوردن ایمپلنت')), o.id));
+  if (!o.pros && (sg.sessions || []).some(x => Object.keys(x.imp || {}).length)) ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(createProsthesisState(o, null, addMonths(4), by, 'جراحی ناتمام بسته شد؛ دوره‌ی جوش خوردن ایمپلنت')), o.id));
   await db.batch(ops);
   return { ok: true, settle };
 }

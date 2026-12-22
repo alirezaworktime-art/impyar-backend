@@ -14,34 +14,34 @@ const pr2Path = t => PR2_PATH[PR2_TYPES.includes(t) ? t : 'fix'];
 const pr2L = s => EV_PR[s] || s;
 const pr2N = n => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
 const pr2J = d => { try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' }).format(new Date(d + 'T12:00:00Z')); } catch (e) { return d; } };
-/* pr2Next: fix6a around pr2NextCore = the base. after an approved (or skipped) test the next piece is always made by the lab */
-function pr2Next(t, st) {
-  const n = pr2NextCore(t, st);
+/* nextProsthesisStep: fix6a around nextProsthesisStepCore = the base. after an approved (or skipped) test the next piece is always made by the lab */
+function nextProsthesisStep(t, st) {
+  const n = nextProsthesisStepCore(t, st);
   if (!n || !PR2_TEST.includes(st) || n.st === 'lab' || n.st === 'done') return n;
   const P = pr2Path(t); let j = P.indexOf(st) + 1;
   while (j < P.length - 1 && (P[j] === 'lab' || (F6_DEFSKIP[t] || []).includes(P[j]))) j++;
   return { st: 'lab', for: P[j] };
 }
 // the step after a stage on the path; a following «lab» carries what the lab builds next (optional steps skipped by default)
-function pr2NextCore(t, st) {
+function nextProsthesisStepCore(t, st) {
   const P = pr2Path(t), i = P.indexOf(st); if (i < 0) return null;
   const n = P[i + 1]; if (n !== 'lab') return { st: n };
   let j = i + 2; while (j < P.length - 1 && (PR2_OPT[t] || []).includes(P[j])) j++;
   return { st: 'lab', for: P[j] };
 }
-function pr2TypeOf(o, ses) {
+function detectProsthesisType(o, ses) {
   const d = parse(o && o.data, {}) || {}, s = d.s || {}, on = k => { const v = s[k]; return !!(v && v.sel && Object.values(v.sel).some(Boolean)); };
   if (on('aox')) return 'aox'; if (on('ovd')) return 'ovd';
   const sg = parse(o && o.surg, null) || {};
   return (ses && ses.tmp) || (sg.sessions || []).some(x => x && x.tmp) ? 'tmp1' : 'fix';
 }
-function pr2Init(o, ses, ready, by, note) {
-  const t = pr2TypeOf(o, ses), st = pr2Path(t)[0], at = nowIso();
+function createProsthesisState(o, ses, ready, by, note) {
+  const t = detectProsthesisType(o, ses), st = pr2Path(t)[0], at = nowIso();
   const N = { tmpx: 'پایان جراحی؛ موقت فوری All-on-X باید ظرف ۷۲ ساعت تحویل شود', tmpd: 'پایان جراحی؛ روکش موقت فوری تحویل شد' };
   return { type: t, stage: st, at, ready, log: [{ k: st, at, by: tcut(by, 60), note: N[st] || note }] };
 }
 // the default lab work after an impression or a step that goes «via lab»
-const pr2ForDef = (t, st) => { const n = pr2Next(t, st); return n && n.st === 'lab' ? n.for : (n ? n.st : 'tryin'); };
+const pr2ForDef = (t, st) => { const n = nextProsthesisStep(t, st); return n && n.st === 'lab' ? n.for : (n ? n.st : 'tryin'); };
 // open prosthesis tasks to suspend (pause) or close (failure)
 const pr2OpenTasks = (db, plan) => db.prepare(`SELECT id, kind, info FROM tasks WHERE plan=? AND done=0 AND (kind IN ('impr','uncover','labready','repair') OR (kind='reno' AND info IN ('impr','tryin','rabt','deliv','rscr','rpr','rmv','uncover')))`).bind(plan).all();
 const pr2FutAppts = (db, plan) => db.prepare(`SELECT id FROM appts WHERE plan=? AND st='set' AND day>=? AND kind IN ('impr','tryin','rabt','deliv','rscr','rpr','uncover','rmv')`).bind(plan, tehranDay()).all();

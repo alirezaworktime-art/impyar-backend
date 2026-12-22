@@ -1,10 +1,10 @@
 /* ---------- m52a (owner, 2026-11-18): after the surgery day the cash discount is only on the surgery part.
-   m52SurgDisc {id, op: info|on|off} (reception, consultant): «on» takes pct% (the plan's own discount percent, else 5) of the surgery part off the
+   handleSurgeryPartDiscount {id, op: info|on|off} (reception, consultant): «on» takes pct% (the plan's own discount percent, else 5) of the surgery part off the
    patient's account (surg.waived, like «رایگان»), remembered in surg.m52d so that «off» gives it back. The plan, its total and the prosthesis part
    are not changed. Refused before surgery, when the plan has its own cash discount, or when a cheque of the surgery part is registered. ---------- */
 const m52Rnd = v => v >= 1e6 ? Math.round(v / 1e6) * 1e6 : Math.round(v);
 const M52_NOTE = /( · )?تخفیف [\d.]+٪ پرداخت نقدی پارت جراحی/;
-async function m52SurgDisc(db, req, role) {
+async function handleSurgeryPartDiscount(db, req, role) {
   if (!['staff', 'consultant'].includes(role)) return { ok: false, error: 'این کار با منشی یا مشاور است.' };
   const o = await getRow(db, String(req.id || '')); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const d = parse(o.data, {}) || {}, sg = parse(o.surg, null) || null, op = String(req.op || 'info'), pay = d.pay && typeof d.pay === 'object' ? d.pay : {};
@@ -31,4 +31,4 @@ async function m52SurgDisc(db, req, role) {
     db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, now, who, role, 'm52SurgDisc', 'fin', op === 'on' ? 'تخفیف نقدی پارت جراحی' : 'برداشتن تخفیف نقدی پارت جراحی', tcut((op === 'on' ? pct + '٪ از پارت جراحی ' + S + ' = ' : 'برگشت ') + a + ' تومان', 300)), bump(db)]);
   return { ok: true, on: op === 'on' ? 1 : 0, amt: a };
 }
-/* arc6Route: the m52a layer was folded into archive/036-arc6.js */
+/* routeEarlyActions: the m52a layer was folded into archive/036-arc6.js */

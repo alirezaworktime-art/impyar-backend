@@ -7,15 +7,15 @@ PR2_PATH.tmp1.splice(0, PR2_PATH.tmp1.length, 'tmpd', ...F6_PATH);
 const F6_DEFSKIP = { fix: ['frame'], tmp1: ['frame'], aox: [], ovd: [] };
 const F6_LABOPEN = "st IN ('new','recv','making','redo')";
 /* «سفارش لاب ثبت نشده»: prosthesis at «لابراتوار» with no order the lab is working on */
-async function f6NoOrd(db) {
+async function listProsthesisWithoutLabOrder(db) {
   const r = await db.prepare(`SELECT id, name, data, pros FROM plans WHERE pros IS NOT NULL AND json_valid(pros) AND json_extract(pros,'$.stage')='lab' AND COALESCE(queue,'') NOT IN ('lost') AND id NOT IN (SELECT plan FROM labs WHERE ${F6_LABOPEN} AND plan IS NOT NULL)`).all();
   return r.results.map(o => { const pr = parse(o.pros, {}) || {}; return { id: o.id, name: o.name, phone: (((parse(o.data, {}) || {}).h) || {}).phone || '', days: pr.at ? Math.floor((Date.now() - Date.parse(pr.at)) / 864e5) : 0, after: pr.after || '', redo: pr.after && pr.redo ? (pr.redo[pr.after] || 0) : 0, repair: pr.repair ? 1 : 0, type: pr2Type(pr) }; });
 }
 /* history: only the newest change of a patient can be undone */
-async function f6Newest(db, plan) { return db.prepare(`SELECT id FROM events WHERE plan=? AND undone=0 AND kind<>'evUndo' ORDER BY at DESC, rowid DESC LIMIT 1`).bind(plan).first(); }
-/* evUndo, events: newest-only undo folded into tasks/018-flow4.js */
+async function getNewestPatientEvent(db, plan) { return db.prepare(`SELECT id FROM events WHERE plan=? AND undone=0 AND kind<>'evUndo' ORDER BY at DESC, rowid DESC LIMIT 1`).bind(plan).first(); }
+/* undoPatientEvent, events: newest-only undo folded into tasks/018-flow4.js */
 /* delivery while the lab is still making an order: ask first (the reply «F6LAB|n|…» opens a confirmation; «labAck» continues) */
-async function f6DelivAsk(db, req) {
+async function askDeliveryWithOpenLab(db, req) {
   const a = req.action; let plan = '';
   if (a === 'apptSet') { if (req.st !== 'done' || req.sms) return null; const ap = await db.prepare('SELECT plan, kind FROM appts WHERE id=?').bind(String(req.aid || '')).first(); if (!ap || ap.kind !== 'deliv' || !ap.plan) return null; plan = ap.plan; }
   else if (a === 'prosSess') { if (req.work !== 'deliv') return null; plan = String(req.id || ''); }
@@ -27,4 +27,4 @@ async function f6DelivAsk(db, req) {
   const nos = L.map(x => x.no ? '#' + x.no : '').filter(Boolean).join('، ');
   return { ok: false, error: 'F6LAB|' + L.length + '|' + (L.length > 1 ? L.length + ' سفارش لابراتوار' : 'سفارش لابراتوار') + (nos ? ' (' + nos + ')' : '') + ' این بیمار هنوز در دست ساخت است. با ثبت «تحویل شد» این سفارش‌ها بسته می‌شوند.' };
 }
-/* step2 batch 11: the fix6a deliv-ask layer of fx4Gate was folded into finance/026-fx4.js */
+/* step2 batch 11: the fix6a deliv-ask layer of checkPaymentGate was folded into finance/026-fx4.js */

@@ -1,4 +1,4 @@
-function a6Sessions0(lines, now, hdoc) {
+function paperFileSessionsFromLinesCore(lines, now, hdoc) {
   const by = {}; lines.forEach(l => { (by[l.day] = by[l.day] || []).push(l); });
   return Object.keys(by).sort().map((day, i) => {
     const L = by[day], solo = L.find(l => ARC6_SOLO[l.k]), imp = {}, sel = [];
@@ -16,21 +16,21 @@ const a6Money = (o, n) => {
   if (o.rem !== n.rem) t.push('مانده‌ی بدهی طبق پرونده ' + (o.rem == null ? '—' : o.rem) + ' ← ' + (n.rem == null ? '—' : n.rem));
   return t.join(' · ');
 };
-async function arc6Save0(db, req, role) {
+async function savePaperFileCore(db, req, role) {
   if (!['staff', 'consultant', 'accountant'].includes(role)) return { ok: false, error: 'پرونده‌ی کاغذی را منشی، مشاور یا حسابدار ویرایش می‌کند.' };
   if (role === 'accountant' && !req.id) return { ok: false, error: 'ورود پرونده‌ی تازه با منشی یا مشاور است؛ حسابدار اطلاعات مالی پرونده را ویرایش می‌کند.' };
-  await arc6Init(db);
+  await initPaymentMethodColumn(db);
   const a = req.arc && typeof req.arc === 'object' ? req.arc : {}, who = tcut(req.by, 60) || '', now = nowIso(), td = tehranDay();
   const h = { name: tcut(a.name, 200), phone: tcut(fxNum(a.phone), 30), nid: tcut(fxNum(a.nid), 30), age: tcut(fxNum(a.age), 10), city: tcut(a.city, 60), doc: tcut(a.doc, 80), pfile: fxNum(a.pfile) };
   if (!h.name) return { ok: false, error: 'نام بیمار را بنویسید.' };
   if (h.pfile && !FX_FILE_RE.test(h.pfile)) return { ok: false, error: 'شماره پرونده‌ی کاغذی را درست بنویسید (حداکثر ۲۰ حرف؛ عدد، حرف، / یا -).' };
-  const LL = a6Lines(a.lines, td); if (LL.err) return { ok: false, error: LL.err, line: LL.line };
+  const LL = checkPaperFileLines(a.lines, td); if (LL.err) return { ok: false, error: LL.err, line: LL.line };
   const lines = LL.lines, cost = lines.reduce((s, l) => s + l.amt, 0);
-  const DQ = a6Disc(a.disc, cost); if (DQ.err) return { ok: false, error: DQ.err };
+  const DQ = checkPaperFileDiscount(a.disc, cost); if (DQ.err) return { ok: false, error: DQ.err };
   const net = cost - DQ.dc - DQ.dd, settled = !!a.settled, rem = a.rem === '' || a.rem == null ? null : a6Amt(a.rem);
   if (settled && rem) return { ok: false, error: '«حساب تسویه است» و «مانده‌ی بدهی طبق پرونده» با هم نمی‌شوند؛ یکی را بزنید.' };
   if (rem != null && rem > net) return { ok: false, error: 'مانده‌ی بدهی طبق پرونده از هزینه‌ی خالص (' + net + ') بیشتر است.' };
-  const PP = a6Pays(a.pays, td); if (PP.err) return { ok: false, error: PP.err };
+  const PP = checkPaperFilePayments(a.pays, td); if (PP.err) return { ok: false, error: PP.err };
   const id0 = tcut(req.id, 80), o = id0 ? await getRow(db, id0) : null;
   if (id0 && !o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const d = o ? (parse(o.data, {}) || {}) : null; if (o && !(d.h && d.h.arc)) return { ok: false, error: 'این پرونده از بایگانی کاغذی نیست.' };
@@ -43,10 +43,10 @@ async function arc6Save0(db, req, role) {
     const hit = results.filter(r => (nn && normN(r.name) === nn) || (ph.length === 10 && a6Ph(r.ph) === ph) || (ni.length >= 8 && String(r.nid || '').replace(/[^\d]/g, '') === ni)).slice(0, 5);
     if (hit.length) return { ok: false, ack: 'dup', dup: hit.map(r => ({ id: r.id, name: r.name || '', f: r.f || '' })), error: 'A6DUP|' + hit.map(r => r.name + (r.f ? ' (پرونده ' + r.f + ')' : '')).join('، ') };
   }
-  if (h.pfile) { const ex10 = await fxFileUsed(db, h.pfile, o ? o.id : ''); if (ex10) return { ok: false, error: 'شماره پرونده‌ی ' + h.pfile + ' قبلاً به «' + (ex10.name || 'بیمار دیگر') + '» داده شده است.' }; h.file = h.pfile; if (/^\d{1,7}$/.test(h.pfile) && Number(h.pfile) > await fxMaxNo(db)) await kvSet(db, 'xl:fileno', h.pfile).run(); } /* arc10: the paper number is the site file number */
+  if (h.pfile) { const ex10 = await fxFileUsed(db, h.pfile, o ? o.id : ''); if (ex10) return { ok: false, error: 'شماره پرونده‌ی ' + h.pfile + ' قبلاً به «' + (ex10.name || 'بیمار دیگر') + '» داده شده است.' }; h.file = h.pfile; if (/^\d{1,7}$/.test(h.pfile) && Number(h.pfile) > await highestFileNumber(db)) await kvSet(db, 'xl:fileno', h.pfile).run(); } /* arc10: the paper number is the site file number */
   if (h.pfile && !req.ackFile) { const ex = await db.prepare("SELECT id, name FROM plans WHERE json_valid(data) AND CAST(json_extract(data,'$.h.pfile') AS TEXT)=? AND id<>? LIMIT 1").bind(h.pfile, o ? o.id : '').first();
     if (ex) return { ok: false, ack: 'file', error: 'A6FILE|' + h.pfile + '|' + (ex.name || '') }; }
-  const set = await finSet(db), lock = set.lockDay || '';
+  const set = await loadFinanceSettings(db), lock = set.lockDay || '';
   const first = lines.map(l => l.day).concat(PP.pays.map(p => p.day)).sort()[0] || (o ? (a0.day || td) : td);
   /* payments: kept by id; new ones added, changed ones updated, removed ones soft-deleted */
   const cur = o ? (await db.prepare(`SELECT id, amount, at, meth, pos, bank, no, due, note, st FROM pays WHERE plan=? AND kind='arc' AND st<>'del'`).bind(o.id).all()).results : [];
@@ -69,17 +69,17 @@ async function arc6Save0(db, req, role) {
   if (lock && o && (old.cost !== cost || old.dc !== DQ.dc || old.dd !== DQ.dd) && (a0.day || first) <= lock) return { ok: false, error: 'هزینه و تخفیف پرونده‌ای که در دوره‌ی بسته‌شده (' + lock + ') ثبت شده تغییر نمی‌کند؛ با حسابدار هماهنگ کنید.' };
   const arc = { v6: 1, lines, disc: DQ.disc, dc: DQ.dc, dd: DQ.dd, cost, net, settled, rem, imp: a0.v6 ? a0.imp || 0 : 0, vt: net, other: tcut(a.other, 2000), note: tcut(a.note, 3000), day: first, visits: [], vt0: a0.v6 ? undefined : (a0.vt != null ? a0.vt : undefined), gd: a9Gd(a.gd), msgs: a10Msgs(a.msgs) }; /* arc10 */
   delete arc.vt0;
-  const sessions = a6Sessions(lines, now, h.doc);
+  const sessions = paperFileSessionsFromLines(lines, now, h.doc);
   let money = a6Money(old, { cost, dc: DQ.dc, dd: DQ.dd, settled, rem }); if (pc.add + pc.upd + pc.del) money = [money, 'پرداخت‌های قبلی: ' + [pc.add ? pc.add + ' افزوده' : '', pc.upd ? pc.upd + ' ویرایش' : '', pc.del ? pc.del + ' حذف' : ''].filter(Boolean).join('، ')].filter(Boolean).join(' · ');
   if (o) { /* edit: patient data, treatment lines, money; sessions done later on the site stay */
     d.h = Object.assign(d.h || {}, h, { arc: 1 }); if (!h.pfile) delete d.h.pfile;
-    const a8 = await arc8Stage(db, o, a0, a, lines, h, who, now, td); if (a8.err) return { ok: false, error: a8.err }; d.arc = Object.assign(arc, { at: a0.at || now, by: a0.by || '', upd: now, updBy: who, open: a8.open, type: a8.type, stage: a8.stage });
+    const a8 = await changePaperFileNextStage(db, o, a0, a, lines, h, who, now, td); if (a8.err) return { ok: false, error: a8.err }; d.arc = Object.assign(arc, { at: a0.at || now, by: a0.by || '', upd: now, updBy: who, open: a8.open, type: a8.type, stage: a8.stage });
     const sg0 = parse(o.surg, null), keep = ((sg0 && sg0.sessions) || []).filter(x => x && !x.arc);
     const all = sessions.concat(keep).sort((p, q) => String(p.at) < String(q.at) ? -1 : 1).map((x, i) => Object.assign(x, { n: i + 1 }));
     let sg = null; if (all.length) { sg = Object.assign({ planned: 0, actual: 0, diff: 0 }, sg0 || {}, { sessions: all, arc: 1 }); sg.finished = (a8.open && a8.stage === 'impw') ? false : (a0.stage === 'impw' ? true : (sg0 ? sg0.finished !== false : true)); /* arc9 */ sg.lastDay = all.map(x => tehranDay(x.at) || String(x.at).slice(0, 10)).sort().pop(); if (!sg.finishedAt) sg.finishedAt = sg.lastDay + 'T12:00:00Z'; if (!sg.dis) sg.dis = { at: now, by: who, care: false, note: 'بایگانی (پرونده‌ی کاغذی)' }; }
     await db.batch([db.prepare('UPDATE plans SET name=?, nid=?, data=?, surg=?, surgN=?, updatedAt=? WHERE id=?').bind(h.name, h.nid, JSON.stringify(d), sg ? JSON.stringify(sg) : '', all.length, now, o.id), ...pops, bump(db)]);
     if (!d.fx4c) await db.prepare('UPDATE plans SET total=? WHERE id=?').bind(net, o.id).run();
-    await arc6Sync(db, o.id); FIN_FP = ''; FIN_SYNC_AT = 0;
+    await syncPaperFileBalance(db, o.id); FIN_FP = ''; FIN_SYNC_AT = 0;
     return { ok: true, id: o.id, edit: 1, money };
   }
   const open = !!a.open, type = PR2_TYPES.includes(a.type) ? a.type : 'fix', P = pr2Path(type);
@@ -98,6 +98,6 @@ async function arc6Save0(db, req, role) {
   if (task) ops.push(taskIns(db, row, task, due, task === 'book' ? 'cont' : lines.filter(l => l.k === 'imp').flatMap(l => l.teeth).join(','), h.phone));
   if (task === 'book') { ops.push(db.prepare("UPDATE plans SET queue='surgpart' WHERE id=?").bind(pid)); if (surg) ops.push(db.prepare("UPDATE plans SET surg=json_set(surg,'$.finished',json('false')) WHERE id=?").bind(pid)); } /* arc9: the rest of the surgery is still to come */
   await db.batch(ops);
-  await arc6Sync(db, pid); FIN_FP = ''; FIN_SYNC_AT = 0;
+  await syncPaperFileBalance(db, pid); FIN_FP = ''; FIN_SYNC_AT = 0;
   return { ok: true, id: pid, money };
 }

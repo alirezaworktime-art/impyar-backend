@@ -8,12 +8,12 @@ const ARC6_SOLO = { imp: 1, aox: 1, ovd: 1, sub: 1, reimp: 1 /* arc11 */ };
 const ARC6_M = { cash: 'نقد', xfer: 'کارت به کارت', pos: 'کارتخوان', chq: 'چک' };
 const ARC6_ST = { unc: ['uncover', 3], imprw: ['impr', 3], sut: ['suture', 0], impw: ['book', 0] }; /* arc9 */ /* waiting stage → task kind, default months after the last treatment (suture: 14 days) */
 let A6_READY = false;
-async function arc6Init(db) { if (A6_READY) return; try { await db.prepare('ALTER TABLE pays ADD COLUMN meth TEXT').run(); } catch (e) { } A6_READY = true; }
+async function initPaymentMethodColumn(db) { if (A6_READY) return; try { await db.prepare('ALTER TABLE pays ADD COLUMN meth TEXT').run(); } catch (e) { } A6_READY = true; }
 const a6Amt = v => Math.max(0, Math.min(1e12, parseInt(fxNum(v == null ? '' : v).replace(/[^\d]/g, ''), 10) || 0));
 const a6G = b => { b = String(b || ''); return /root|روت/i.test(b) ? 'rt' : /jd/i.test(b) ? 'it' : /avita|اویتا|آویتا/i.test(b) ? 'ir' : /stra?uman|اشترومن|استرومن/i.test(b) ? 'sw' : b ? 'ko' : ''; };
 const a6Ph = v => String(v || '').replace(/[^\d]/g, '').slice(-10);
 const M43D_J = ['U', 'L', 'B']; /* m43d: jaws */
-function a6Lines0(L, td) {
+function checkPaperFileLinesCore(L, td) {
   if (!Array.isArray(L)) return { err: 'فهرست درمان‌ها نامعتبر است.' };
   if (L.length > 300) return { err: 'تعداد درمان‌ها بیش از حد است (حداکثر ۳۰۰).' };
   const out = [], seen = {};
@@ -25,13 +25,13 @@ function a6Lines0(L, td) {
     if (day > td) return { err: lab + 'تاریخ نمی‌تواند بعد از امروز باشد.', line: x.id };
     const doc = (x.k === 'pon' || x.k === 'unc') ? 'پزشک کلینیک' : tcut(x.doc, 80); /* arc10 */ if (!doc) return { err: lab + 'پزشک را انتخاب کنید (اگر معلوم نیست «پزشک کلینیک»).', line: x.id };
     if (x.k === 'oth' && !nm) return { err: 'نام درمان «سایر» را بنویسید.', line: x.id };
-    { const e13 = a13Chk(x); if (e13) return { err: e13, line: x.id }; } /* arc13 */
+    { const e13 = paperProsthesisStepError(x); if (e13) return { err: e13, line: x.id }; } /* arc13 */
     const teeth = [...new Set((Array.isArray(x.teeth) ? x.teeth : []).map(String).filter(k => /^(UR|UL|LL|LR)[1-8]$/.test(k)))].slice(0, 32);
     let n = Math.max(0, Math.min(999, parseInt(fxNum(x.n), 10) || 0)); const scan = x.k === 'sgd' ? (['U', 'L', 'B'].includes(x.scan) ? x.scan : 'U') : ''; if (x.k === 'sgd') n = scan === 'B' ? 2 : 1; else if (x.k === 'pros') n = 1; else if (teeth.length) n = teeth.length; /* teeth decide the count; a guide counts jaws (arc9) */
     if (!n) return { err: lab + 'تعداد یا دندان‌ها را وارد کنید.', line: x.id };
     const price = a13Free(x) ? 0 : a6Amt(x.price), id = /^[\w-]{4,40}$/.test(String(x.id || '')) && !seen[x.id] ? String(x.id) : 'l' + uuid().slice(0, 12); seen[id] = 1;
     const imp = {}; if ((x.k === 'imp' || x.k === 'sub' || x.k === 'reimp') && x.imp && typeof x.imp === 'object') teeth.forEach(t => { const m = x.imp[t]; if (m && typeof m === 'object') imp[t] = { b: tcut(m.b, 60), d: tcut(fxNum(m.d), 8), l: tcut(fxNum(m.l), 8) }; });
-    out.push(Object.assign({ id, k: x.k, day, doc, teeth, n, price, amt: n * price, sut: ['no', 'abs', 'non'].includes(x.sut) ? x.sut : '', ds: arc8Ds(x.ds), txt: nm, note: tcut(x.note, 200), imp }, scan ? { scan } : {}, a13X(x)));
+    out.push(Object.assign({ id, k: x.k, day, doc, teeth, n, price, amt: n * price, sut: ['no', 'abs', 'non'].includes(x.sut) ? x.sut : '', ds: cleanPaperLineDiscount(x.ds), txt: nm, note: tcut(x.note, 200), imp }, scan ? { scan } : {}, paperLineExtraFields(x)));
   }
   const r = { lines: out };
   /* m43d (owner, 2026-11-17): Essix / denture temporaries are counted by jaw (scan U / L / B); the Essix step of «مراحل پروتز» keeps its jaw */
@@ -40,13 +40,13 @@ function a6Lines0(L, td) {
     else if (o.k === 'pros' && o.ty === 'essix' && M43D_J.includes(x.scan)) o.scan = x.scan; }); } catch (e) { console.error('m43d lines', e && e.message); }
   return r;
 }
-function a6Disc(dq, cost) {
+function checkPaperFileDiscount(dq, cost) {
   const one = p => { p = p && typeof p === 'object' ? p : {}; const m = p.m === 'p' ? 'p' : 'a'; if (m === 'p') { const v = Math.max(0, Math.min(100, Number(fxNum(p.v).replace(/[^\d.]/g, '')) || 0)); return { m, v, amt: Math.round(cost * v / 100) }; } const v = a6Amt(p.v); return { m, v, amt: v }; };
   const c = one(dq && dq.c), d = one(dq && dq.d);
   if (c.amt + d.amt > cost) return { err: 'جمع تخفیف (' + (c.amt + d.amt) + ') از هزینه‌ی کل (' + cost + ') بیشتر است.' };
   return { disc: { c: { m: c.m, v: c.v }, d: { m: d.m, v: d.v } }, dc: c.amt, dd: d.amt };
 }
-function a6Pays(P, td) {
+function checkPaperFilePayments(P, td) {
   if (!Array.isArray(P)) return { pays: [] };
   if (P.length > 200) return { err: 'تعداد پرداخت‌ها بیش از حد است.' };
   const out = [], seen = {};

@@ -6,13 +6,13 @@ async function prosSet(db, req) {
   try { const o = await getRow(db, String((req && req.id) || '')); if (o && pl11IO(o)) r = { ok: true, skipped: 'iOnly' }; } catch (e) { }
   if (!r) {
     /* fix7c W8: no prosthesis case for a patient without surgery (prosthesis-only and paper files excepted) */
-    if (!req._auto) { const o = await getRow(db, req.id); if (o && !o.pros && !f7cCanPros(o)) return { ok: false, error: F7C_NOSURG }; }
+    if (!req._auto) { const o = await getRow(db, req.id); if (o && !o.pros && !canStartProsthesis(o)) return { ok: false, error: F7C_NOSURG }; }
     r = await prosSetCore(db, req);
     /* fix6a: delivered by any path → the «کار لابراتوار آماده» task is closed */
     if (r && r.ok && r.pros && r.pros.stage === 'done') { const id = String(req.id || ''); const c = await closeTasks(db, id, ['labready'], 'پروتز تحویل شد').run(); if (c && c.meta && c.meta.changes) await bump(db).run(); }
   }
   /* lb1, owner 2026-11-23: the step put the case at the lab and nothing is open there → an automatic lab item */
-  try { if (r && r.ok && req && req.id) await lbEnsure(db, req.id, tcut(req.by, 60) || 'پزشک', false); } catch (e) { }
+  try { if (r && r.ok && req && req.id) await ensureLabFollowUp(db, req.id, tcut(req.by, 60) || 'پزشک', false); } catch (e) { }
   return r;
 }
 /* the base (used only by prosSet) */
@@ -20,7 +20,7 @@ async function prosSetCore(db, req) {
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const st = PROS_ST.includes(req.stage) && !['fail', 'pause'].includes(req.stage) ? req.stage : '';
   if (!st) return { ok: false, error: 'مرحله نامعتبر است.' };
-  const pr = parse(o.pros, null) || { log: [], type: pr2TypeOf(o) }; pr.log = pr.log || []; pr.type = pr2Type(pr);
+  const pr = parse(o.pros, null) || { log: [], type: detectProsthesisType(o) }; pr.log = pr.log || []; pr.type = pr2Type(pr);
   if (pr.stage === 'pause' || pr.stage === 'fail') return { ok: false, error: pr.stage === 'pause' ? 'درمان پروتز متوقف است؛ اول «ادامه‌ی درمان» را بزنید.' : 'شکست ایمپلنت ثبت شده؛ مراحل بعد از کاشت دوباره شروع می‌شود.' };
   if (!pr2Path(pr.type).includes(st)) return { ok: false, error: 'این مرحله در مسیر «' + PR2_TL[pr.type] + '» نیست.' };
   if (pr.stage === st && !req.note && !req.rep) return { ok: true, pros: pr };

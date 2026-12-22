@@ -1,5 +1,5 @@
 /* ---- fix5: one-time repair — settlements that only reflect the cash discount ---- */
-async function fix5Repair(db) {
+async function repairCashDiscountSettlements(db) {
   if (await kvGet(db, 'fix5a')) return;
   const rnd = v => v >= 1e6 ? Math.round(v / 1e6) * 1e6 : Math.round(v);
   const { results } = await db.prepare(`SELECT id, name, data, surg, settle FROM plans WHERE settle='pending' AND surg IS NOT NULL AND json_valid(surg)`).all();

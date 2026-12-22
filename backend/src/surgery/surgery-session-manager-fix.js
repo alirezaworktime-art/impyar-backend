@@ -3,9 +3,9 @@
    the difference of fixtures/parts, the surgery amount is replaced, and a changed amount of a finished surgery goes to «منتظر تسویه». It does NOT
    redo the follow-ups, appointments, the «last session» mark or the prosthesis stage: those already happened in the days since. ---------- */
 const m43bBag = ses => { const B = []; for (const k of Object.keys((ses && ses.imp) || {}).slice(0, 40)) { const m = ses.imp[k] || {};
-  if (m.b && m.d && m.l && m.src !== 'loan') { const s2 = (m.rs === 'fail' && Number(m.rep)) ? m44It(m) : null; if (s2) { B.push([{ kind: 'fix', b: m.b, sys: m.sys, d: m.d, l: m.l }, 1]); B.push([s2, 1]); } else B.push([{ kind: 'fix', b: m.b, sys: m.sys, d: m.d, l: m.l }, (m.rs === 'fail' && Number(m.rep)) ? 2 : 1]); } /* m44a */
+  if (m.b && m.d && m.l && m.src !== 'loan') { const s2 = (m.rs === 'fail' && Number(m.rep)) ? readReplacementFixture(m) : null; if (s2) { B.push([{ kind: 'fix', b: m.b, sys: m.sys, d: m.d, l: m.l }, 1]); B.push([s2, 1]); } else B.push([{ kind: 'fix', b: m.b, sys: m.sys, d: m.d, l: m.l }, (m.rs === 'fail' && Number(m.rep)) ? 2 : 1]); } /* m44a */
   if ((m.ht === 'heal' || m.ht === 'cover') && m.b) B.push([{ kind: m.ht, b: m.b, sys: m.sys, d: m.hs || '-' }, 1]); } return B; };
-async function m43bFix(db, req, role) {
+async function fixSurgerySessionByManager(db, req, role) {
   if (role !== 'manager') return { ok: false, error: 'اصلاح جلسه‌ی جراحی در روزهای بعد فقط با مدیر است.' };
   const id = String(req.id || ''), n = Math.round(Number(req.n) || 0), o = await getRow(db, id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const sg = parse(o.surg, null) || {}, S = Array.isArray(sg.sessions) ? sg.sessions : [], old = S[n - 1];
@@ -33,10 +33,10 @@ async function m43bFix(db, req, role) {
     fx7Ev(db, o.id, 'surgFix', 'جلسه‌ی ' + n + ' جراحی توسط مدیر اصلاح شد', [moved ? 'انبار: ' + moved + ' قلم جابه‌جا شد' : 'انبار بدون تغییر', was !== actual ? 'هزینه‌ی جراحی از ' + was + ' به ' + actual + ' تومان' : ''].filter(Boolean).join(' · '), by, role), bump(db));
   await db.batch(ops);
   let out = { ok: true, n, settle, moved };
-  try { if (settle === 'pending') { const x = await fx7NetPlan(db, o.id, by, 'manager'); if (x && x.used) { out.settle = x.settle; out.fx7net = x.used; } } } catch (e) { console.error('m43b net', e && e.message); }
-  try { await xlAuto(db, o.id, tehranDay(old.at), by); } catch (e) { console.error('m43b xl', e && e.message); }
+  try { if (settle === 'pending') { const x = await netRefundAgainstExtraCost(db, o.id, by, 'manager'); if (x && x.used) { out.settle = x.settle; out.fx7net = x.used; } } } catch (e) { console.error('m43b net', e && e.message); }
+  try { await autoWriteExcelDayForm(db, o.id, tehranDay(old.at), by); } catch (e) { console.error('m43b xl', e && e.message); }
   try { FIN_FP = ''; FIN_SYNC_AT = 0; } catch (e) { }
   req.note = 'اصلاح جلسه‌ی ' + n + ' توسط مدیر';
   return out;
 }
-/* arc6Route: the m43b layer was folded into archive/036-arc6.js */
+/* routeEarlyActions: the m43b layer was folded into archive/036-arc6.js */

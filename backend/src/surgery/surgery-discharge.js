@@ -1,7 +1,7 @@
 /* 13. discharge after surgery (reception): prescription printed, care explained, difference settled */
 async function discharge(db, req) {
   /* m35: drug tracking code at discharge (surg.dis.rxc); rxcOnly corrects it later */
-  if (req && req.rxcOnly) return m35RxcSet(db, req, 'staff');
+  if (req && req.rxcOnly) return setPrescriptionTrackingCode(db, req, 'staff');
   const r = await dischargeCore.apply(this, arguments);
   try { const c = m35Rxc(req && req.rxc); if (r && r.ok && c) await db.batch([db.prepare(`UPDATE plans SET surg=json_set(surg,'$.dis.rxc',?) WHERE id=? AND json_valid(surg) AND json_extract(surg,'$.dis') IS NOT NULL`).bind(c, req.id), bump(db)]); } catch (e) { console.error('m35 rxc', e && e.message); }
   return r;
@@ -9,7 +9,7 @@ async function discharge(db, req) {
 /* discharge without the m35 tracking code: fix7b A8 + fix6b B6 checks + the base */
 async function dischargeCore(db, req) {
   /* fix7b A8: the prescription must be printed after the last surgery session (not earlier the same day) */
-  const o7 = await getRow(db, req.id); if (o7) { const e = await fx7bRxErr(db, o7); if (e) return { ok: false, error: e }; }
+  const o7 = await getRow(db, req.id); if (o7) { const e = await checkSurgeryPrescription(db, o7); if (e) return { ok: false, error: e }; }
   /* fix6b B6: discharge says why it is refused */
   const o6 = await getRow(db, req.id); if (o6) { const sg = parse(o6.surg, null);
     if (o6.queue === 'surgery') return { ok: false, error: 'این بیمار هنوز در کارتابل جراحی است؛ ترخیص بعد از ثبت جلسه‌ی جراحی ممکن است.' };

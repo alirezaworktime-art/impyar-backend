@@ -15,7 +15,7 @@ async function pdfFull(db, id, role) {
   return r;
 }
 async function get(db, id, role) {
-  const r = await get0(db, id);
+  const r = await readPlanDetails(db, id);
   if (r.ok && role === 'surgery') { r.pays = []; r.refunds = []; r.tok = ''; r.sign = ''; r.link = false; r.total = 0; }
   if (r.ok && role === 'doctor') { r.pays = []; r.refunds = []; r.tok = ''; r.link = false; }
   if (r.ok && (role === 'surgery' || role === 'doctor') && r.data) r.data = hideMoney(r.data, role);
@@ -23,7 +23,7 @@ async function get(db, id, role) {
   if (r.ok && role === 'manager') { if (r.data && r.data.h) { r.data.h.phone = ''; r.data.h.nid = ''; } (r.appts || []).forEach(a => { a.phone = ''; }); r.tok = ''; r.link = false; }
   return r;
 }
-async function get0(db, id) {
+async function readPlanDetails(db, id) {
   const o = await getRow(db, id);
   if (!o) return { ok: false, error: 'این فرم پیدا نشد.' };
   const [t, py, lb, ap] = await db.batch([db.prepare('SELECT id, kind, due, done, doneAt, note, info FROM tasks WHERE plan=? ORDER BY due').bind(o.id),
@@ -31,7 +31,7 @@ async function get0(db, id) {
     db.prepare('SELECT * FROM appts WHERE plan=? ORDER BY day, time').bind(o.id)]);
   const fl = await db.prepare('SELECT id, kind, name, mime, size, thumb, note, at, by FROM files WHERE plan=? AND del=0 ORDER BY at').bind(o.id).all();
   const rf = await db.prepare('SELECT * FROM refunds WHERE plan=? ORDER BY at').bind(o.id).all();
-  await fxInit(db); const fxn = await fxNotes(db, o.id), fxs = fxStage(o, t.results); /* fx1 */
+  await initPatientNotesTable(db); const fxn = await fxNotes(db, o.id), fxs = currentNoteStage(o, t.results); /* fx1 */
   return { ok: true, id: o.id, notes: fxn, ntStage: fxs, refunds: rf.results, data: parse(o.data, {}), status: o.status, jalali: o.jalali, emailStatus: o.emailStatus, emailError: o.emailError, pdfName: o.fileName, edits: Number(o.edits) || 0,
     surg: parse(o.surg, null), surgN: Number(o.surgN) || 0, settle: o.settle || '', queue: o.queue || '', photo: o.photo || '',
     createdAt: o.createdAt || '', updatedAt: o.updatedAt || '', queuedAt: o.queuedAt || '', surgAt: o.surgAt || '', doneAt: o.doneAt || '', total: Number(o.total) || 0, files: fl.results, tasks: t.results,

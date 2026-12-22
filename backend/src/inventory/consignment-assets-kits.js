@@ -1,6 +1,6 @@
-/* ---------- inv3: consignment (امانی), loans out, fixed assets (اموال ثابت), kits, general consumables, brand×size chart ---------- */
+/* ---------- handleConsignmentAssetsKits: consignment (امانی), loans out, fixed assets (اموال ثابت), kits, general consumables, brand×size chart ---------- */
 let INV3_INIT = false;
-async function inv3Init(db) {
+async function initConsignmentAssetTables(db) {
   if (INV3_INIT) return; INV3_INIT = true;
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS inv_asset (id TEXT PRIMARY KEY, no TEXT UNIQUE, cls TEXT, name TEXT, model TEXT, serial TEXT, loc TEXT, buyDay TEXT, price INTEGER, sup TEXT, st TEXT, note TEXT, at TEXT, by TEXT, upd TEXT, act INTEGER DEFAULT 1)`),
@@ -17,8 +17,8 @@ const I3_ASSET_ST = { ok: 'سالم / در حال استفاده', repair: 'در
 const I3_CLS = { g: 'عمومی', s: 'تخصصی' };
 const i3Day = d => isDay(d) ? d : tehranDay();
 const i3Int = v => { const n = parseInt(toEnD(v), 10); return Number.isFinite(n) ? n : 0; };
-async function inv3(db, req, role) {
-  await inv2Init(db); await inv3Init(db);
+async function handleConsignmentAssetsKits(db, req, role) {
+  await initStockTables(db); await initConsignmentAssetTables(db);
   const op = String(req.op || 'list'), write = role === 'inventory';
   if (!INV3_READ[op] && !write) return { ok: false, error: 'این کار فقط با ورود انباردار ممکن است.' };
   const by = tcut(req.by, 60), now = nowIso();
@@ -28,7 +28,7 @@ async function inv3(db, req, role) {
     case 'cin': { // consignment receipt: stock in, owned by the supplier until used (no purchase value)
       const it = await item(req.item); if (!it) return { ok: false, error: 'قلم پیدا نشد.' };
       const n = i3Int(req.n); if (n <= 0 || n > 100000) return { ok: false, error: 'تعداد را درست وارد کنید.' };
-      const sup = req.sup ? await inv2Sup(db, req.sup) : null; if (!sup) return { ok: false, error: 'تأمین‌کننده‌ی امانی را انتخاب کنید.' };
+      const sup = req.sup ? await getStockSupplier(db, req.sup) : null; if (!sup) return { ok: false, error: 'تأمین‌کننده‌ی امانی را انتخاب کنید.' };
       const price = i3Int(req.price), day = i3Day(req.day), id = uuid();
       await db.batch([db.prepare(`INSERT INTO inv_moves (id,item,delta,qty,type,at,by,note,ref,refName,sup,inv,price,cost,val,day,consign) SELECT ?, id, ?, COALESCE(qty,0)+?, 'in', ?, ?, ?, '', '', ?, ?, ?, 0, 0, ?, 1 FROM inv_items WHERE id=?`).bind(id, n, n, now, by, 'امانی · ' + (tcut(req.note, 200) || ''), sup.id, tcut(req.inv, 40) || null, price || null, day, it.id),
         db.prepare('UPDATE inv_items SET qty=COALESCE(qty,0)+?, cq=COALESCE(cq,0)+?, csup=?, upd=?, act=1 WHERE id=?').bind(n, n, sup.id, now, it.id), invBump(db)]);
@@ -37,7 +37,7 @@ async function inv3(db, req, role) {
     case 'cset': { // settle used consigned units with the supplier (the purchase invoice itself is recorded by accounting)
       const it = await item(req.item); if (!it) return { ok: false, error: 'قلم پیدا نشد.' };
       const n = i3Int(req.n); if (n <= 0) return { ok: false, error: 'تعداد را درست وارد کنید.' };
-      const sup = req.sup ? await inv2Sup(db, req.sup) : (it.csup ? await inv2Sup(db, it.csup) : null); if (!sup) return { ok: false, error: 'تأمین‌کننده را انتخاب کنید.' };
+      const sup = req.sup ? await getStockSupplier(db, req.sup) : (it.csup ? await getStockSupplier(db, it.csup) : null); if (!sup) return { ok: false, error: 'تأمین‌کننده را انتخاب کنید.' };
       await db.prepare('INSERT INTO inv_cset (id,item,sup,n,price,day,note,by,at) VALUES (?,?,?,?,?,?,?,?,?)').bind(uuid(), it.id, sup.id, n, i3Int(req.price) || null, i3Day(req.day), tcut(req.note, 200), by, now).run();
       return { ok: true };
     }

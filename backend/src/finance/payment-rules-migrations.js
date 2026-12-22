@@ -1,32 +1,32 @@
 /* ---- fix7d: money across the patient journey (rv4 M1–M7, B1–B5; rv2 A2 = owner R2; rv5 W2; owner R11, R12) ----
-   no wrappers left: the fix7d parts now live in the base definitions — payAdd (core/003-fix5.js; cleanPay0 was not wrapped); refundPay, finInvCalc, finInvSave,
-   finInvVoid, finSync, cashClose, expAdd (finance/021-pros2.js); fx4Refund, fx4PaySet, fx4InvVoid, fx4BalCalc, fx4Bal, fx4Lists, fx4Short (finance/026-fx4.js);
-   arc6PastPay, arc6Sync (archive/036-arc6.js); arc6Save (archive/083-m2.js); settleDone (lab/017-lab7.js); surgSave (surgery/007-pa5.js); surgStop (tasks/018-flow4.js); oc (other-clinics/032-oc1.js).
-   finSync (pays SELECT gets payee; cheque collect voucher goes to the payee's bank account) is in finance/021-pros2.js. */
+   no wrappers left: the fix7d parts now live in the base definitions — payAdd (core/003-fix5.js; cleanPaymentFields was not wrapped); refundPay, finInvCalc, finInvSave,
+   finInvVoid, syncFinanceVouchers, closeCashDay, addExpense (finance/021-pros2.js); createPatientRefund, setPaymentStatus, voidInvoiceWithPayments, calcPatientBalance, getPatientBalance, listDebtorsAndCreditors, paymentShortageForStep (finance/026-fx4.js);
+   saveEarlierPayment, syncPaperFileBalance (archive/036-arc6.js); savePaperFile (archive/083-m2.js); settleDone (lab/017-lab7.js); surgSave (surgery/007-pa5.js); surgStop (tasks/018-flow4.js); handleOtherClinics (other-clinics/032-oc1.js).
+   syncFinanceVouchers (pays SELECT gets payee; cheque collect voucher goes to the payee's bank account) is in finance/021-pros2.js. */
 const FX7_AMT_MSG = 'فقط رقم بنویسید — بدون اعشار، منفی یا حرف (جداکننده‌ی هزارگان مجاز است).';
 /* fix7d M7: an amount is digits only (Persian/Arabic digits and thousand separators accepted); '' / missing is left to the caller */
-function fx7AmtErr(v, label) {
+function amountError(v, label) {
   if (v === undefined || v === null || v === '') return '';
   if (typeof v === 'number') return Number.isInteger(v) && v >= 0 && v <= 1e13 ? '' : 'مبلغ ' + (label || '') + ' درست نیست؛ ' + FX7_AMT_MSG;
   const s = toEnD(String(v)).replace(/[\s,٬،'’‌٬]/g, '');
   if (s === '' || /^\d+$/.test(s)) return '';
   return 'مبلغ «' + tcut(String(v), 30) + '»' + (label ? ' (' + label + ')' : '') + ' درست نیست؛ ' + FX7_AMT_MSG;
 }
-const fx7AmtList = (L, label) => { for (const x of (Array.isArray(L) ? L : [])) { const e = x && typeof x === 'object' ? fx7AmtErr(x.amount, label) : ''; if (e) return e; } return ''; };
+const fx7AmtList = (L, label) => { for (const x of (Array.isArray(L) ? L : [])) { const e = x && typeof x === 'object' ? amountError(x.amount, label) : ''; if (e) return e; } return ''; };
 const FX7_CLOSED = d => 'صندوق ' + (d && d !== tehranDay() ? 'روز ' + ux2J(d) : 'امروز') + ' بسته شده است؛ ثبت دریافت یا استرداد برای این روز فقط با حسابدار ممکن است (حسابدار بعد از ثبت، صندوق را دوباره می‌بندد).';
-async function fx7Closed(db, day) { try { return !!(await db.prepare('SELECT day FROM cash WHERE day=?').bind(day).first()); } catch (e) { return false; } }
+async function isCashDayClosed(db, day) { try { return !!(await db.prepare('SELECT day FROM cash WHERE day=?').bind(day).first()); } catch (e) { return false; } }
 const fx7Ev = (db, plan, kind, title, detail, by, role) => db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), plan, nowIso(), tcut(by, 60), role || '', kind, 'fin', title, tcut(detail, 500));
 
 /* one-time columns + migrations (kv flags) */
 let FX7_INIT = null;
-function fx7Init(db) { if (!FX7_INIT) FX7_INIT = fx7Init0(db).catch(e => { FX7_INIT = null; console.error('fix7d init', e && e.message); }); return FX7_INIT; }
-async function fx7Init0(db) {
+function initPaymentFields(db) { if (!FX7_INIT) FX7_INIT = migratePaymentFields(db).catch(e => { FX7_INIT = null; console.error('fix7d init', e && e.message); }); return FX7_INIT; }
+async function migratePaymentFields(db) {
   for (const c of ['meth', 'acct', 'payee', 'ctype']) { try { await db.prepare(`ALTER TABLE pays ADD COLUMN ${c} TEXT`).run(); } catch (e) { } }
   A6_READY = true;
-  await posInit(db); await fin1Seed(db);
-  const set = await finSet(db), lock = set.lockDay || '';
+  await posInit(db); await seedClinicAccounts(db);
+  const set = await loadFinanceSettings(db), lock = set.lockDay || '';
   if (!(await kvGet(db, 'fix7dBanks'))) { /* M3: a bank account for each cheque payee (the cheque is cashed into that account) */
-    for (const n of FIN1_PAYEE) { const ex = await db.prepare(`SELECT id FROM fin_bank WHERE kind='bank' AND name=?`).bind(n).first(); if (!ex) await finCatSave(db, { t: 'bank', x: { name: n, kind: 'bank' } }); }
+    for (const n of FIN1_PAYEE) { const ex = await db.prepare(`SELECT id FROM fin_bank WHERE kind='bank' AND name=?`).bind(n).first(); if (!ex) await saveFinanceCatalogItem(db, { t: 'bank', x: { name: n, kind: 'bank' } }); }
     await kvSet(db, 'fix7dBanks', nowIso()).run(); }
   if (!(await kvGet(db, 'fix7dXfer'))) { /* M3: earlier card-to-card rows (destination only in pays.bank) → that account's sub-account; closed periods untouched */
     const P = {}; (await db.prepare(`SELECT id, name FROM fin_bank WHERE kind='pos'`).all()).results.forEach(b => { if (!P[b.name]) P[b.name] = b.id; });
@@ -41,11 +41,11 @@ async function fx7Init0(db) {
     await kvSet(db, 'fix7dPayee', nowIso()).run(); FIN_FP = ''; FIN_SYNC_AT = 0; }
   if (!(await kvGet(db, 'fix7dArc'))) { /* M1: paper files whose implied earlier payment ate later payments: recompute from the earlier payments only */
     const ids = (await db.prepare(`SELECT DISTINCT plan FROM pays WHERE plan LIKE 'arc-%' AND kind<>'arc' AND st<>'del'`).all()).results.map(r => r.plan);
-    for (const id of ids) { try { await arc6Sync(db, id); } catch (e) { } }
+    for (const id of ids) { try { await syncPaperFileBalance(db, id); } catch (e) { } }
     await kvSet(db, 'fix7dArc', nowIso()).run(); }
 }
 /* M3: card-to-card destination → the account's own row (FIN1_ACC are seeded as rows of 1104); cheque kind/payee → fields */
-async function fx7MapPay(db, p) {
+async function mapPaymentAccount(db, p) {
   if (!p || typeof p !== 'object') return p;
   const q = Object.assign({}, p);
   if (q.kind === 'card' && !q.pos && FIN1_ACC.includes(q.acct)) { const b = await db.prepare(`SELECT id FROM fin_bank WHERE kind='pos' AND name=? ORDER BY active DESC, rowid LIMIT 1`).bind(q.acct).first();
@@ -55,10 +55,10 @@ async function fx7MapPay(db, p) {
 const fx7PayCols = (db, id, q) => db.prepare(`UPDATE pays SET meth=CASE WHEN ?<>'' THEN ? ELSE meth END, acct=CASE WHEN ?<>'' THEN ? ELSE acct END, payee=CASE WHEN ?<>'' THEN ? ELSE payee END, ctype=CASE WHEN ?<>'' THEN ? ELSE ctype END WHERE id=?`)
   .bind(...[q._xfer ? 'xfer' : '', q._xfer || '', q.kind === 'chq' && FIN1_PAYEE.includes(q.payee) ? q.payee : '', q.kind === 'chq' && FIN1_CT[q.ctype] ? q.ctype : ''].flatMap(v => [v, v]), id);
 /* card-to-card rows written by settleDone / invoices (ids not returned): fields from the note */
-async function fx7FixXfer(db, plan) {
+async function fixCardTransferRows(db, plan) {
   const rows = (await db.prepare(`SELECT id, note FROM pays WHERE plan=? AND kind='card' AND COALESCE(meth,'')='' AND COALESCE(note,'') LIKE 'کارت‌به‌کارت به حساب %'`).bind(plan).all()).results;
   for (const r of rows) { const a = FIN1_ACC.find(n => String(r.note).startsWith('کارت‌به‌کارت به حساب ' + n)); if (a) await db.prepare(`UPDATE pays SET meth='xfer', acct=? WHERE id=?`).bind(a, r.id).run(); }
 }
-async function fx7PosOk(db, pos) { return !!(await db.prepare(`SELECT id FROM fin_bank WHERE id=? AND kind='pos'`).bind(String(pos)).first()); }
+async function isKnownCardReader(db, pos) { return !!(await db.prepare(`SELECT id FROM fin_bank WHERE id=? AND kind='pos'`).bind(String(pos)).first()); }
 
 /* ---- payAdd: amount check (M7), closed cash day (M2), card-to-card / cheque fields (M3) — folded into core/003-fix5.js (step2 batch 13) ---- */

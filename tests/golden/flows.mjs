@@ -45,14 +45,14 @@ const note = msg => ev({ k: 'flow', where, msg });
 // UI helpers: click / fill a visible element (waits up to 6 s); a missing element is recorded, never thrown past the step
 async function click(pg, sel) { await pg.waitForSelector(sel, { state: 'visible', timeout: 6000 }); await pg.click(sel, { timeout: 6000 }); await settle(pg, 250) }
 async function fill(pg, sel, v) { await pg.waitForSelector(sel, { state: 'visible', timeout: 6000 }); await pg.fill(sel, String(v)) }
-// the app's own question sheet (uxAsk, #uxAskSh): wait up to 5 s for it and press the button whose text matches
+// the app's own question sheet (askInDialog, #uxAskSh): wait up to 5 s for it and press the button whose text matches
 async function yes(pg, re) { for (let i = 0; i < 25; i++) { const ok = await pg.evaluate(src => { const s = document.getElementById('uxAskSh'); if (!s || s.hidden) return false; const re = new RegExp(src); const b = [...s.querySelectorAll('button')].find(x => x.offsetParent && re.test(x.textContent)); if (b) { b.click(); return b.textContent.trim() || 'yes' } return false }, re.source); if (ok) { ev({ k: 'ask', where, msg: ok }); await settle(pg); return true } await W(200) } note('no question sheet matching ' + re.source); return false }
 // close whatever sheet a previous step left open
 const tidy = async pg => { await pg.evaluate(() => { try { document.querySelectorAll('.sheet:not([hidden]) [data-close],.sheet:not([hidden]) .x,.sheet:not([hidden]) .shx,#pfSheet:not([hidden]) #pfClose').forEach(b => b.click()); dirty = false } catch (e) { } }).catch(() => { }); await pg.keyboard.press('Escape').catch(() => { }); await W(200) };
 // a question sheet that may or may not come: press its first (confirming) button, record which it was
 async function maybeYes(pg) { await W(500); const t = await pg.evaluate(() => { const s = document.getElementById('uxAskSh'); if (!s || s.hidden) return ''; const b = [...s.querySelectorAll('button')].find(x => x.offsetParent); if (!b) return ''; b.click(); return b.textContent.trim() }); ev({ k: 'ask', where, msg: t || '(no question sheet)' }); if (t) await settle(pg) }
 const nav = async (pg, tile) => { await pg.evaluate(k => { try { dirty = false; goTile(k) } catch (e) { console.error('goTile ' + k + ' ' + e.message) } }, tile); await settle(pg, 600) };
-const file = async (pg, id, tab) => { await pg.evaluate(([id, tab]) => openFile(id, '', tab), [id, tab]); await settle(pg, 600) };
+const file = async (pg, id, tab) => { await pg.evaluate(([id, tab]) => openPatientFile(id, '', tab), [id, tab]); await settle(pg, 600) };
 const money = () => { const one = q => { try { return h.sql(q)[0] } catch (e) { return { err: e.message.slice(0, 60) } } };
   return { pays: one("select count(*) n, coalesce(sum(amount),0) s from pays where st<>'del'"), plans: one('select count(*) n, coalesce(sum(total),0) s from plans'), refunds: one('select count(*) n, coalesce(sum(amount),0) s, coalesce(sum(st=\'paid\'),0) paid from refunds'),
     exp: one('select count(*) n, coalesce(sum(amount),0) s from exp where del=0'), cash: one('select count(*) n, coalesce(sum(counted),0) c from cash'), labs: one('select count(*) n from labs'), moves: one('select count(*) n, coalesce(sum(delta),0) d from inv_moves'),

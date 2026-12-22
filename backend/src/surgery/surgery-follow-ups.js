@@ -2,15 +2,15 @@
 const FX7B_SK = ['surg', 'tooth', 'soft'];
 const fx7bFri = d => (isDay(d) && new Date(d + 'T12:00:00Z').getUTCDay() === 5) ? addDays(1, d) : d;
 /* A3: a prosthesis record without a stage (uncovering recorded before the last session) does not stop the prosthesis start */
-async function fx7bStash(db, o) { const p = o && o.pros ? parse(o.pros, null) : null; if (!o || !o.pros || (p && p.stage)) return null; await db.prepare('UPDATE plans SET pros=NULL WHERE id=?').bind(o.id).run(); return p || {}; }
-async function fx7bUnstash(db, id, stash, ok) {
+async function stashUnstagedProsthesis(db, o) { const p = o && o.pros ? parse(o.pros, null) : null; if (!o || !o.pros || (p && p.stage)) return null; await db.prepare('UPDATE plans SET pros=NULL WHERE id=?').bind(o.id).run(); return p || {}; }
+async function restoreStashedProsthesis(db, id, stash, ok) {
   const o = await getRow(db, id); const p = o && o.pros ? parse(o.pros, null) : null;
   if (ok && p && p.stage) { if (stash.unc) p.unc = Object.assign({}, stash.unc, p.unc || {}); p.log = (Array.isArray(stash.log) ? stash.log : []).concat(p.log || []).slice(-80); await db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(p), id).run(); }
   else if (!p) await db.prepare('UPDATE plans SET pros=? WHERE id=? AND pros IS NULL').bind(JSON.stringify(stash), id).run();
 }
 const FX7B_AK = { uncover: ['uncover', 'آنکاوری ایمپلنت‌ها'], impr: ['impr', 'قالب‌گیری'] };
 /* after a saved session: Friday shift and no months-long delay of merged dates (A6, B1), no duplicate calls (W4), «تعیین انکاوری» (R9) */
-async function fx7bAfterSurg(db, o, req, before) {
+async function updateSurgeryFollowUps(db, o, req, before) {
   const id = o.id, ses = req.session || {}, ops = [], now = nowIso(), pd = parse(o.data, {}) || {}, ph = tcut((pd.h || {}).phone, 30), doc = tcut((pd.h || {}).doc, 80);
   const newTask = (kind, due, info, note, appt) => { const tid = uuid(); ops.push(db.prepare("INSERT INTO tasks (id,plan,name,phone,kind,due,done,doneAt,note,by,created,info) VALUES (?,?,?,?,?,?,0,'',?,'',?,?)").bind(tid, id, o.name, ph, kind, due, note || '', now, tcut(info, 300)));
     if (appt) ops.push(db.prepare('INSERT INTO appts (id,plan,name,phone,day,time,dur,kind,doc,note,st,sms,created,by,task) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(uuid(), id, o.name, ph, due, '', 30, appt[0], doc, appt[1] + (kind === 'uncover' && info ? ' — دندان ' + info : ''), 'set', '', now, 'خودکار', tid)); };
@@ -35,7 +35,7 @@ async function fx7bAfterSurg(db, o, req, before) {
   if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
 }
 /* A8: the prescription must be printed after the last surgery session (not earlier the same day) */
-async function fx7bRxErr(db, o) {
+async function checkSurgeryPrescription(db, o) {
   const sg = parse(o.surg, null) || {}; if (sg.dis || !['surgdone', 'surgpart'].includes(o.queue || '') || !sg.lastDay) return ''; /* m45b */
   if (!((parse(o.data, {}) || {}).h || {}).file || o.settle === 'pending') return '';
   const last = (sg.sessions || []).reduce((m, s) => String(s && s.savedAt || '') > m ? String(s.savedAt) : m, '');
@@ -44,15 +44,15 @@ async function fx7bRxErr(db, o) {
   return '';
 }
 /* A5 / W1: the payment gate asks only for a step that can happen, and its note / «collect» task are written only after the step succeeded */
-function fx7bRefBad(o) { const q = o.queue || ''; return q === 'lost' || q === 'surgery' || (o.status !== 'confirmed' && o.status !== 'modified') || !o.sign || !['', 'done', 'surgdone', 'surgpart'].includes(q); }
-async function fx7bDisBad(db, o) {
+function isSurgeryReferralBlocked(o) { const q = o.queue || ''; return q === 'lost' || q === 'surgery' || (o.status !== 'confirmed' && o.status !== 'modified') || !o.sign || !['', 'done', 'surgdone', 'surgpart'].includes(q); }
+async function isDischargeBlocked(db, o) {
   const sg = parse(o.surg, null), q = o.queue || '';
   if (!sg || !(sg.sessions || []).length || !(q === 'surgdone' || q === 'surgpart') || !sg.lastDay || sg.dis) return true; /* m45b */
   if (!((parse(o.data, {}) || {}).h || {}).file || o.settle === 'pending') return true;
   const rx = await db.prepare('SELECT at FROM rxlog WHERE plan=? ORDER BY at DESC LIMIT 1').bind(o.id).first();
   if (!rx || tehranDay(Date.parse(rx.at)) < sg.lastDay) return true;
-  return !!(await fx7bRxErr(db, o));
+  return !!(await checkSurgeryPrescription(db, o));
 }
-/* step2 batch 11: the fix7b defer layers of fx4Gate / fx4AckLog were folded into finance/026-fx4.js */
+/* step2 batch 11: the fix7b defer layers of checkPaymentGate / logPaymentGateAck were folded into finance/026-fx4.js */
 /* handle: the fix7b ack layer was folded into core/022-xl3.js */
-/* queue0: the R10 layer was folded into core/001-core2.js */
+/* buildRoleQueue: the R10 layer was folded into core/001-core2.js */

@@ -1,7 +1,7 @@
 /* ---- fix7c: prosthesis and lab flow (journey review 2026-11-04: rv3 A1–A9, B1–B4; walker W7–W9; owner R6, R7) ----
-   no wrappers left: labNew, labSet (core/003-fix5.js), fx4Gate (finance/026-fx4.js) and handle (core/022-xl3.js) hold the fix7c parts. lab6 and l5AutoInv were folded into lab/016 and lab/015 in step2 batch 4;
-   prosSess, prosAct0, prosMap, prosSet, p5AfterSurg, pr2ApptDone, patientView and prosList into their base definitions in step2 batch 5;
-   fx5Tidy (tasks/027), apptSave (core/003) and apptSet (surgery/007) in step2 batch 6. The lab order purpose «tmp» (temporary) was folded into PR2_FOR (finance/021-pros2.js). */
+   no wrappers left: labNew, labSet (core/003-fix5.js), checkPaymentGate (finance/026-fx4.js) and handle (core/022-xl3.js) hold the fix7c parts. runLabBillingOps and makeAutoLabInvoice were folded into lab/016 and lab/015 in step2 batch 4;
+   prosSess, prosActWithRules, saveProsthesisToothMap, prosSet, closeReimplantedFailures, advanceProsthesisAfterAppt, patientView and prosList into their base definitions in step2 batch 5;
+   tidyFollowUpTasks (tasks/027), apptSave (core/003) and apptSet (surgery/007) in step2 batch 6. The lab order purpose «tmp» (temporary) was folded into PR2_FOR (finance/021-pros2.js). */
 const F7C_EARLY = ['tmpx', 'tmpd'];
 const F7C_FOR = { fix: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], tmp1: ['tryin', 'rabt', 'frame', 'deliv', 'abut'], aox: ['jig', 'frame', 'tryin', 'deliv'], ovd: ['bite', 'tryin', 'deliv'] };
 const F7C_FL = { tryin: 'رزین پیچ‌شونده', rabt: 'رزین اباتمنت', deliv: 'کار نهایی', abut: 'اباتمنت', frame: 'فریم', jig: 'جیگ', bite: 'موم و بایت', tmp: 'پروتز موقت' };
@@ -10,13 +10,13 @@ const F7C_CLIN = ['ok', 'redo', 'fail'];
 const F7C_LOSTN = 'انصراف بیمار (فقط پروتز)';
 const F7C_OPEN = "st IN ('new','recv','making','redo')";
 /* W8: a prosthesis case only after surgery, for a prosthesis-only patient, or for a paper file */
-function f7cCanPros(o) {
+function canStartProsthesis(o) {
   if (!o) return false; if (Number(o.surgN) > 0) return true;
   const sg = parse(o.surg, null) || {}; if ((sg.sessions || []).some(s => s && Object.keys(s.imp || {}).length)) return true;
   const d = parse(o.data, {}) || {}, h = d.h || {}; return !!(h.pOnly || h.arc || d.arc);
 }
 /* A2 / A6 / W9: which lab work an order may be for, at this stage of this path */
-function f7cForErr(pr, f) {
+function checkLabOrderPurpose(pr, f) {
   const t = pr2Type(pr), st = pr.stage || '';
   if (f === 'tmp') return F7C_EARLY.includes(st) ? '' : '«پروتز موقت» فقط قبل از تحویل موقت (بعد از جراحی با بارگذاری فوری) سفارش داده می‌شود.';
   if (st === 'tmpx') return 'برای All-on-X اول پروتز موقت تحویل می‌شود؛ الان فقط سفارش «پروتز موقت» ممکن است.';
@@ -25,7 +25,7 @@ function f7cForErr(pr, f) {
   return '';
 }
 /* B4: the order of a prosthesis session is checked before anything is written */
-function f7cOrderErr(pr, ord, asImpr) {
+function checkProsthesisLabOrder(pr, ord, asImpr) {
   /* m47a: an order sent from a prosthesis session (order.m47): teeth and the base-pontic map are not required; only the route rules */
   const m47 = !!(ord && ord.m47);
   const d = cleanOrder(ord);
@@ -36,10 +36,10 @@ function f7cOrderErr(pr, ord, asImpr) {
     if (d.teeth.some(k => !K.includes(k))) return 'دندان‌های سفارش باید از پایه‌ها و پونتیک‌های تعیین‌شده باشند.';
   }
   const p = asImpr && ['heal', 'tmpd'].includes(pr.stage) && d.for !== 'tmp' ? Object.assign({}, pr, { stage: 'impr' }) : pr;
-  return f7cForErr(p, d.for);
+  return checkLabOrderPurpose(p, d.for);
 }
 /* A2: the temporary was delivered → its order closes, the «ready» task closes */
-async function f7cTmpClose(db, plan, by) {
+async function closeTemporaryLabOrders(db, plan, by) {
   const L = (await db.prepare(`SELECT id, log FROM labs WHERE plan=? AND st NOT IN ('done','cancel') AND json_extract(data,'$.for')='tmp'`).bind(plan).all()).results, now = nowIso();
   const ops = L.map(l => { const lg = parse(l.log, []) || []; lg.push({ st: 'done', at: now, by: tcut(by, 60), note: 'پروتز موقت تحویل بیمار شد', lab: 0 }); return db.prepare(`UPDATE labs SET st='done', upd=?, log=? WHERE id=?`).bind(now, JSON.stringify(lg.slice(-80)), l.id); });
   ops.push(db.prepare(`UPDATE tasks SET done=1, doneAt=?, note=? WHERE plan=? AND done=0 AND kind='labready' AND info LIKE '%|tmpx'`).bind(now, 'پروتز موقت تحویل شد', plan));
@@ -47,7 +47,7 @@ async function f7cTmpClose(db, plan, by) {
 }
 
 /* R7: delivery when no lab order was ever placed asks first («F7NOLAB|…»; «noLabAck» continues) */
-async function f7cNoLabAsk(db, req) {
+async function askDeliveryWithoutLabOrder(db, req) {
   const a = req.action; let plan = '';
   if (a === 'apptSet') { if (req.st !== 'done' || req.sms) return null; const ap = await db.prepare('SELECT plan, kind FROM appts WHERE id=?').bind(String(req.aid || '')).first(); if (!ap || ap.kind !== 'deliv' || !ap.plan) return null; plan = ap.plan; }
   else if (a === 'prosSess') { if (req.work !== 'deliv') return null; plan = String(req.id || ''); }
@@ -59,13 +59,13 @@ async function f7cNoLabAsk(db, req) {
   if (n && n.n > 0) return null;
   return { ok: false, error: 'F7NOLAB|برای این بیمار هیچ سفارش لابراتواری ثبت نشده است. پروتز واقعاً تحویل بیمار شد؟ با «بله» مرحله‌ی پروتز «تحویل شد» می‌شود و چکاپ دوره‌ای شروع می‌شود.' };
 }
-/* step2 batch 11: the fix7c no-lab layer of fx4Gate was folded into finance/026-fx4.js */
+/* step2 batch 11: the fix7c no-lab layer of checkPaymentGate was folded into finance/026-fx4.js */
 
 /* W7: a prosthesis-only patient who left before any prosthesis work — tasks close, the case leaves the prosthesis lists; back again → reopened */
 /* a lost prosthesis-only patient (not delivered) — also when fix7a has paused the case on «انصراف» */
 const F7C_DEAD = `queue='lost' AND pros IS NOT NULL AND json_valid(pros) AND (json_extract(pros,'$.pOnly')=1 OR (json_valid(data) AND json_extract(data,'$.h.pOnly')=1)) AND COALESCE(json_extract(pros,'$.stage'),'')<>'done'`;
 const F7C_A7N = 'انصراف بیمار «فقط پروتز»';
-async function f7cLostSync(db, id) {
+async function syncLostProsthesisPatient(db, id) {
   const o = await getRow(db, id); if (!o) return; const pr = parse(o.pros, null); if (!pr || !(pr.pOnly || ((parse(o.data, {}) || {}).h || {}).pOnly)) return;
   const dead = await db.prepare(`SELECT id FROM plans WHERE id=? AND ${F7C_DEAD}`).bind(id).first(), now = nowIso(), td = tehranDay(), ops = [];
   if (dead) {

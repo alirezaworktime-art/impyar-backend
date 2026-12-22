@@ -1,7 +1,7 @@
 /* ---- personal accounts (manager) and the change log ---- */
 const USER_ROLES = ['doctor', 'consultant', 'staff', 'surgery', 'lab', 'inventory', 'manager', 'accountant'];
 async function userList(db) {
-  /* m42 */ await m42Init(db);
+  /* m42 */ await initUserRolesColumn(db);
   const { results } = await db.prepare('SELECT id, name, role, active, created, upd, by, lab, CASE WHEN ph IS NOT NULL AND ph<>\'\' THEN 1 ELSE 0 END hp FROM users ORDER BY active DESC, role, name').all();
   const r = { ok: true, items: results };
   /* m42: each row carries all its roles */
@@ -10,7 +10,7 @@ async function userList(db) {
 }
 async function userSave(db, req) {
   /* m42: one person may hold several roles (u.roles); the main role is lab when lab is among them */
-  await m42Init(db); const u = (req && req.u) || {}; let roles = null;
+  await initUserRolesColumn(db); const u = (req && req.u) || {}; let roles = null;
   if (Array.isArray(u.roles)) { roles = [...new Set(u.roles.filter(x => USER_ROLES.includes(x)))]; if (!roles.length) return { ok: false, error: 'دست‌کم یک نقش انتخاب کنید.' };
     u.role = roles.includes('lab') ? 'lab' : roles[0]; }
   const r = await userSaveCore(db, req);
@@ -34,12 +34,12 @@ async function userSaveCore(db, req) {
   let ph = old ? old.ph : '', pk = old ? old.pk || '' : '';
   if (pw) {
     if (pw.length < 8) return { ok: false, error: 'رمز باید دست‌کم ۸ حرف یا رقم باشد.' };
-    const clash = await p7Clash(db, pw, '', old ? old.id : '', false);
-    ph = await p7Hash(pw); pk = await p7Tag(pw);
+    const clash = await findPasswordClash(db, pw, '', old ? old.id : '', false);
+    ph = await hashPassword(pw); pk = await p7Tag(pw);
     if (clash) return { ok: false, error: 'این رمز قابل استفاده نیست؛ رمز دیگری انتخاب کنید.' };
   }
   const active = u.active === false || u.active === 0 ? 0 : 1, by = tcut(req.by, 60);
-  let labj = old ? old.lab || null : null; if (role === 'lab' && u.lab && typeof u.lab === 'object') { const LD = await l2Defs(db), dep = new Set(LD.depts.map(d => d.id)); labj = JSON.stringify({ depts: (Array.isArray(u.lab.depts) ? u.lab.depts : []).map(Number).filter(x => dep.has(x)).slice(0, 120), sup: u.lab.sup ? 1 : 0, recep: u.lab.recep ? 1 : 0, designer: u.lab.designer ? 1 : 0 }); }
+  let labj = old ? old.lab || null : null; if (role === 'lab' && u.lab && typeof u.lab === 'object') { const LD = await loadLabDefinitions(db), dep = new Set(LD.depts.map(d => d.id)); labj = JSON.stringify({ depts: (Array.isArray(u.lab.depts) ? u.lab.depts : []).map(Number).filter(x => dep.has(x)).slice(0, 120), sup: u.lab.sup ? 1 : 0, recep: u.lab.recep ? 1 : 0, designer: u.lab.designer ? 1 : 0 }); }
   if (active && !ph) return { ok: false, error: 'برای فعال کردن این حساب اول رمز بگذارید.' };
   if (old) await db.prepare('UPDATE users SET name=?, role=?, ph=?, pk=?, active=?, upd=?, by=?, lab=? WHERE id=?').bind(name, role, ph, pk || null, active, now, by, labj, old.id).run();
   else await db.prepare('INSERT INTO users (id,name,role,ph,pk,active,created,upd,by,lab) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(uuid(), name, role, ph, pk, active, now, now, by, labj).run();

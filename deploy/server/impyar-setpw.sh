@@ -2,7 +2,7 @@
 # impyar-setpw.sh imp-<clinic> : the OWNER types the role passwords of one IMPYar clinic instance (hidden; never shown, never
 # stored in clear, never in a command line or a log). Installed by setup-clinic.sh as /opt/clinics/tools/impyar-setpw.sh and
 # started by the owner's .bat (Desktop\Clinics\_tools), e.g.  ssh -t ... "bash /opt/clinics/tools/impyar-setpw.sh imp-taj"
-# Stored like the app itself does (security/020-sec7a.js p7Hash): kv 'pw:<role>' = p2$100000$<salt>$<PBKDF2-SHA256>.
+# Stored like the app itself does (security/password-login.js hashPassword): kv 'pw:<role>' = p2$100000$<salt>$<PBKDF2-SHA256>.
 # مدیر، منشی، پزشک، مشاور: required (Enter keeps the one already set). دستیار جراحی، انباردار، لابراتوار: Enter = skip.
 # Every password: at least 8 characters and different from the others (as the app's settings page asks).
 # Only this instance's database is written; the service is restarted so the app forgets its password cache.

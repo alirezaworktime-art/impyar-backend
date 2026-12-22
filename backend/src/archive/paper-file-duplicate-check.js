@@ -1,6 +1,6 @@
 /* ---------- m51a (owner, 2026-11-18): paper files («پرونده‌ی جا مانده») — the page asks while the file number / national id is typed whether another file already has it.
-   Action m51Dup {id, file, nid} → { file: {id, name} | null, nid: [{id, name, f}] }. Read only; reception and the consultant. ---------- */
-async function m51Dup(db, req, role) {
+   Action findDuplicatePaperFile {id, file, nid} → { file: {id, name} | null, nid: [{id, name, f}] }. Read only; reception and the consultant. ---------- */
+async function findDuplicatePaperFile(db, req, role) {
   if (!['staff', 'consultant'].includes(role)) return { ok: false, error: 'این کار با منشی یا مشاور است.' };
   const id = String(req.id || ''), file = tcut(toEnD(String(req.file == null ? '' : req.file)).trim(), 20), nid = toEnD(String(req.nid == null ? '' : req.nid)).replace(/[^\d]/g, '');
   const out = { ok: true, file: null, nid: [] };
@@ -11,4 +11,4 @@ async function m51Dup(db, req, role) {
     out.nid = (q.results || []).map(r => ({ id: r.id, name: r.name || '', f: r.f == null ? '' : String(r.f) })); }
   return out;
 }
-/* arc6Route: the m51a layer was folded into archive/036-arc6.js */
+/* routeEarlyActions: the m51a layer was folded into archive/036-arc6.js */

@@ -1,10 +1,10 @@
 /* ---- m1 (owner 2026-11-10): one «مالی» page for the manager and the accountant — four reports for a period: receipts, patient debts, doctors' shares, expenses & profit (profit = receipts − doctors' shares − expenses − cost of consumed implants/material). */
-function m1Day(v, d) { return isDay(v) ? v : d; }
+function dayOrDefault(v, d) { return isDay(v) ? v : d; }
 /* paper-file (archive) treatment lines → service names of the fee table; the doctor of each line is the performer */
 const M1_ARC = { gbr1: 'GBR 1', gbr2: 'GBR 2', gbr3: 'GBR 2', sino1: 'سینوس باز 1', sino2: 'سینوس باز 2', sinc1: 'سینوس بسته', sinc2: 'سینوس بسته', alv1: 'آلوئولوپلاستی', alv2: 'آلوئولوپلاستی2', alv3: 'آلوئولوپلاستی2', hard1: 'نسج سخت 1', hard2: 'نسج سخت 2', hard3: 'نسج سخت 2', tn1: 'دندان نهفته', tn2: 'دندان نهفته', tn3: 'دندان نهفته', pon: 'پوینتیک', unc: 'آنکاوری', fgg: 'FGG', heal: 'بستن هیلینگ', crw: 'هزینه روکش', vip: 'GBR 1', sub: 'هزینه جراحی کره ای', heal2: 'بستن هیلینگ' /* m22 */ };
 const M1_ARC_NM = { ext: 'EXT IMPLANT', aox: 'All on X', ovd: 'اوردنچر', ram: 'پیوند استخوان بلاک راموس', cbct: 'CT scan', anes: 'زمان بیهوشی', tmp: 'روکش موقت', sgd: 'سرجیکال گاید', esx: 'روکش موقت Essix', dnt: 'روکش موقت دنچر' /* m43d */ };
 const M1_BR = { ko: 'هزینه جراحی کره ای', ir: 'هزینه جراحی ایرانی' /* m43c */, it: 'هزینه جراحی ایتالیایی', sw: 'هزینه جراحی سویسی', rt: 'هزینه جراحی رووت' /* m22 */ };
-function m1ArcSvcs(l) { // → [[service name, qty], …]
+function archiveLineServices(l) { // → [[service name, qty], …]
   /* m22, owner 2026-11-13: (2) «تحویل مجدد روکش نهایی» (deliv2) counts as a delivery «مجدد» */
   if (l && l.k === 'pros' && l.ty === 'deliv2') l = Object.assign({}, l, { ty: 'deliv', redo: 1 });
   const n = Math.max(1, Number(l.n) || (Array.isArray(l.teeth) ? l.teeth.length : 0) || 1);
@@ -19,10 +19,10 @@ function m1ArcSvcs(l) { // → [[service name, qty], …]
   if (M1_ARC_NM[l.k]) return [[M1_ARC_NM[l.k], n]];
   return l.k === 'oth' && l.txt ? [[String(l.txt), n]] : [];
 }
-async function m1Rep0(db, req, role) {
+async function getFinanceReportBase(db, req, role) {
   if (role !== 'manager' && role !== 'accountant') return { ok: false, error: 'این گزارش برای مدیر و حسابدار است.' };
   await finInit(db);
-  const td = tehranDay(), to = m1Day(req.to, td), from = m1Day(req.from, addDays(-29, to)); if (from > to) return { ok: false, error: 'تاریخ «از» بعد از «تا» است.' };
+  const td = tehranDay(), to = dayOrDefault(req.to, td), from = dayOrDefault(req.from, addDays(-29, to)); if (from > to) return { ok: false, error: 'تاریخ «از» بعد از «تا» است.' };
   const a = tehStart(from), b = tehStart(addDays(1, to));
   const [py, iv, ex, rf, mv, sv, pe, fe] = await db.batch([
     db.prepare(`SELECT p.* FROM pays p WHERE p.st<>'del' AND ((p.kind<>'chq' AND p.at>=? AND p.at<?) OR (p.kind='chq' AND p.due>=? AND p.due<=?)) ORDER BY p.at`).bind(a, b, from, to),
@@ -40,7 +40,7 @@ async function m1Rep0(db, req, role) {
     else continue;
     if (rcv.rows.length < 3000) rcv.rows.push({ day: p.kind === 'chq' ? p.due : tehranDay(p.at), name: role === 'manager' ? p.name : p.name, kind: p.kind, st: p.st, amount: v, no: p.no || '', bank: p.bank || p.payee || '', by: p.by || '' }); }
   // 2) debts (today, not period-bound)
-  const { debt } = await fx4Lists(db, role); const dsum = debt.reduce((s, d) => s + d.rest, 0);
+  const { debt } = await listDebtorsAndCreditors(db, role); const dsum = debt.reduce((s, d) => s + d.rest, 0);
   // 3) doctors' shares — invoice lines; a line without a doctor falls back to the file's doctor × the tariff
   const S = {}, P = {}, PN = {}, F = {}; sv.results.forEach(s => S[s.id] = s); pe.results.forEach(p => { P[p.id] = p; if (p.kind !== 'clinic') PN[normN(p.name)] = p; }); fe.results.forEach(f => F[f.svc + '|' + f.payee] = Number(f.amount) || 0);
   const docs = { total: 0, by: {}, rows: [], unmatched: 0, zero: 0 };
@@ -58,7 +58,7 @@ async function m1Rep0(db, req, role) {
   for (const o of ar.results) { const d = parse(o.data, {}) || {}, a2 = d.arc || {}; if (!a2.v6 || !Array.isArray(a2.lines)) continue;
     for (const l of a2.lines) { if (!l || !isDay(l.day) || l.day < from || l.day > to) continue; const kk = l.k + (l.ty ? ':' + l.ty : '');
       if (SKIP[l.k]) { skip[kk] = (skip[kk] || 0) + 1; continue; }
-      if (M2_AX[l.k] && a2.only === 'i') continue; const SV = m1ArcSvcs(l); if (!SV.length) { skip[kk] = (skip[kk] || 0) + 1; continue; }
+      if (M2_AX[l.k] && a2.only === 'i') continue; const SV = archiveLineServices(l); if (!SV.length) { skip[kk] = (skip[kk] || 0) + 1; continue; }
       for (const [name, q] of SV) { const svc = svByName(name); if (!svc) { skip[name] = (skip[name] || 0) + 1; continue; }
         let fee = 0, who = tcut(l.doc, 80), note = 'پرونده‌ی کاغذی'; const p = payeeLoose(l.doc);
         if (svc.rule === 'clinic' && name !== 'بستن هیلینگ') note += ' — خدمت کلینیک';

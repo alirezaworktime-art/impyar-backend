@@ -5,7 +5,7 @@ const INV2_PRICE = { inventory: 1, manager: 1, accountant: 1 };
 const INV2_REV = { manager: 1, accountant: 1 };
 const INV2_GRP = ['fix', 'hc', 'mem', 'graft', 'sut', 'oth'];
 const I2_TOOTH = /^(UR|UL|LR|LL)[1-8]$/;
-async function inv2Init(db) {
+async function initStockTables(db) {
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS inv_sup (id TEXT PRIMARY KEY, name TEXT, phone TEXT, note TEXT, act INTEGER DEFAULT 1, at TEXT)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS inv_cnt (id TEXT PRIMARY KEY, at TEXT, day TEXT, by TEXT, note TEXT, lines TEXT)`),
@@ -15,10 +15,10 @@ async function inv2Init(db) {
   for (const c of ['sup TEXT', 'inv TEXT', 'price INTEGER', 'cost REAL', 'val INTEGER', 'day TEXT', 'cid TEXT', 'po TEXT']) { try { await db.prepare('ALTER TABLE inv_moves ADD COLUMN ' + c).run(); } catch (e) { } }
   for (const c of ['avg REAL', 'val INTEGER']) { try { await db.prepare('ALTER TABLE inv_items ADD COLUMN ' + c).run(); } catch (e) { } }
   try { await db.batch([db.prepare('CREATE INDEX IF NOT EXISTS inv_moves_day ON inv_moves(day)'), db.prepare('CREATE INDEX IF NOT EXISTS inv_moves_item ON inv_moves(item, day)'), db.prepare('CREATE INDEX IF NOT EXISTS inv_po_line_po ON inv_po_line(po)')]); } catch (e) { }
-  if (!(await kvGet(db, 'inv2day'))) { await inv2Fill(db); await kvSet(db, 'inv2day', nowIso()).run(); }
+  if (!(await kvGet(db, 'inv2day'))) { await fillStockMoveDays(db); await kvSet(db, 'inv2day', nowIso()).run(); }
 }
 // business day (Tehran) for rows written before inv2 or restored from an older backup
-async function inv2Fill(db) {
+async function fillStockMoveDays(db) {
   for (let k = 0; k < 400; k++) {
     const r = (await db.prepare(`SELECT id, at FROM inv_moves WHERE day IS NULL OR day='' LIMIT 500`).all()).results;
     if (!r.length) return;
@@ -26,12 +26,12 @@ async function inv2Fill(db) {
   }
 }
 const i2Int = (v, max = 1e12) => { if (v === null || v === undefined || v === '') return null; const n = Math.round(Number(toEnD(v).replace(/[,٬،\s]/g, ''))); return Number.isFinite(n) && n >= 0 && n <= max ? n : NaN; };
-function inv2Grp(i) {
+function stockItemGroup(i) {
   if (!i) return 'oth'; if (i.kind === 'fix') return 'fix'; if (i.kind === 'heal' || i.kind === 'cover') return 'hc';
   const n = nrm(i.name);
   if (/ممبران|membrane|تگ|tag|pin/.test(n)) return 'mem'; if (/استخوان|graft|bone|بون|cgf|prf/.test(n)) return 'graft'; if (/بخیه|suture|نخ/.test(n)) return 'sut'; return 'oth';
 }
-async function inv2FcMap(db) { const M = {}; try { (await db.prepare('SELECT k, cost FROM fin_cost').all()).results.forEach(r => { M[r.k] = Number(r.cost) || 0; }); } catch (e) { } return M; }
+async function loadStockItemCosts(db) { const M = {}; try { (await db.prepare('SELECT k, cost FROM fin_cost').all()).results.forEach(r => { M[r.k] = Number(r.cost) || 0; }); } catch (e) { } return M; }
 const inv2Fc = (FC, i) => (i ? (FC[i.kind + ':' + i.b] || FC[i.kind] || 0) : 0);
 // issue / adjustment: unit cost = moving average at that moment; the move that empties the item takes the whole remaining value
 function invMoveOps(db, item, delta, type, by, note, ref, refName, x) {
@@ -41,7 +41,7 @@ function invMoveOps(db, item, delta, type, by, note, ref, refName, x) {
     db.prepare('UPDATE inv_items SET qty=COALESCE(qty,0)+?, cq=CASE WHEN ?<0 THEN MAX(0, COALESCE(cq,0)+?) ELSE COALESCE(cq,0) END, val=COALESCE(val,0)+COALESCE((SELECT val FROM inv_moves WHERE id=?),0), upd=?, act=1 WHERE id=?').bind(delta, delta, delta, id, at, item)];
 }
 // receipt line: moving weighted average (qty_before ≤ 0 → avg = price); S carries the item state across the lines of one invoice
-function inv2InOps(db, S, it, n, price, FC, x) {
+function stockReceiptOps(db, S, it, n, price, FC, x) {
   const s = S[it.id] || (S[it.id] = { q: (Number(it.qty) || 0) - (Number(it.cq) || 0), v: Number(it.val) || 0, st: Number(it.val) || 0, a: it.avg === null || it.avg === undefined ? null : Number(it.avg) }); /* sec8 X2: owned units only */
   const ops = [], at = nowIso(), day = x.day || tehranDay(), ins = (id, d, type, cost, val, pr, note) => db.prepare('INSERT INTO inv_moves (id,item,delta,qty,type,at,by,note,ref,refName,sup,inv,price,cost,val,day,cid,po) VALUES (?,?,?,(SELECT qty FROM inv_items WHERE id=?),?,?,?,?,\'\',\'\',?,?,?,?,?,?,NULL,?)')
     .bind(id, it.id, d, it.id, type, at, tcut(x.by, 60), tcut(note, 300), x.sup || null, x.inv || null, pr, cost, val, day, x.po || null);
@@ -59,5 +59,5 @@ function inv2InOps(db, S, it, n, price, FC, x) {
   ops.push(ins(uuid(), n, 'in', cost, val, price, x.note));
   return ops;
 }
-function inv2Day(v) { const td = tehranDay(); if (!v) return td; if (!isDay(v) || v > td || v < addDays(-30)) return ''; return v; }
-async function inv2Sup(db, id) { if (!id) return null; return db.prepare('SELECT * FROM inv_sup WHERE id=?').bind(tcut(id, 60)).first(); }
+function checkStockReceiptDay(v) { const td = tehranDay(); if (!v) return td; if (!isDay(v) || v > td || v < addDays(-30)) return ''; return v; }
+async function getStockSupplier(db, id) { if (!id) return null; return db.prepare('SELECT * FROM inv_sup WHERE id=?').bind(tcut(id, 60)).first(); }

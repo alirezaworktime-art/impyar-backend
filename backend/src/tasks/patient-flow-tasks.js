@@ -9,7 +9,7 @@
 const M53_MOVED = 'خودکار: بیمار از این مرحله گذشت', M53_PROS = 'خودکار: بیمار به مرحله‌ی پروتز رسید', M53_OLD = 'خودکار: سررسید خیلی گذشته بود';
 const M53_WHY = { waiting: 'منتظر پزشک مانده', reviewing: 'پزشک پرونده را باز کرده ولی طرح را نفرستاده', consult: 'منتظر مشاور مانده', consulting: 'نزد مشاور مانده؛ ثبت نهایی یا «تصمیم نگرفت» نخورده', surgery: 'جلسه‌ی جراحی ثبت نشده' };
 let M53_T = 0;
-async function m53Tick(db) {
+async function refreshPatientFlowTasks(db) {
   const td = tehranDay(), cut = new Date(td + 'T00:00:00+03:30').toISOString(), now = nowIso(), wk = new Date(Date.parse(cut) - 7 * 864e5).toISOString();
   let ch = 0; const run = async st => { const r = await st.run(); ch += (r && r.meta && r.meta.changes) || 0; };
   const Q = (await db.prepare(`SELECT id, name, data, queue FROM plans WHERE (queue IN ('waiting','reviewing') AND COALESCE(queuedAt,'')<>'' AND queuedAt<?) OR (queue IN ('consult','consulting') AND COALESCE(NULLIF(consultAt,''),queuedAt,'')<>'' AND COALESCE(NULLIF(consultAt,''),queuedAt)<?) OR (queue='surgery' AND COALESCE(surgAt,'')<>'' AND surgAt<?) LIMIT 300`).bind(cut, cut, cut).all()).results;
@@ -47,15 +47,15 @@ async function m53Tick(db) {
   if (ch) await db.batch([bump(db)]);
   }
 }
-/* queue0: the m53a tick layer was folded into core/001-core2.js */
+/* buildRoleQueue: the m53a tick layer was folded into core/001-core2.js */
 /* (3) */
 const m53Teeth = (a, b) => [...new Set(String(a || '').split(',').concat(String(b || '').split(',')).filter(Boolean))].join(',');
-async function m53Hold(db, id) {
+async function holdImpressionTask(db, id) {
   const t = await db.prepare(`SELECT id, due, info FROM tasks WHERE plan=? AND kind='impr' AND done=0`).bind(id).first(); if (!t) return;
   const k = parse(await kvGet(db, 'm53impr:' + id), null) || {}, due = k.due && k.due > t.due ? k.due : t.due;
   await db.batch([kvSet(db, 'm53impr:' + id, JSON.stringify({ due, info: m53Teeth(k.info, t.info) })), db.prepare(`UPDATE appts SET st='cancel' WHERE task=? AND st='set'`).bind(t.id), db.prepare('DELETE FROM tasks WHERE id=?').bind(t.id), bump(db)]);
 }
-async function m53Release(db, id) {
+async function releaseImpressionTask(db, id) {
   const k = parse(await kvGet(db, 'm53impr:' + id), null); if (!k || !k.due) return;
   const o = await getRow(db, id), ops = [db.prepare('DELETE FROM kv WHERE k=?').bind('m53impr:' + id)];
   const t = await db.prepare(`SELECT id, due, info FROM tasks WHERE plan=? AND kind='impr' AND done=0`).bind(id).first();
@@ -66,7 +66,7 @@ async function m53Release(db, id) {
   ops.push(bump(db)); await db.batch(ops);
 }
 /* (4) + (5) */
-async function m53Pros(db, id) {
+async function updateTasksOnProsthesisStart(db, id) {
   const o = await getRow(db, id); if (!o) return; const sg = parse(o.surg, null), ops = [];
   const open = await db.prepare(`SELECT COUNT(*) c FROM tasks WHERE plan=? AND done=0 AND kind IN ('numb','week','suture')`).bind(id).first();
   if (open && Number(open.c) > 0) ops.push(closeTasks(db, id, ['numb', 'week', 'suture'], M53_PROS), db.prepare(`UPDATE appts SET st='cancel' WHERE plan=? AND st='set' AND kind='suture' AND task IN (SELECT id FROM tasks WHERE plan=? AND kind='suture')`).bind(id, id));

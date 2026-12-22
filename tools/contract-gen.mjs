@@ -13,13 +13,13 @@
 // What it reads
 //  - backend/src/<feature>/*.js in backend/parts.json order (one script scope; a later part may re-assign a function).
 //    Top-level constructs are found by column-0 lines: `function N(`, `{ const _x = N; N = ...` and `N = (orig => ...`
-//    (wrappers), `const N = ...`. The routers are handle, arc6Route and finHandle (+ all their wrappers). The order a
-//    request meets them: handle wrappers (latest part first) → handle up to the arc6Route call (pre-login actions, login,
-//    role gates) → arc6Route wrappers (latest first) → arc6Route → the rest of handle (switch) → finHandle wrappers → finHandle.
+//    (wrappers), `const N = ...`. The routers are handle, routeEarlyActions and finHandle (+ all their wrappers). The order a
+//    request meets them: handle wrappers (latest part first) → handle up to the routeEarlyActions call (pre-login actions, login,
+//    role gates) → routeEarlyActions wrappers (latest first) → routeEarlyActions → the rest of handle (switch) → finHandle wrappers → finHandle.
 //    Two layouts are read the same way. Old: the base is `function N` and the wrappers are re-assignments. Folded (the
 //    wrappers merged into one definition): `function N` calls `NCore(..)` / `NCore.apply(this, arguments)`; then N is
 //    the wrapper layer, NCore the base, and inside NCore the lines above an indented `/* <x> base` comment are wrapper
-//    layers too (arc6RouteCore). A call `F.apply(this, arguments)` / `F.call(..)` counts as a call of F with the
+//    layers too (routeEarlyActionsCore). A call `F.apply(this, arguments)` / `F.call(..)` counts as a call of F with the
 //    caller's own arguments (req included). Action maps: `const M = { k: v }` / `Object.assign(M, {..})` / `M.k = v`
 //    / `delete M.k`, /* comments */ left out of the values.
 //    Every place an action name is compared (req.action / a === 'x', [..].includes(a), case 'x':) is a "site":
@@ -96,7 +96,7 @@ function opsIn(lines, c) { const out = []; let sw = false; // [[op, lineIndexInF
   return out; }
 
 // ---------------------------------------------------------------- routers and sites
-const ROUTERS = ['handle', 'arc6Route', 'finHandle'];
+const ROUTERS = ['handle', 'routeEarlyActions', 'finHandle'];
 const defOf = n => (FN[n] || []).find(c => c.kind === 'fn'), wrapsOf = n => (FN[n] || []).filter(c => c.kind === 'wrap').sort((a, b) => b.pi - a.pi || b.start - a.start);
 for (const n of ROUTERS) if (!defOf(n)) { console.error('contract-gen: router ' + n + ' not found'); process.exit(2); }
 // folded layout: a router N whose body calls NCore(...) / NCore.apply(...) is the outer layer (= its old wrappers) and
@@ -107,9 +107,9 @@ function layers(n) { const d = defOf(n), core = coreOf(n), W = wrapsOf(n).map(c 
   if (!core) return { W, base: [[d, d.start, d.end, n]], B: d };
   const k = body(core).findIndex((l, j) => j > 0 && /^\s+\/\*\s*[\w$]+ base\b/.test(l)), b = k > 0 ? core.start + k : core.start;
   return { W: [[d, d.start, d.end, n + '-wrapper'], ...(b > core.start ? [[core, core.start, b - 1, n + '-wrapper']] : []), ...W], base: [[core, b, core.end, n]], B: core }; }
-const LH = layers('handle'), LA = layers('arc6Route'), LF = layers('finHandle');
+const LH = layers('handle'), LA = layers('routeEarlyActions'), LF = layers('finHandle');
 const H = LH.B, HL = body(H);
-const iAuth = H.start + HL.findIndex(l => /req\.password/.test(l)), iArc = H.start + HL.findIndex(l => /arc6Route\(\s*db\s*,\s*req/.test(l));
+const iAuth = H.start + HL.findIndex(l => /req\.password/.test(l)), iArc = H.start + HL.findIndex(l => /routeEarlyActions\(\s*db\s*,\s*req/.test(l));
 const segs = [ // [construct, fromLine, toLine, phase]
   ...LH.W, [H, H.start, iArc - 1, 'handle'], ...LA.W, ...LA.base, [H, iArc, H.end, 'handle'], ...LF.W, ...LF.base];
 const aVar = c => body(c).some(l => /\ba\s*=\s*(?:String\()?\(?\s*req(?:\s*&&\s*req)?\.action/.test(l));
@@ -239,7 +239,7 @@ const transport = {
   serverError: fact('an exception → {ok:false, error:"خطای سرور… (کد xxxxxx)"}', findBe(/خطای سرور؛ چند لحظه بعد/)),
   unknownAction: fact("an action no router knows → {ok:false, error:'عملیات ناشناخته'}", findBe(/default:.*finHandle\(.*error: 'عملیات ناشناخته'/)),
   idempotency: fact('actions marked once:true run through once(db, req.sendId, …): a repeated sendId returns the first result', findBe(/^async function once\(|^function once\(/)),
-  afterEveryCall: fact('after handle(): fx5After, arc6After, audit log, event log, perf2Wrote (see core/140-entry); handle wrappers add more per action (sites kind hook)', findBe(/arc6After\(await fx5After\(await handle\(req, env\)/)) };
+  afterEveryCall: fact('after handle(): tidyAfterAction, updatePaperFileAfterAction, audit log, event log, resetPlanListCacheOnWrite (see core/140-entry); handle wrappers add more per action (sites kind hook)', findBe(/updatePaperFileAfterAction\(await tidyAfterAction\(await handle\(req, env\)/)) };
 const noAuth = NAMES.filter(n => out[n].noAuth);
 
 const api = { about: 'Generated by tools/contract-gen.mjs from backend/src (parts.json order): what this backend offers. Do not edit; run the tool. A pinned copy elsewhere must stay byte-identical to this file.',

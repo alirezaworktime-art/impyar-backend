@@ -1,6 +1,6 @@
 /* ---- invoices (visit bills) ---- */
-async function finSuggest0(db, req) {
-  await m43Init(db); /* m43c: implants of a live surgery session are invoiced on their own brand row (before: Iranian and Root went to the Korean row) */
+async function finSuggestBase(db, req) {
+  await initDoctorShareTable(db); /* m43c: implants of a live surgery session are invoiced on their own brand row (before: Iranian and Root went to the Korean row) */
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const day = isDay(req.day) ? req.day : tehranDay(), s = await settings(db), d = parse(o.data, {}), h = d.h || {}, sg = parse(o.surg, {}) || {}, pr = parse(o.pros, null);
   const [sv, pe] = await db.batch([db.prepare('SELECT * FROM fin_svc WHERE active=1'), db.prepare('SELECT * FROM fin_payee WHERE active=1')]);
@@ -82,7 +82,7 @@ async function finInvSave(db, req, role) {
   /* pk1: the surgical guide line gets the consultant's price per jaw; the discount: on the automatic invoice(s) of the plan, what is still left of the consultant's amount — clinic share, doctor share (capped by the doctors' fees), or split in proportion */
   try { const x = req && req.inv; if (req && req.by === 'خودکار' && x && x.plan && !String(x.plan).startsWith('x:')) {
     const o = await getRow(db, x.plan), d = o ? (parse(o.data, {}) || {}) : {}; const g = o ? pk1Gd(d) : null, sg = o ? pk1Sgd(d) : null;
-    if (sg && Array.isArray(x.lines)) { const sid = await pk1SgdSvc(db); x.lines.forEach(l => { if (l && l.svc === sid && (l.price === '' || l.price === undefined)) { l.price = sg.a; l.qty = sg.n; } }); }
+    if (sg && Array.isArray(x.lines)) { const sid = await ensureSurgicalGuideService(db); x.lines.forEach(l => { if (l && l.svc === sid && (l.price === '' || l.price === undefined)) { l.price = sg.a; l.qty = sg.n; } }); }
     if (g) { const c = await finInvCalc(db, Object.assign({}, x, { discC: 0, discD: 0 })); if (!c.err && c.lines && c.lines.length) {
       const others = (await db.prepare(`SELECT id, discC, discD FROM fin_inv WHERE plan=? AND st='ok' AND by='خودکار' AND note LIKE ?`).bind(x.plan, '%' + PK1_TAG + '%').all()).results.filter(v => v.id !== x.id);
       const used = others.reduce((a, v) => a + (Number(v.discC) || 0) + (Number(v.discD) || 0), 0), rem = Math.max(0, g.amt - used), total = c.total, feeSum = c.lines.reduce((a, l) => a + (l.fee || 0), 0);
@@ -91,19 +91,19 @@ async function finInvSave(db, req, role) {
       x.discC = dC; x.discD = dD; const base = String(x.note || '').replace(new RegExp(' · ' + PK1_TAG + '[^·]*'), '').trim();
       x.note = dC + dD > 0 ? (base ? base + ' · ' : '') + PK1_TAG + (g.why ? ' (' + g.why + ')' : '') + ': ' + (dC + dD) : base; } } } } catch (e) { console.error('pk1 finInvSave', e && e.message); }
   /* M5 (fix7d M7): amounts digits only, a closed day refuses payments (not for the accountant), a card needs a card reader or account, payments mapped; after the save the cross-service cache is reset and the plan's transfers fixed */
-  await fx7Init(db); const x = req.inv || {};
-  const e = fx7AmtList(x.pays, 'دریافت') || fx7AmtErr(x.discC, 'تخفیف کلینیک') || fx7AmtErr(x.discD, 'تخفیف پزشک') || fx7AmtErr(x.parts, 'فروش قطعات'); if (e) return { ok: false, error: e };
+  await initPaymentFields(db); const x = req.inv || {};
+  const e = fx7AmtList(x.pays, 'دریافت') || amountError(x.discC, 'تخفیف کلینیک') || amountError(x.discD, 'تخفیف پزشک') || amountError(x.parts, 'فروش قطعات'); if (e) return { ok: false, error: e };
   const P = Array.isArray(x.pays) ? x.pays.filter(p => p && p.amount) : [];
-  if (P.length && role !== 'accountant' && await fx7Closed(db, tehranDay())) return { ok: false, error: FX7_CLOSED(tehranDay()) };
+  if (P.length && role !== 'accountant' && await isCashDayClosed(db, tehranDay())) return { ok: false, error: FX7_CLOSED(tehranDay()) };
   for (const p of P) if (p.kind === 'card' && !p.pos && !FIN1_ACC.includes(p.acct)) return { ok: false, error: 'کارتخوان (یا حساب کارت‌به‌کارت) را انتخاب کنید.' };
-  const pays = []; for (const p of (Array.isArray(x.pays) ? x.pays : [])) pays.push(await fx7MapPay(db, p));
+  const pays = []; for (const p of (Array.isArray(x.pays) ? x.pays : [])) pays.push(await mapPaymentAccount(db, p));
   const out = await finInvSaveCore(db, Object.assign({}, req, { inv: Object.assign({}, x, { pays }) }), role); FX7_X = null;
-  if (out && out.ok && x.plan) { try { await fx7FixXfer(db, String(x.plan)); } catch (z) { } }
+  if (out && out.ok && x.plan) { try { await fixCardTransferRows(db, String(x.plan)); } catch (z) { } }
   return out;
 }
 /* finInvSave's own rule (called only by finInvSave) */
 async function finInvSaveCore(db, req, role) {
-  const x = req.inv || {}, set = await finSet(db), day = isDay(x.day) ? x.day : '';
+  const x = req.inv || {}, set = await loadFinanceSettings(db), day = isDay(x.day) ? x.day : '';
   if (!day) return { ok: false, error: 'تاریخ صورتحساب را درست بنویسید.' };
   let plan = tcut(x.plan, 60), pname = tcut(x.pname, 120);
   if (plan) { const o = await getRow(db, plan); if (!o) return { ok: false, error: 'بیمار پیدا نشد.' }; pname = o.name || pname; }
@@ -127,7 +127,7 @@ async function finInvSaveCore(db, req, role) {
   if (c.parts) L.push({ acc: '4103', cr: c.parts, note: 'فروش قطعات' });
   const fee = {}; c.lines.forEach(l => { if (l.feeNet > 0) fee[l.payee] = (fee[l.payee] || 0) + l.feeNet; });
   Object.keys(fee).forEach(pid => { const nm = (c.lines.find(l => l.payee === pid) || {}).pname || ''; L.push({ acc: '5101', dr: fee[pid], party: 'd:' + pid, pname: nm }, { acc: '2103', cr: fee[pid], party: 'd:' + pid, pname: nm }); });
-  /* xl2 */ const r = L.some(l => pAmt(l.dr) || pAmt(l.cr)) ? finPostOps(db, { day, desc: 'صورتحساب ' + pname + (x.note ? ' — ' + x.note : ''), src: 'inv', ref: id, by: req.by, lines: L }, set) : { ops: [], id: '' };
+  /* xl2 */ const r = L.some(l => pAmt(l.dr) || pAmt(l.cr)) ? buildVoucherOps(db, { day, desc: 'صورتحساب ' + pname + (x.note ? ' — ' + x.note : ''), src: 'inv', ref: id, by: req.by, lines: L }, set) : { ops: [], id: '' };
   if (r.error) return { ok: false, error: r.error };
   const ops = old && old.doc ? finVoidOps(db, old.doc, req.by, 'ویرایش صورتحساب') : [];
   ops.push(...r.ops);
@@ -150,7 +150,7 @@ async function finInvVoid(db, req) {
 /* finInvVoid's own rule (called only by finInvVoid) */
 async function finInvVoidCore(db, req) {
   const o = await db.prepare('SELECT * FROM fin_inv WHERE id=?').bind(String(req.iid || '')).first(); if (!o || o.st === 'void') return { ok: false, error: 'صورتحساب پیدا نشد.' };
-  const set = await finSet(db); if (set.lockDay && o.day <= set.lockDay) return { ok: false, error: 'دوره‌ی این صورتحساب بسته شده است.' };
+  const set = await loadFinanceSettings(db); if (set.lockDay && o.day <= set.lockDay) return { ok: false, error: 'دوره‌ی این صورتحساب بسته شده است.' };
   if (!tcut(req.note, 200)) return { ok: false, error: 'علت ابطال را بنویسید.' };
   await db.batch([...(o.doc ? finVoidOps(db, o.doc, req.by, req.note) : []), db.prepare(`UPDATE fin_inv SET st='void', note=COALESCE(note,'')||' — باطل: '||? WHERE id=?`).bind(tcut(req.note, 200), o.id)]);
   return { ok: true };

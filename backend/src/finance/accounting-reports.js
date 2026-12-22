@@ -50,11 +50,11 @@ async function finDash(db, req) {
   for (const m of (Array.isArray(req.months) ? req.months : []).slice(0, 12).filter(m => m && isDay(m.from) && isDay(m.to))) {
     const r = await db.prepare(`SELECT SUM(CASE WHEN acc LIKE '4%' THEN cr-dr ELSE 0 END) inc, SUM(CASE WHEN acc LIKE '5%' OR acc LIKE '6%' THEN dr-cr ELSE 0 END) exp FROM fin_line WHERE live=1 AND day>=? AND day<=?`).bind(m.from, m.to).first();
     months.push({ m: m.k, inc: (r && r.inc) || 0, exp: (r && r.exp) || 0 }); }
-  const accs = await finAccMap(db);
+  const accs = await loadFinanceAccountMap(db);
   return { ok: true, today: td, balances: bal.results.map(r => ({ acc: r.acc, name: (accs[r.acc] || {}).name || r.acc, b: r.b })), pl: pl.results, chqIn: cin.results[0], chqOut: cout.results[0], ar: ar.results[0].b, docPay: dp.results[0].b, months };
 }
 async function finProfit(db, req) {
-  const from = isDay(req.from) ? req.from : addDays(-30), to = isDay(req.to) ? req.to : tehranDay(), set = await finSet(db);
+  const from = isDay(req.from) ? req.from : addDays(-30), to = isDay(req.to) ? req.to : tehranDay(), set = await loadFinanceSettings(db);
   const [iv, co, mv, lb] = await db.batch([db.prepare(`SELECT * FROM fin_inv WHERE st='ok' AND day>=? AND day<=?`).bind(from, to), db.prepare('SELECT * FROM fin_cost'),
     db.prepare(`SELECT m.ref, m.delta, i.kind, i.b FROM inv_moves m JOIN inv_items i ON i.id=m.item WHERE m.type='use' AND m.at>=? AND m.at<?`).bind(new Date(from + 'T00:00:00+03:30').toISOString(), new Date(addDays(1, to) + 'T00:00:00+03:30').toISOString()),
     db.prepare(`SELECT plan, data FROM labs WHERE st<>'cancel' AND created>=? AND created<?`).bind(new Date(from + 'T00:00:00+03:30').toISOString(), new Date(addDays(1, to) + 'T00:00:00+03:30').toISOString())]);
@@ -80,7 +80,7 @@ async function finBudget(db, req) {
   return { ok: true, budget: bud.results, actual: act };
 }
 async function finTax(db, req) {
-  const from = isDay(req.from) ? req.from : addDays(-90), to = isDay(req.to) ? req.to : tehranDay(), set = await finSet(db);
+  const from = isDay(req.from) ? req.from : addDays(-90), to = isDay(req.to) ? req.to : tehranDay(), set = await loadFinanceSettings(db);
   const [iv, ln, pr] = await db.batch([db.prepare(`SELECT lines, parts, discC, discD, total FROM fin_inv WHERE st='ok' AND day>=? AND day<=?`).bind(from, to),
     db.prepare(`SELECT acc, SUM(dr) dr, SUM(cr) cr FROM fin_line WHERE live=1 AND day>=? AND day<=? GROUP BY acc`).bind(from, to),
     db.prepare(`SELECT p.*, e.name FROM fin_payroll p LEFT JOIN fin_emp e ON e.id=p.emp WHERE p.st='posted' AND p.month>=? AND p.month<=?`).bind(String(req.m1 || ''), String(req.m2 || 'zzzz'))]);

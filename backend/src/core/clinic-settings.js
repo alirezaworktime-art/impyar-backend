@@ -43,17 +43,17 @@ async function setSettings(db, s, role) {
     NEWPW.push([r, String(s[f]), lbl]);
   }
   for (const [r, pw, lbl] of NEWPW) {
-    const c = NEWPW.some(([r2, pw2]) => r2 !== r && pw2 === pw) ? 'role' : await p7Clash(db, pw, r, '', true);
+    const c = NEWPW.some(([r2, pw2]) => r2 !== r && pw2 === pw) ? 'role' : await findPasswordClash(db, pw, r, '', true);
     if (c === 'role') return { ok: false, error: `رمز ${lbl} نباید با رمز بخش‌های دیگر یکی باشد.` };
     if (c === 'user') return { ok: false, error: `رمز ${lbl} با رمز یکی از حساب‌های شخصی یکی است؛ رمز دیگری انتخاب کنید.` };
   }
   await kvSet(db, 'settings', JSON.stringify(clean)).run();
   await kvSet(db, 'sver', String(Date.now())).run();
-  for (const [r, pw] of NEWPW) await kvSet(db, 'pw:' + r, await p7Hash(pw)).run();
+  for (const [r, pw] of NEWPW) await kvSet(db, 'pw:' + r, await hashPassword(pw)).run();
   PW_CACHE.clear(); /* sec8 AR3 */
   const r14 = { ok: true, settings: await settings(db) };
   /* m14: names in the settings lists become finance payees; settings tariffs → fin_svc */
-  try { r14.m14 = await m14Sync(db); } catch (e) { console.error('m14 sync', e && e.message); }
+  try { r14.m14 = await syncSettingsToFinance(db); } catch (e) { console.error('m14 sync', e && e.message); }
   return r14;
 }
 function cleanCatalog(c) {

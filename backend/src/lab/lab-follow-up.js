@@ -3,17 +3,17 @@
    (list, change the date, «رسید» = the work came back, which does what the lab's «ready» used to do). Stock: only fixtures are taken out
    automatically; healing / cover screws and every other item move by hand. ---- */
 const LB_OPEN = "('new','recv','making','redo')";
-function lbFor(pr) { try { if (pr.after && PR2_FOR.includes(pr.after)) return pr.after; const t = pr2Type(pr), L = pr.log || []; let seen = 0;
-    for (let i = L.length - 1; i >= 0 && seen < 12; i--) { const k = L[i] && L[i].k; if (!k || k === 'lab') continue; seen++; const n = pr2Next(t, k); if (n && n.st === 'lab' && PR2_FOR.includes(n.for)) return n.for; } } catch (e) { } return 'tryin'; }
-async function lbEnsure(db, id, by, redo) {
+function nextLabOrderPurpose(pr) { try { if (pr.after && PR2_FOR.includes(pr.after)) return pr.after; const t = pr2Type(pr), L = pr.log || []; let seen = 0;
+    for (let i = L.length - 1; i >= 0 && seen < 12; i--) { const k = L[i] && L[i].k; if (!k || k === 'lab') continue; seen++; const n = nextProsthesisStep(t, k); if (n && n.st === 'lab' && PR2_FOR.includes(n.for)) return n.for; } } catch (e) { } return 'tryin'; }
+async function ensureLabFollowUp(db, id, by, redo) {
   const o = await getRow(db, String(id || '')); if (!o) return ''; const pr = parse(o.pros, null); if (!pr || pr.stage !== 'lab') return '';
   const open = await db.prepare(`SELECT id, st FROM labs WHERE plan=? AND st IN ${LB_OPEN} ORDER BY created DESC LIMIT 1`).bind(o.id).first();
   if (open) { if (redo && open.st === 'redo') await db.batch([db.prepare('UPDATE labs SET due=?, upd=? WHERE id=?').bind(addDays(7), nowIso(), open.id), lbump(db), bump(db)]); return open.id; }
-  const r = await labNew(db, { id: o.id, lid: uuid(), order: { m47: 1, for: lbFor(pr), note: 'ثبت خودکار؛ مهلت یک هفته', by }, due: addDays(7) });
-  if (r && r.ok) await dm3Book(db, o, pr, addDays(7));
+  const r = await labNew(db, { id: o.id, lid: uuid(), order: { m47: 1, for: nextLabOrderPurpose(pr), note: 'ثبت خودکار؛ مهلت یک هفته', by }, due: addDays(7) });
+  if (r && r.ok) await addProsthesisBookingTask(db, o, pr, addDays(7));
   return r && r.ok ? r.id : '';
 }
-async function lb(db, req, role) {
+async function runLabFollowUpOp(db, req, role) {
   if (role !== 'staff' && role !== 'manager') return { ok: false, error: 'پیگیری لابراتوار با منشی و مدیر است.' };
   const op = String(req.op || ''), td = tehranDay(), now = nowIso(), by = req._user ? req._user.name : (role === 'manager' ? 'مدیر' : 'منشی');
   if (op === 'list') {
@@ -46,5 +46,5 @@ async function lb(db, req, role) {
   }
   return { ok: false, error: 'عملیات ناشناخته' };
 }
-/* arc6Route: the lb1 layer was folded into archive/036-arc6.js */
+/* routeEarlyActions: the lb1 layer was folded into archive/036-arc6.js */
 

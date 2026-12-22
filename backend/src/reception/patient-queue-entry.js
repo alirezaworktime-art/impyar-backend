@@ -54,7 +54,7 @@ async function queueReopen(db, id, p) { /* folded (step2 batch 6): fix7e → bas
   await bump(db).run();
   const out = { ok: true, id: o.id };
   /* fix7a A11: reopening for the plan doctor also closes past still-open surgery appointments */
-  if (out.id) { try { const ca = await fx7aCancelSurg(db, out.id, tehranDay()); if (ca.length) await bump(db).run(); } catch (e) { console.error('fx7a reopen', e && e.message); } }
+  if (out.id) { try { const ca = await cancelOpenSurgeryAppointments(db, out.id, tehranDay()); if (ca.length) await bump(db).run(); } catch (e) { console.error('fx7a reopen', e && e.message); } }
   return out;
 }
 async function queueDelete(db, id) {

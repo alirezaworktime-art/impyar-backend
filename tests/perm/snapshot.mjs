@@ -14,7 +14,7 @@
 // of tests/ex.mjs (the PW export is imported on its own, without starting ex.mjs's server/Chrome; never printed); they
 // are stored in kv exactly as ex.mjs does. For every action of contract/api.json a minimal request {action, password}
 // is sent. A reply {ok:false} whose error is one of the role-gate texts of handle() (core/022-xl3.js, after login and
-// before arc6Route) = DENIED; anything else (ok, validation error, server error, 'auth' of backup/import keys) = ALLOWED.
+// before routeEarlyActions) = DENIED; anything else (ok, validation error, server error, 'auth' of backup/import keys) = ALLOWED.
 // Handler-internal role checks after the gate (finHandle, m43, surgEdit…) count as ALLOWED here, except finHandle's
 // manager-write refusal, which uses the very same text as the manager gate. Money is never touched outside the temp copy.
 // The gate texts are checked against the bundle first: if one is missing the gate changed → exit 2 (update DENY below).

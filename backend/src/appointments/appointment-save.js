@@ -24,7 +24,7 @@ async function apptSave(db, req) {
         if (fu) return { ok: false, error: 'برای این بیمار نوبت جراحی داده شده است: ' + fu.day + (fu.time ? ' ساعت ' + fu.time : '') + '. اگر باید جابه‌جا شود، از تقویم همان نوبت را ویرایش کنید.', aid: fu.id }; } }
   }
   if (o && FX7A_BK.includes(kind) && !req.force) {
-    let why = fx7aNoBook(o); if (why === 'surgery' && o.queue === 'surgdone') why = '';
+    let why = surgeryBookingBlockReason(o); if (why === 'surgery' && o.queue === 'surgdone') why = '';
     if (why && why !== 'gone') return { ok: false, needForce: 1, error: 'FORCE|' + FX7A_WHY[why] + ' با وجود این نوبت جراحی ثبت شود؟' };
   } }
   const a = cleanAppt(req.appt);
@@ -41,7 +41,7 @@ async function apptSave(db, req) {
   if (req.task) ops.push(db.prepare('UPDATE tasks SET done=1, doneAt=?, note=?, by=? WHERE id=? AND done=0').bind(nowIso(), 'نوبت داده شد: ' + a.day + ' ' + a.time, a.by, tcut(req.task, 60)));
   ops.push(bump(db));
   await db.batch(ops);
-  if (old8 && old8.day !== a.day) await l3ClearAppt(db, id); /* sec8 P2 */
+  if (old8 && old8.day !== a.day) await clearProsthesisReferral(db, id); /* sec8 P2 */
   if (req.task) { const tk = await db.prepare('SELECT * FROM tasks WHERE id=?').bind(tcut(req.task, 60)).first();
     if (tk && tk.kind === 'recall' && !(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='recall' AND done=0`).bind(tk.plan).first()))
       await db.prepare('INSERT INTO tasks (id,plan,name,phone,kind,due,done,doneAt,note,by,created,info) VALUES (?,?,?,?,?,?,0,\'\',\'\',\'\',?,?)').bind(uuid(), tk.plan, tk.name, tk.phone, 'recall', addMonths(12, isDay(a.day) ? a.day : undefined), nowIso(), 'چکاپ سالانه').run(); }

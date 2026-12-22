@@ -11,9 +11,9 @@ async function intakeNew(db, req) {
 }
 async function intakeRow(db, req) {
   const tok = String(req.tok || ''), ip = tcut(req._ip, 60) || 'x';
-  if (await ikChk(db, ip)) return { err: 'تلاش زیاد بود؛ کمی بعد دوباره امتحان کنید.' };
+  if (await isIntakeFormBlocked(db, ip)) return { err: 'تلاش زیاد بود؛ کمی بعد دوباره امتحان کنید.' };
   const r = /^[0-9a-f]{36}$/.test(tok) ? await db.prepare('SELECT * FROM intake WHERE tok=?').bind(tok).first() : null;
-  if (!r) { await ikAdd(db, ip); await new Promise(x => setTimeout(x, 500)); return { err: 'این لینک معتبر نیست؛ لطفاً با کلینیک تماس بگیرید.' }; }
+  if (!r) { await countIntakeFormFailure(db, ip); await new Promise(x => setTimeout(x, 500)); return { err: 'این لینک معتبر نیست؛ لطفاً با کلینیک تماس بگیرید.' }; }
   if (r.st === 'used' || r.exp < nowIso()) return { err: 'این فرم بسته شده است. اگر لازم است کلینیک لینک تازه می‌فرستد.' };
   return { r };
 }

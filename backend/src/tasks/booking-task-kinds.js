@@ -2,5 +2,5 @@
 const M18_BOOK = ['book', 'reno', 'impr', 'uncover', 'suture', 'labready', 'pfail', 'repair'], M18_NO = 'بیمار نمی‌آید: ';
 /* (2) the doctor (or anyone) changes the treatments or the total of a confirmed plan before surgery → the consultant confirms it again — save: folded into finance/021-pros2.js (step2 batch 13) */
 /* (3) patients whose booking task was closed with «بیمار نمی‌آید» and who got no task or appointment since */
-/* winback: folded into finance/021-pros2.js */
+/* listWinbackPatients: folded into finance/021-pros2.js */
 /* (4) «وصول مانده» closes when nothing is left to collect (cheques in hand count as paid, as everywhere) — payAdd: folded into core/003-fix5.js (step2 batch 13) */

@@ -8,7 +8,7 @@ const pk4Roles = pt => { const a = Object.keys(pt).filter(t => pt[t] === 'a'), p
 /* accounting: one line per typed session of the day (replaces the old impression / delivery / try-in lines of that day) */
 const PK4_SVC = { impr: ['قالبگیری پایه', 'قالبگیری پوینتیک', 'قالبگیری مجدد پایه', 'قالبگیری مجدد پوینتیک'], deliv: ['تحویل پایه', 'تحویل پوینتیک', 'تحویل مجدد پایه', 'تحویل مجدد پوینتیک'], crimpr: ['قالبگیری روکش دندانی'], rscr: ['امتحان رزین'], rabt: ['امتحان رزین اباتمنت'], cem: ['چسب مجدد'], fix: ['اصلاحیه'], ng: ['قالبگیری نایت‌گارد'], essix: ['قالبگیری پایه ESSIX- PMMA'], pmma: ['قالبگیری پایه ESSIX- PMMA'], sgd: ['قالبگیری سرجیکال گاید'], pmmail: ['قالبگیری PMMA ایمدیت لود'] };
 PK4_SVC.deliv2 = PK4_SVC.deliv; /* m22: «تحویل مجدد روکش نهایی» uses the delivery tariff lines */
-async function pk4Svc(db, name, cat, rule) { let s = await db.prepare('SELECT id, name FROM fin_svc WHERE name=?').bind(name).first(); if (s) return s;
+async function ensureProsthesisService(db, name, cat, rule) { let s = await db.prepare('SELECT id, name FROM fin_svc WHERE name=?').bind(name).first(); if (s) return s;
   const id = 'svpk4' + Buffer.from(name).toString('hex').slice(0, 24); await db.prepare('INSERT OR IGNORE INTO fin_svc (id,name,cat,price,rule,ord,active) VALUES (?,?,?,?,?,?,1)').bind(id, name, cat || 'p', 0, rule || 'doctor', 995).run(); return { id, name }; }
 
 

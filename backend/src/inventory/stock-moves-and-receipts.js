@@ -10,12 +10,12 @@ async function invMove(db, req) {
   if (!it) return { ok: false, error: 'این قلم در انبار پیدا نشد.' };
   const n = parseInt(toEnD(req.n), 10);
   if (!isFinite(n) || n < 0 || n > 100000 || (type !== 'adj' && n === 0)) return { ok: false, error: 'تعداد را درست وارد کنید.' };
-  const sup = req.sup ? await inv2Sup(db, req.sup) : null; if (req.sup && !sup) return { ok: false, error: 'تأمین‌کننده پیدا نشد.' };
+  const sup = req.sup ? await getStockSupplier(db, req.sup) : null; if (req.sup && !sup) return { ok: false, error: 'تأمین‌کننده پیدا نشد.' };
   if (type === 'waste' && !tcut(req.note, 300)) return { ok: false, error: 'دلیل ضایعات را بنویسید (مثلاً شکسته، آلوده، تاریخ گذشته).' };
   if (type === 'in') {
     const price = i2Int(req.price); if (Number.isNaN(price)) return { ok: false, error: 'قیمت واحد را درست وارد کنید.' };
-    const day = inv2Day(req.day); if (!day) return { ok: false, error: 'تاریخ رسید باید امروز یا حداکثر ۳۰ روز قبل باشد.' };
-    const ops = inv2InOps(db, {}, it, n, price, await inv2FcMap(db), { by: req.by, note: req.note, sup: sup ? sup.id : null, inv: tcut(req.inv, 40) || null, day });
+    const day = checkStockReceiptDay(req.day); if (!day) return { ok: false, error: 'تاریخ رسید باید امروز یا حداکثر ۳۰ روز قبل باشد.' };
+    const ops = stockReceiptOps(db, {}, it, n, price, await loadStockItemCosts(db), { by: req.by, note: req.note, sup: sup ? sup.id : null, inv: tcut(req.inv, 40) || null, day });
     await db.batch([...ops, invBump(db)]);
   } else {
     const delta = type === 'adj' ? n - (Number(it.qty) || 0) : -n;
@@ -29,9 +29,9 @@ async function invMove(db, req) {
 async function invRecv(db, req) {
   const r = req.r && typeof req.r === 'object' ? req.r : {}, L = Array.isArray(r.lines) ? r.lines : [];
   if (!L.length) return { ok: false, error: 'حداقل یک ردیف وارد کنید.' }; if (L.length > 60) return { ok: false, error: 'حداکثر ۶۰ ردیف در یک رسید.' };
-  const day = inv2Day(r.day); if (!day) return { ok: false, error: 'تاریخ رسید باید امروز یا حداکثر ۳۰ روز قبل باشد.' };
+  const day = checkStockReceiptDay(r.day); if (!day) return { ok: false, error: 'تاریخ رسید باید امروز یا حداکثر ۳۰ روز قبل باشد.' };
   let po = null; if (r.po) { po = await db.prepare('SELECT * FROM inv_po WHERE id=?').bind(tcut(r.po, 60)).first(); if (!po) return { ok: false, error: 'سفارش خرید پیدا نشد.' }; if (po.st === 'cancel' || po.st === 'received') return { ok: false, error: 'این سفارش خرید ' + (po.st === 'cancel' ? 'لغو شده' : 'کامل دریافت شده') + ' است.' }; }
-  const supId = po ? po.sup : r.sup; const sup = supId ? await inv2Sup(db, supId) : null; if (supId && !sup) return { ok: false, error: 'تأمین‌کننده پیدا نشد.' };
+  const supId = po ? po.sup : r.sup; const sup = supId ? await getStockSupplier(db, supId) : null; if (supId && !sup) return { ok: false, error: 'تأمین‌کننده پیدا نشد.' };
   const invNo = tcut(r.inv, 40);
   if (invNo && sup && !r.again && await db.prepare(`SELECT id FROM inv_moves WHERE type='in' AND sup=? AND inv=? LIMIT 1`).bind(sup.id, invNo).first()) return { ok: false, dup: 1, error: 'این شماره فاکتور برای این تأمین‌کننده قبلاً ثبت شده است.' };
   const P = [];
@@ -44,10 +44,10 @@ async function invRecv(db, req) {
     else return { ok: false, error: row + 'قلم را انتخاب کنید.' };
   }
   for (const p of P) if (!p.it) p.it = await invFind(db, p.spec);
-  const FC = await inv2FcMap(db), S = {}, ops = [], meta = { by: req.by, note: r.note, sup: sup ? sup.id : null, inv: invNo || null, day, po: po ? po.id : null };
-  for (const p of P) ops.push(...inv2InOps(db, S, p.it, p.n, p.price, FC, meta));
+  const FC = await loadStockItemCosts(db), S = {}, ops = [], meta = { by: req.by, note: r.note, sup: sup ? sup.id : null, inv: invNo || null, day, po: po ? po.id : null };
+  for (const p of P) ops.push(...stockReceiptOps(db, S, p.it, p.n, p.price, FC, meta));
   await db.batch([...ops, invBump(db)]);
-  if (po) await inv2PoSt(db, po.id);
+  if (po) await refreshPurchaseOrderStatus(db, po.id);
   return { ok: true, n: P.length, total: P.reduce((a, p) => a + (p.price || 0) * p.n, 0), id: P[0].it.id };
 }
 // stock count session (انبارگردانی): counted qty for many items → adj moves with the count id; lines kept for the discrepancy report
@@ -71,7 +71,7 @@ async function invCount(db, req) {
 async function invSup(db, req) {
   const s = req.s && typeof req.s === 'object' ? req.s : {}, name = tcut(s.name, 80);
   if (!name) return { ok: false, error: 'نام تأمین‌کننده را بنویسید.' };
-  const old = s.id ? await inv2Sup(db, s.id) : null; if (s.id && !old) return { ok: false, error: 'تأمین‌کننده پیدا نشد.' };
+  const old = s.id ? await getStockSupplier(db, s.id) : null; if (s.id && !old) return { ok: false, error: 'تأمین‌کننده پیدا نشد.' };
   if (!old) { const same = (await db.prepare('SELECT id, name FROM inv_sup').all()).results.find(x => nrm(x.name) === nrm(name)); if (same) return { ok: true, id: same.id, same: 1 }; }
   const id = old ? old.id : 's' + hex(6);
   await db.batch([db.prepare('INSERT OR REPLACE INTO inv_sup (id,name,phone,note,act,at) VALUES (?,?,?,?,?,?)').bind(id, name, tcut(toEnD(s.phone), 30), tcut(s.note, 200), s.act === false || s.act === 0 ? 0 : 1, old ? old.at : nowIso()), invBump(db)]);

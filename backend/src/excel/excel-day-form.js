@@ -1,9 +1,9 @@
 /* the day's form is written automatically after a surgery / prosthesis session or a day work; the accountant's own form for that day is never overwritten */
-async function xlAuto(db, plan, day, by) {
+async function autoWriteExcelDayForm(db, plan, day, by) {
   try {
-    await finInit(db); await xl3Init(db);
+    await finInit(db); await initExcelTables(db);
     if (!isDay(day)) day = tehranDay();
-    const o = await getRow(db, plan); if (!o) return; await xlFileNo(db, o);
+    const o = await getRow(db, plan); if (!o) return; await assignExcelFileNumber(db, o);
     const sug = await finSuggest(db, { id: plan, day }); if (!sug || !sug.ok) return;
     const pe = (await db.prepare('SELECT * FROM fin_payee WHERE active=1').all()).results, clinic = pe.find(p => p.kind === 'clinic');
     const lines = (sug.lines || []).filter(l => l.qty > 0).map(l => ({ svc: l.svc, payee: l.payee || (clinic ? clinic.id : ''), qty: l.qty, price: '', init: l.init || l.payee || (clinic ? clinic.id : ''), fee0: l.fee0, why: (l.why || '') + (l.payee ? '' : ' · پزشک مشخص نشد') }));
@@ -17,11 +17,11 @@ async function xlAuto(db, plan, day, by) {
   } catch (e) { console.error('xlAuto', e && e.message); }
 }
 /* the Excel form «1» for one file and one day */
-async function finXlForm(db, req, role) {
-  await xl3Init(db);
+async function readExcelDayForm(db, req, role) {
+  await initExcelTables(db);
   const plan = tcut(req.id, 60), day = isDay(req.day) ? req.day : tehranDay();
   const o = await getRow(db, plan); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
-  const file = role === 'manager' ? (((parse(o.data, {}) || {}).h || {}).file || '') : await xlFileNo(db, o), d = parse(o.data, {}) || {}, h = d.h || {}, sg = parse(o.surg, {}) || {}; /* sec8 XL1 */
+  const file = role === 'manager' ? (((parse(o.data, {}) || {}).h || {}).file || '') : await assignExcelFileNumber(db, o), d = parse(o.data, {}) || {}, h = d.h || {}, sg = parse(o.surg, {}) || {}; /* sec8 XL1 */
   const bal = await db.prepare('SELECT COALESCE(SUM(dr-cr),0) b FROM fin_line WHERE live=1 AND acc=? AND party=? AND day<?').bind('1106', partyOfPlan(o.id), day).first();
   const inv = (await db.prepare(`SELECT * FROM fin_inv WHERE plan=? AND day=? AND st='ok' ORDER BY no`).bind(plan, day).all()).results.map(v => { v.lines = parse(v.lines, []); if (role !== 'accountant' && role !== 'manager') { delete v.fees; v.lines.forEach(l => { delete l.fee; delete l.feeNet; delete l.xfee; }); } return v; }); /* sec8 X5 */
   const pays = (await db.prepare(`SELECT kind, amount, st, due, no, bank FROM pays WHERE plan=? AND st<>'del' AND at>=? AND at<?`).bind(plan, tehStart(day), tehStart(addDays(1, day))).all()).results; /* sec8 X6 */

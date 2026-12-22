@@ -3,62 +3,62 @@
  "transport": {
   "endpoint": {
    "text": "POST / (any path) with the JSON text as body; GET/HEAD serve the site files and /health; other methods → {ok:true,service}",
-   "at": "backend/src/core/140-entry.js:17"
+   "at": "backend/src/core/server-entry.js:17"
   },
   "contentType": {
    "text": "the body is read with request.text() and JSON.parse, whatever the Content-Type; callers send 'text/plain;charset=utf-8' so the browser makes no CORS preflight",
-   "at": "backend/src/core/140-entry.js:19"
+   "at": "backend/src/core/server-entry.js:19"
   },
   "envelope": {
    "text": "{ action, password, ...payload } — every call carries the cartable password (req.password); no password → error auth",
-   "at": "backend/src/core/022-xl3.js:224"
+   "at": "backend/src/core/action-router.js:15"
   },
   "as": {
    "text": "optional 'as': the cartable chosen by a personal account with several roles; honoured only if user.roles includes it",
-   "at": "backend/src/core/022-xl3.js:237"
+   "at": "backend/src/core/action-router.js:28"
   },
   "response": {
    "text": "every reply is JSON (application/json, no-store, CORS headers): { ok: true, ... } or { ok: false, error: <Persian text for the user> }",
-   "at": "backend/src/core/001-core2.js:17"
+   "at": "backend/src/core/shared-helpers.js:5"
   },
   "authError": {
    "text": "error 'auth' = wrong/missing password (or backup/import key); callers treat it as logged out",
-   "at": "backend/src/core/022-xl3.js:227"
+   "at": "backend/src/core/action-router.js:18"
   },
   "underscoreStripped": {
    "text": "top-level fields starting with _ are deleted before handle() (server-internal: _role, _user, _ip, _prev ...)",
-   "at": "backend/src/core/140-entry.js:19"
+   "at": "backend/src/core/server-entry.js:19"
   },
   "sizeLimit": {
    "text": "body over 2e6 chars → {ok:false} unless IMPORT_KEY is set and the body contains \"action\":\"import\"",
-   "at": "backend/src/core/140-entry.js:19"
+   "at": "backend/src/core/server-entry.js:19"
   },
   "serverError": {
    "text": "an exception → {ok:false, error:\"خطای سرور… (کد xxxxxx)\"}",
-   "at": "backend/src/core/140-entry.js:21"
+   "at": "backend/src/core/server-entry.js:21"
   },
   "unknownAction": {
    "text": "an action no router knows → {ok:false, error:'عملیات ناشناخته'}",
-   "at": "backend/src/core/022-xl3.js:368"
+   "at": "backend/src/core/action-router.js:159"
   },
   "idempotency": {
    "text": "actions marked once:true run through once(db, req.sendId, …): a repeated sendId returns the first result",
-   "at": "backend/src/finance/021-pros2.js:466"
+   "at": "backend/src/core/send-once.js:2"
   },
   "afterEveryCall": {
-   "text": "after handle(): fx5After, arc6After, audit log, event log, perf2Wrote (see core/140-entry); handle wrappers add more per action (sites kind hook)",
-   "at": "backend/src/core/140-entry.js:20"
+   "text": "after handle(): tidyAfterAction, updatePaperFileAfterAction, audit log, event log, resetPlanListCacheOnWrite (see core/140-entry); handle wrappers add more per action (sites kind hook)",
+   "at": "backend/src/core/server-entry.js:20"
   }
  },
  "routers": {
   "order": [
-   "handle-wrapper backend/src/core/022-xl3.js:167-210",
-   "handle backend/src/core/022-xl3.js:211-257",
-   "arc6Route-wrapper backend/src/archive/036-arc6.js:245-256",
-   "arc6Route-wrapper backend/src/archive/036-arc6.js:257-290",
-   "arc6Route backend/src/archive/036-arc6.js:291-298",
-   "handle backend/src/core/022-xl3.js:258-371",
-   "finHandle backend/src/core/022-xl3.js:120-161"
+   "handle-wrapper backend/src/core/request-handler.js:1-43",
+   "handle backend/src/core/action-router.js:2-48",
+   "routeEarlyActions-wrapper backend/src/archive/early-action-router.js:7-18",
+   "routeEarlyActions-wrapper backend/src/archive/early-action-router.js:19-52",
+   "routeEarlyActions backend/src/archive/early-action-router.js:53-60",
+   "handle backend/src/core/action-router.js:49-162",
+   "finHandle backend/src/finance/finance-router.js:4-45"
   ],
   "finFallthrough": true
  },
@@ -613,7 +613,7 @@
  "actions": {
   "accReport": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:367",
+    "at": "backend/src/core/action-router.js:158",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -645,7 +645,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:367",
+     "at": "backend/src/core/action-router.js:158",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -653,7 +653,7 @@
   },
   "apptList": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:345",
+    "at": "backend/src/core/action-router.js:136",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -673,7 +673,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:345",
+     "at": "backend/src/core/action-router.js:136",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -681,7 +681,7 @@
   },
   "apptRef": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:331",
+    "at": "backend/src/core/action-router.js:122",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -692,10 +692,10 @@
    ],
    "ops": {
     "clear": [
-     "backend/src/appointments/011-appt1.js:12"
+     "backend/src/appointments/appointment-referral.js:12"
     ],
     "set": [
-     "backend/src/appointments/011-appt1.js:13"
+     "backend/src/appointments/appointment-referral.js:13"
     ]
    },
    "maps": {
@@ -704,7 +704,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:331",
+     "at": "backend/src/core/action-router.js:122",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -712,7 +712,7 @@
   },
   "apptSave": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:340",
+    "at": "backend/src/core/action-router.js:131",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -732,23 +732,23 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:255",
+     "at": "backend/src/core/action-router.js:46",
      "phase": "handle",
      "kind": "guard?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:340",
+     "at": "backend/src/core/action-router.js:131",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/027-fx5.js:68 fx5After"
+    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
    ]
   },
   "apptSet": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:342",
+    "at": "backend/src/core/action-router.js:133",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -782,25 +782,25 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:342",
+     "at": "backend/src/core/action-router.js:133",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/025-fx3.js:23 fx3StepCore",
-    "backend/src/prosthesis/029-fix6a.js:20 f6DelivAsk",
-    "backend/src/prosthesis/029-fix6a.js:25 f6DelivAsk",
-    "backend/src/prosthesis/039-fix7c.js:52 f7cNoLabAsk",
-    "backend/src/prosthesis/039-fix7c.js:57 f7cNoLabAsk",
-    "backend/src/tasks/027-fx5.js:54 fx5Before",
-    "backend/src/tasks/027-fx5.js:62 fx5After"
+    "backend/src/finance/payment-gate-steps.js:23 gatedPaymentStepCore",
+    "backend/src/prosthesis/prosthesis-lab-rules.js:52 askDeliveryWithoutLabOrder",
+    "backend/src/prosthesis/prosthesis-lab-rules.js:57 askDeliveryWithoutLabOrder",
+    "backend/src/prosthesis/prosthesis-path-checks.js:20 askDeliveryWithOpenLab",
+    "backend/src/prosthesis/prosthesis-path-checks.js:25 askDeliveryWithOpenLab",
+    "backend/src/tasks/follow-up-task-tidy.js:54 readStateBeforeAction",
+    "backend/src/tasks/follow-up-task-tidy.js:62 tidyAfterAction"
    ]
   },
   "arc6Meta": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:295",
-    "phase": "arc6Route",
+    "at": "backend/src/archive/early-action-router.js:57",
+    "phase": "routeEarlyActions",
     "kind": "dispatch"
    },
    "fields": [],
@@ -835,15 +835,15 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:295",
-     "phase": "arc6Route",
+     "at": "backend/src/archive/early-action-router.js:57",
+     "phase": "routeEarlyActions",
      "kind": "dispatch"
     }
    ]
   },
   "attIps": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:359",
+    "at": "backend/src/core/action-router.js:150",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -854,10 +854,10 @@
    ],
    "ops": {
     "add": [
-     "backend/src/finance/021-pros2.js:717"
+     "backend/src/manager/staff-attendance-performance.js:19"
     ],
     "del": [
-     "backend/src/finance/021-pros2.js:718"
+     "backend/src/manager/staff-attendance-performance.js:20"
     ]
    },
    "maps": {
@@ -868,7 +868,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:359",
+     "at": "backend/src/core/action-router.js:150",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -876,7 +876,7 @@
   },
   "attMark": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:358",
+    "at": "backend/src/core/action-router.js:149",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -895,7 +895,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:358",
+     "at": "backend/src/core/action-router.js:149",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -903,7 +903,7 @@
   },
   "attMe": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:357",
+    "at": "backend/src/core/action-router.js:148",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -921,7 +921,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:357",
+     "at": "backend/src/core/action-router.js:148",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -929,7 +929,7 @@
   },
   "attReport": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:360",
+    "at": "backend/src/core/action-router.js:151",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -949,7 +949,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:360",
+     "at": "backend/src/core/action-router.js:151",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -957,7 +957,7 @@
   },
   "auditList": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:321",
+    "at": "backend/src/core/action-router.js:112",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -987,7 +987,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:321",
+     "at": "backend/src/core/action-router.js:112",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -995,7 +995,7 @@
   },
   "backup": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:214",
+    "at": "backend/src/core/action-router.js:5",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1036,7 +1036,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:214",
+     "at": "backend/src/core/action-router.js:5",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -1044,7 +1044,7 @@
   },
   "bookLost": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:344",
+    "at": "backend/src/core/action-router.js:135",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1069,12 +1069,12 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:184",
+     "at": "backend/src/core/request-handler.js:18",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:344",
+     "at": "backend/src/core/action-router.js:135",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -1082,7 +1082,7 @@
   },
   "bookUndo": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:304",
+    "at": "backend/src/core/action-router.js:95",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1099,17 +1099,17 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:170",
+     "at": "backend/src/core/request-handler.js:4",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:184",
+     "at": "backend/src/core/request-handler.js:18",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:304",
+     "at": "backend/src/core/action-router.js:95",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -1117,7 +1117,7 @@
   },
   "cashClose": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:365",
+    "at": "backend/src/core/action-router.js:156",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1159,12 +1159,12 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:203",
+     "at": "backend/src/core/request-handler.js:37",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:365",
+     "at": "backend/src/core/action-router.js:156",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -1172,7 +1172,7 @@
   },
   "cashDay": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:364",
+    "at": "backend/src/core/action-router.js:155",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1203,7 +1203,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:364",
+     "at": "backend/src/core/action-router.js:155",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -1211,7 +1211,7 @@
   },
   "confirm": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:288",
+    "at": "backend/src/core/action-router.js:79",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1230,33 +1230,33 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:170",
+     "at": "backend/src/core/request-handler.js:4",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:184",
+     "at": "backend/src/core/request-handler.js:18",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:240",
+     "at": "backend/src/core/action-router.js:31",
      "phase": "handle",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:288",
+     "at": "backend/src/core/action-router.js:79",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/018-flow4.js:65 evPlanOf"
+    "backend/src/tasks/patient-history.js:30 findPlanOfAction"
    ]
   },
   "discharge": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:343",
+    "at": "backend/src/core/action-router.js:134",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1279,19 +1279,19 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:343",
+     "at": "backend/src/core/action-router.js:134",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/025-fx3.js:20 fx3StepCore"
+    "backend/src/finance/payment-gate-steps.js:20 gatedPaymentStepCore"
    ]
   },
   "dm6": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:247",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:9",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -1321,63 +1321,63 @@
    ],
    "ops": {
     "auto": [
-     "backend/src/finance/138-dm6.js:21"
+     "backend/src/finance/payment-requests-petty-cash.js:21"
     ],
     "docAdd": [
-     "backend/src/finance/138-dm6.js:80"
+     "backend/src/finance/payment-requests-petty-cash.js:80"
     ],
     "docDel": [
-     "backend/src/finance/138-dm6.js:87"
+     "backend/src/finance/payment-requests-petty-cash.js:87"
     ],
     "docGet": [
-     "backend/src/finance/138-dm6.js:86"
+     "backend/src/finance/payment-requests-petty-cash.js:86"
     ],
     "handOk": [
-     "backend/src/finance/138-dm6.js:75"
+     "backend/src/finance/payment-requests-petty-cash.js:75"
     ],
     "load": [
-     "backend/src/finance/138-dm6.js:32",
-     "backend/src/finance/138-dm6.js:34",
-     "backend/src/finance/138-dm6.js:39"
+     "backend/src/finance/payment-requests-petty-cash.js:32",
+     "backend/src/finance/payment-requests-petty-cash.js:34",
+     "backend/src/finance/payment-requests-petty-cash.js:39"
     ],
     "pettyBack": [
-     "backend/src/finance/138-dm6.js:63",
-     "backend/src/finance/138-dm6.js:66"
+     "backend/src/finance/payment-requests-petty-cash.js:63",
+     "backend/src/finance/payment-requests-petty-cash.js:66"
     ],
     "pettyDel": [
-     "backend/src/finance/138-dm6.js:72"
+     "backend/src/finance/payment-requests-petty-cash.js:72"
     ],
     "pettyGive": [
-     "backend/src/finance/138-dm6.js:63",
-     "backend/src/finance/138-dm6.js:67"
+     "backend/src/finance/payment-requests-petty-cash.js:63",
+     "backend/src/finance/payment-requests-petty-cash.js:67"
     ],
     "pettySpend": [
-     "backend/src/finance/138-dm6.js:68"
+     "backend/src/finance/payment-requests-petty-cash.js:68"
     ],
     "recDel": [
-     "backend/src/finance/138-dm6.js:28"
+     "backend/src/finance/payment-requests-petty-cash.js:28"
     ],
     "recSave": [
-     "backend/src/finance/138-dm6.js:22"
+     "backend/src/finance/payment-requests-petty-cash.js:22"
     ],
     "reqAmt": [
-     "backend/src/finance/138-dm6.js:29"
+     "backend/src/finance/payment-requests-petty-cash.js:29"
     ],
     "reqCancel": [
-     "backend/src/finance/138-dm6.js:50",
-     "backend/src/finance/138-dm6.js:51"
+     "backend/src/finance/payment-requests-petty-cash.js:50",
+     "backend/src/finance/payment-requests-petty-cash.js:51"
     ],
     "reqDec": [
-     "backend/src/finance/138-dm6.js:31",
-     "backend/src/finance/138-dm6.js:50",
-     "backend/src/finance/138-dm6.js:53"
+     "backend/src/finance/payment-requests-petty-cash.js:31",
+     "backend/src/finance/payment-requests-petty-cash.js:50",
+     "backend/src/finance/payment-requests-petty-cash.js:53"
     ],
     "reqNew": [
-     "backend/src/finance/138-dm6.js:47"
+     "backend/src/finance/payment-requests-petty-cash.js:47"
     ],
     "reqPay": [
-     "backend/src/finance/138-dm6.js:31",
-     "backend/src/finance/138-dm6.js:50"
+     "backend/src/finance/payment-requests-petty-cash.js:31",
+     "backend/src/finance/payment-requests-petty-cash.js:50"
     ]
    },
    "onceOps": [
@@ -1453,20 +1453,20 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:207",
+     "at": "backend/src/core/request-handler.js:41",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/archive/036-arc6.js:247",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:9",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "evUndo": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:308",
+    "at": "backend/src/core/action-router.js:99",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1482,18 +1482,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:308",
+     "at": "backend/src/core/action-router.js:99",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/018-flow4.js:61 evPlanOf"
+    "backend/src/tasks/patient-history.js:26 findPlanOfAction"
    ]
   },
   "events": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:307",
+    "at": "backend/src/core/action-router.js:98",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1513,7 +1513,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:307",
+     "at": "backend/src/core/action-router.js:98",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -1521,7 +1521,7 @@
   },
   "expAdd": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:362",
+    "at": "backend/src/core/action-router.js:153",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1554,7 +1554,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:362",
+     "at": "backend/src/core/action-router.js:153",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -1562,7 +1562,7 @@
   },
   "expDel": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:363",
+    "at": "backend/src/core/action-router.js:154",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1593,7 +1593,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:363",
+     "at": "backend/src/core/action-router.js:154",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -1601,7 +1601,7 @@
   },
   "fileAdd": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:316",
+    "at": "backend/src/core/action-router.js:107",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1623,7 +1623,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:316",
+     "at": "backend/src/core/action-router.js:107",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -1631,7 +1631,7 @@
   },
   "fileDel": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:318",
+    "at": "backend/src/core/action-router.js:109",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1649,7 +1649,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:318",
+     "at": "backend/src/core/action-router.js:109",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -1657,7 +1657,7 @@
   },
   "fileGet": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:317",
+    "at": "backend/src/core/action-router.js:108",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -1676,7 +1676,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:317",
+     "at": "backend/src/core/action-router.js:108",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -1684,7 +1684,7 @@
   },
   "finBudget": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:155",
+    "at": "backend/src/finance/finance-router.js:39",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -1695,8 +1695,8 @@
    ],
    "ops": {
     "save": [
-     "backend/src/core/022-xl3.js:155",
-     "backend/src/finance/021-pros2.js:1268"
+     "backend/src/finance/accounting-reports.js:73",
+     "backend/src/finance/finance-router.js:39"
     ]
    },
    "money": {
@@ -1717,7 +1717,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:155",
+     "at": "backend/src/finance/finance-router.js:39",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -1725,7 +1725,7 @@
   },
   "finCatSave": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:133",
+    "at": "backend/src/finance/finance-router.js:17",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -1769,12 +1769,12 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:122",
+     "at": "backend/src/finance/finance-router.js:6",
      "phase": "finHandle",
      "kind": "cond"
     },
     {
-     "at": "backend/src/core/022-xl3.js:133",
+     "at": "backend/src/finance/finance-router.js:17",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -1782,7 +1782,7 @@
   },
   "finCatalog": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:132",
+    "at": "backend/src/finance/finance-router.js:16",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -1838,17 +1838,17 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:126",
+     "at": "backend/src/finance/finance-router.js:10",
      "phase": "finHandle",
      "kind": "guard?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:129",
+     "at": "backend/src/finance/finance-router.js:13",
      "phase": "finHandle",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:132",
+     "at": "backend/src/finance/finance-router.js:16",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -1856,7 +1856,7 @@
   },
   "finChqo": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:139",
+    "at": "backend/src/finance/finance-router.js:23",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -1869,20 +1869,20 @@
    ],
    "ops": {
     "bounce": [
-     "backend/src/finance/021-pros2.js:1183"
+     "backend/src/finance/money-movements.js:33"
     ],
     "new": [
-     "backend/src/finance/021-pros2.js:1171"
+     "backend/src/finance/money-movements.js:21"
     ],
     "paid": [
-     "backend/src/finance/021-pros2.js:1179"
+     "backend/src/finance/money-movements.js:29"
     ],
     "undo": [
-     "backend/src/finance/021-pros2.js:1182"
+     "backend/src/finance/money-movements.js:32"
     ],
     "void": [
-     "backend/src/finance/021-pros2.js:1183",
-     "backend/src/finance/021-pros2.js:1184"
+     "backend/src/finance/money-movements.js:33",
+     "backend/src/finance/money-movements.js:34"
     ]
    },
    "money": {
@@ -1909,7 +1909,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:139",
+     "at": "backend/src/finance/finance-router.js:23",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -1917,7 +1917,7 @@
   },
   "finChqoList": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:140",
+    "at": "backend/src/finance/finance-router.js:24",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -1938,7 +1938,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:140",
+     "at": "backend/src/finance/finance-router.js:24",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -1946,7 +1946,7 @@
   },
   "finDash": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:149",
+    "at": "backend/src/finance/finance-router.js:33",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -1970,7 +1970,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:149",
+     "at": "backend/src/finance/finance-router.js:33",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -1978,7 +1978,7 @@
   },
   "finDocVoid": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:141",
+    "at": "backend/src/finance/finance-router.js:25",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2009,7 +2009,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:141",
+     "at": "backend/src/finance/finance-router.js:25",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2017,7 +2017,7 @@
   },
   "finInvList": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:137",
+    "at": "backend/src/finance/finance-router.js:21",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2043,7 +2043,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:137",
+     "at": "backend/src/finance/finance-router.js:21",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2051,7 +2051,7 @@
   },
   "finInvSave": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:135",
+    "at": "backend/src/finance/finance-router.js:19",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2114,7 +2114,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:135",
+     "at": "backend/src/finance/finance-router.js:19",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2122,7 +2122,7 @@
   },
   "finInvVoid": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:136",
+    "at": "backend/src/finance/finance-router.js:20",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2154,7 +2154,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:136",
+     "at": "backend/src/finance/finance-router.js:20",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2162,7 +2162,7 @@
   },
   "finJournal": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:143",
+    "at": "backend/src/finance/finance-router.js:27",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2187,7 +2187,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:143",
+     "at": "backend/src/finance/finance-router.js:27",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2195,7 +2195,7 @@
   },
   "finLedger": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:145",
+    "at": "backend/src/finance/finance-router.js:29",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2220,7 +2220,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:145",
+     "at": "backend/src/finance/finance-router.js:29",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2228,7 +2228,7 @@
   },
   "finMove": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:138",
+    "at": "backend/src/finance/finance-router.js:22",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2258,7 +2258,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:138",
+     "at": "backend/src/finance/finance-router.js:22",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2266,7 +2266,7 @@
   },
   "finParties": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:146",
+    "at": "backend/src/finance/finance-router.js:30",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2289,7 +2289,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:146",
+     "at": "backend/src/finance/finance-router.js:30",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2297,7 +2297,7 @@
   },
   "finPayee": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:147",
+    "at": "backend/src/finance/finance-router.js:31",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2323,7 +2323,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:147",
+     "at": "backend/src/finance/finance-router.js:31",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2331,7 +2331,7 @@
   },
   "finPayroll": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:157",
+    "at": "backend/src/finance/finance-router.js:41",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2356,7 +2356,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:157",
+     "at": "backend/src/finance/finance-router.js:41",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2364,7 +2364,7 @@
   },
   "finPayrollSave": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:158",
+    "at": "backend/src/finance/finance-router.js:42",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2399,7 +2399,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:158",
+     "at": "backend/src/finance/finance-router.js:42",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2407,7 +2407,7 @@
   },
   "finProfit": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:150",
+    "at": "backend/src/finance/finance-router.js:34",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2430,7 +2430,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:150",
+     "at": "backend/src/finance/finance-router.js:34",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2438,7 +2438,7 @@
   },
   "finRec": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:142",
+    "at": "backend/src/finance/finance-router.js:26",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2461,7 +2461,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:142",
+     "at": "backend/src/finance/finance-router.js:26",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2469,7 +2469,7 @@
   },
   "finStatements": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:148",
+    "at": "backend/src/finance/finance-router.js:32",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2492,7 +2492,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:148",
+     "at": "backend/src/finance/finance-router.js:32",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2500,7 +2500,7 @@
   },
   "finSuggest": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:134",
+    "at": "backend/src/finance/finance-router.js:18",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2568,12 +2568,12 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:129",
+     "at": "backend/src/finance/finance-router.js:13",
      "phase": "finHandle",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:134",
+     "at": "backend/src/finance/finance-router.js:18",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2581,7 +2581,7 @@
   },
   "finSync": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:131",
+    "at": "backend/src/finance/finance-router.js:15",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2636,7 +2636,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:131",
+     "at": "backend/src/finance/finance-router.js:15",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2644,7 +2644,7 @@
   },
   "finTax": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:156",
+    "at": "backend/src/finance/finance-router.js:40",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2671,7 +2671,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:156",
+     "at": "backend/src/finance/finance-router.js:40",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2679,7 +2679,7 @@
   },
   "finTrial": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:144",
+    "at": "backend/src/finance/finance-router.js:28",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2702,7 +2702,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:144",
+     "at": "backend/src/finance/finance-router.js:28",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2710,7 +2710,7 @@
   },
   "finXl": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:151",
+    "at": "backend/src/finance/finance-router.js:35",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2731,7 +2731,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:151",
+     "at": "backend/src/finance/finance-router.js:35",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2739,7 +2739,7 @@
   },
   "finXlForm": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:152",
+    "at": "backend/src/finance/finance-router.js:36",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2780,7 +2780,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:152",
+     "at": "backend/src/finance/finance-router.js:36",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2788,7 +2788,7 @@
   },
   "finXlSheet": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:154",
+    "at": "backend/src/finance/finance-router.js:38",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2813,7 +2813,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:154",
+     "at": "backend/src/finance/finance-router.js:38",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2821,7 +2821,7 @@
   },
   "finXlWork": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:153",
+    "at": "backend/src/finance/finance-router.js:37",
     "phase": "finHandle",
     "kind": "dispatch"
    },
@@ -2840,13 +2840,13 @@
    ],
    "ops": {
     "add": [
-     "backend/src/core/022-xl3.js:30"
+     "backend/src/excel/excel-day-work.js:30"
     ],
     "del": [
-     "backend/src/core/022-xl3.js:38"
+     "backend/src/excel/excel-day-work.js:38"
     ],
     "list": [
-     "backend/src/core/022-xl3.js:25"
+     "backend/src/excel/excel-day-work.js:25"
     ]
    },
    "money": {
@@ -2904,12 +2904,12 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:126",
+     "at": "backend/src/finance/finance-router.js:10",
      "phase": "finHandle",
      "kind": "guard?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:153",
+     "at": "backend/src/finance/finance-router.js:37",
      "phase": "finHandle",
      "kind": "dispatch"
     }
@@ -2917,7 +2917,7 @@
   },
   "fx4Allow": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:301",
+    "at": "backend/src/core/action-router.js:92",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -2945,7 +2945,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:301",
+     "at": "backend/src/core/action-router.js:92",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -2953,7 +2953,7 @@
   },
   "fx4Refund": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:302",
+    "at": "backend/src/core/action-router.js:93",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -2984,18 +2984,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:302",
+     "at": "backend/src/core/action-router.js:93",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/archive/036-arc6.js:304 arc6After"
+    "backend/src/archive/early-action-router.js:66 updatePaperFileAfterAction"
    ]
   },
   "fx4RefundCancel": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:303",
+    "at": "backend/src/core/action-router.js:94",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3026,23 +3026,23 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:200",
+     "at": "backend/src/core/request-handler.js:34",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:303",
+     "at": "backend/src/core/action-router.js:94",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/archive/036-arc6.js:304 arc6After"
+    "backend/src/archive/early-action-router.js:66 updatePaperFileAfterAction"
    ]
   },
   "fx5SurgCancel": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:292",
+    "at": "backend/src/core/action-router.js:83",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3060,7 +3060,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:292",
+     "at": "backend/src/core/action-router.js:83",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3068,8 +3068,8 @@
   },
   "fx7aBack": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:287",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:49",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -3083,16 +3083,16 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:287",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:49",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "fx7aLeft": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:286",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:48",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -3107,16 +3107,16 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:286",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:48",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "fx7aName": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:288",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:50",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -3130,15 +3130,15 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:288",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:50",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "fxArc": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:293",
+    "at": "backend/src/core/action-router.js:84",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3172,23 +3172,23 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:293",
-     "phase": "arc6Route",
+     "at": "backend/src/archive/early-action-router.js:55",
+     "phase": "routeEarlyActions",
      "kind": "cond"
     },
     {
-     "at": "backend/src/core/022-xl3.js:293",
+     "at": "backend/src/core/action-router.js:84",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/018-flow4.js:65 evPlanOf"
+    "backend/src/tasks/patient-history.js:30 findPlanOfAction"
    ]
   },
   "fxFile": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:290",
+    "at": "backend/src/core/action-router.js:81",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3199,7 +3199,7 @@
    ],
    "ops": {
     "next": [
-     "backend/src/archive/023-fx1.js:41"
+     "backend/src/archive/file-number-notes.js:41"
     ]
    },
    "maps": {
@@ -3208,19 +3208,19 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:290",
+     "at": "backend/src/core/action-router.js:81",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/027-fx5.js:53 fx5Before",
-    "backend/src/tasks/027-fx5.js:72 fx5After"
+    "backend/src/tasks/follow-up-task-tidy.js:53 readStateBeforeAction",
+    "backend/src/tasks/follow-up-task-tidy.js:72 tidyAfterAction"
    ]
   },
   "fxNote": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:291",
+    "at": "backend/src/core/action-router.js:82",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3240,26 +3240,26 @@
    ],
    "ops": {
     "add": [
-     "backend/src/archive/023-fx1.js:60",
-     "backend/src/archive/023-fx1.js:64",
-     "backend/src/archive/023-fx1.js:66",
-     "backend/src/archive/023-fx1.js:89",
-     "backend/src/core/022-xl3.js:291"
+     "backend/src/archive/file-number-notes.js:60",
+     "backend/src/archive/file-number-notes.js:64",
+     "backend/src/archive/file-number-notes.js:66",
+     "backend/src/archive/file-number-notes.js:89",
+     "backend/src/core/action-router.js:82"
     ],
     "del": [
-     "backend/src/archive/023-fx1.js:61",
-     "backend/src/archive/023-fx1.js:80"
+     "backend/src/archive/file-number-notes.js:61",
+     "backend/src/archive/file-number-notes.js:80"
     ],
     "edit": [
-     "backend/src/archive/023-fx1.js:60",
-     "backend/src/archive/023-fx1.js:61",
-     "backend/src/archive/023-fx1.js:64",
-     "backend/src/archive/023-fx1.js:66",
-     "backend/src/archive/023-fx1.js:94"
+     "backend/src/archive/file-number-notes.js:60",
+     "backend/src/archive/file-number-notes.js:61",
+     "backend/src/archive/file-number-notes.js:64",
+     "backend/src/archive/file-number-notes.js:66",
+     "backend/src/archive/file-number-notes.js:94"
     ],
     "list": [
-     "backend/src/archive/023-fx1.js:75",
-     "backend/src/archive/023-fx1.js:77"
+     "backend/src/archive/file-number-notes.js:75",
+     "backend/src/archive/file-number-notes.js:77"
     ]
    },
    "onceOps": [
@@ -3276,7 +3276,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:291",
+     "at": "backend/src/core/action-router.js:82",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3284,7 +3284,7 @@
   },
   "get": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:278",
+    "at": "backend/src/core/action-router.js:69",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3312,18 +3312,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:278",
+     "at": "backend/src/core/action-router.js:69",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/archive/036-arc6.js:303 arc6After"
+    "backend/src/archive/early-action-router.js:65 updatePaperFileAfterAction"
    ]
   },
   "import": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:221",
+    "at": "backend/src/core/action-router.js:12",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3365,7 +3365,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:221",
+     "at": "backend/src/core/action-router.js:12",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3373,7 +3373,7 @@
   },
   "intakeDel": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:351",
+    "at": "backend/src/core/action-router.js:142",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3390,7 +3390,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:351",
+     "at": "backend/src/core/action-router.js:142",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3398,7 +3398,7 @@
   },
   "intakeGet": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:219",
+    "at": "backend/src/core/action-router.js:10",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3412,7 +3412,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:219",
+     "at": "backend/src/core/action-router.js:10",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3420,7 +3420,7 @@
   },
   "intakeNew": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:350",
+    "at": "backend/src/core/action-router.js:141",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3440,7 +3440,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:350",
+     "at": "backend/src/core/action-router.js:141",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3448,7 +3448,7 @@
   },
   "intakeSubmit": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:220",
+    "at": "backend/src/core/action-router.js:11",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3465,7 +3465,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:220",
+     "at": "backend/src/core/action-router.js:11",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3473,7 +3473,7 @@
   },
   "inv3": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:275",
+    "at": "backend/src/core/action-router.js:66",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3508,58 +3508,58 @@
    ],
    "ops": {
     "assetEvent": [
-     "backend/src/inventory/005-inv3.js:93"
+     "backend/src/inventory/consignment-assets-kits.js:93"
     ],
     "assetLog": [
-     "backend/src/inventory/005-inv3.js:92"
+     "backend/src/inventory/consignment-assets-kits.js:92"
     ],
     "assetSave": [
-     "backend/src/inventory/005-inv3.js:81"
+     "backend/src/inventory/consignment-assets-kits.js:81"
     ],
     "assets": [
-     "backend/src/inventory/005-inv3.js:76"
+     "backend/src/inventory/consignment-assets-kits.js:76"
     ],
     "chart": [
-     "backend/src/inventory/005-inv3.js:146"
+     "backend/src/inventory/consignment-assets-kits.js:146"
     ],
     "cin": [
-     "backend/src/inventory/005-inv3.js:28"
+     "backend/src/inventory/consignment-assets-kits.js:28"
     ],
     "consign": [
-     "backend/src/inventory/005-inv3.js:44"
+     "backend/src/inventory/consignment-assets-kits.js:44"
     ],
     "cset": [
-     "backend/src/inventory/005-inv3.js:37"
+     "backend/src/inventory/consignment-assets-kits.js:37"
     ],
     "gen": [
-     "backend/src/inventory/005-inv3.js:144"
+     "backend/src/inventory/consignment-assets-kits.js:144"
     ],
     "genNew": [
-     "backend/src/inventory/005-inv3.js:138"
+     "backend/src/inventory/consignment-assets-kits.js:138"
     ],
     "kitIn": [
-     "backend/src/inventory/005-inv3.js:127"
+     "backend/src/inventory/consignment-assets-kits.js:127"
     ],
     "kitOut": [
-     "backend/src/inventory/005-inv3.js:117"
+     "backend/src/inventory/consignment-assets-kits.js:117"
     ],
     "kitSave": [
-     "backend/src/inventory/005-inv3.js:110"
+     "backend/src/inventory/consignment-assets-kits.js:110"
     ],
     "kitlog": [
-     "backend/src/inventory/005-inv3.js:136"
+     "backend/src/inventory/consignment-assets-kits.js:136"
     ],
     "kits": [
-     "backend/src/inventory/005-inv3.js:104"
+     "backend/src/inventory/consignment-assets-kits.js:104"
     ],
     "list": [
-     "backend/src/inventory/005-inv3.js:22"
+     "backend/src/inventory/consignment-assets-kits.js:22"
     ],
     "loan": [
-     "backend/src/inventory/005-inv3.js:58"
+     "backend/src/inventory/consignment-assets-kits.js:58"
     ],
     "loanret": [
-     "backend/src/inventory/005-inv3.js:66"
+     "backend/src/inventory/consignment-assets-kits.js:66"
     ]
    },
    "maps": {
@@ -3574,7 +3574,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:275",
+     "at": "backend/src/core/action-router.js:66",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3582,7 +3582,7 @@
   },
   "invBudget": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:272",
+    "at": "backend/src/core/action-router.js:63",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3602,7 +3602,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:272",
+     "at": "backend/src/core/action-router.js:63",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3610,7 +3610,7 @@
   },
   "invCat": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:266",
+    "at": "backend/src/core/action-router.js:57",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3626,15 +3626,15 @@
    ],
    "ops": {
     "list": [
-     "backend/src/inventory/030-fix6b.js:36"
+     "backend/src/inventory/stock-catalog-match.js:7"
     ],
     "map": [
-     "backend/src/inventory/030-fix6b.js:36",
-     "backend/src/inventory/030-fix6b.js:45"
+     "backend/src/inventory/stock-catalog-match.js:16",
+     "backend/src/inventory/stock-catalog-match.js:7"
     ],
     "out": [
-     "backend/src/inventory/030-fix6b.js:36",
-     "backend/src/inventory/030-fix6b.js:41"
+     "backend/src/inventory/stock-catalog-match.js:12",
+     "backend/src/inventory/stock-catalog-match.js:7"
     ]
    },
    "maps": {
@@ -3642,7 +3642,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:266",
+     "at": "backend/src/core/action-router.js:57",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3650,7 +3650,7 @@
   },
   "invCount": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:270",
+    "at": "backend/src/core/action-router.js:61",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3669,7 +3669,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:270",
+     "at": "backend/src/core/action-router.js:61",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3677,7 +3677,7 @@
   },
   "invFin": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:265",
+    "at": "backend/src/core/action-router.js:56",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3689,17 +3689,17 @@
    ],
    "ops": {
     "buy": [
-     "backend/src/inventory/009-pa9.js:6"
+     "backend/src/inventory/purchase-and-item-costs.js:6"
     ],
     "cost": [
-     "backend/src/inventory/009-pa9.js:12"
+     "backend/src/inventory/purchase-and-item-costs.js:12"
     ],
     "costSave": [
-     "backend/src/inventory/009-pa9.js:16",
-     "backend/src/inventory/009-pa9.js:18"
+     "backend/src/inventory/purchase-and-item-costs.js:16",
+     "backend/src/inventory/purchase-and-item-costs.js:18"
     ],
     "items": [
-     "backend/src/inventory/009-pa9.js:16"
+     "backend/src/inventory/purchase-and-item-costs.js:16"
     ]
    },
    "money": {
@@ -3721,18 +3721,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:265",
+     "at": "backend/src/core/action-router.js:56",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/core/003-fix5.js:228 auditLog"
+    "backend/src/security/audit-log.js:19 auditLog"
    ]
   },
   "invGet": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:264",
+    "at": "backend/src/core/action-router.js:55",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3752,12 +3752,12 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:256",
+     "at": "backend/src/core/action-router.js:47",
      "phase": "handle",
      "kind": "guard?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:264",
+     "at": "backend/src/core/action-router.js:55",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3765,7 +3765,7 @@
   },
   "invItem": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:276",
+    "at": "backend/src/core/action-router.js:67",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3781,12 +3781,12 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:257",
+     "at": "backend/src/core/action-router.js:48",
      "phase": "handle",
      "kind": "guard?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:276",
+     "at": "backend/src/core/action-router.js:67",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3794,7 +3794,7 @@
   },
   "invMove": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:274",
+    "at": "backend/src/core/action-router.js:65",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3825,12 +3825,12 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:257",
+     "at": "backend/src/core/action-router.js:48",
      "phase": "handle",
      "kind": "guard?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:274",
+     "at": "backend/src/core/action-router.js:65",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3838,7 +3838,7 @@
   },
   "invPo": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:273",
+    "at": "backend/src/core/action-router.js:64",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3853,18 +3853,18 @@
    ],
    "ops": {
     "cancel": [
-     "backend/src/inventory/004-inv2.js:166"
+     "backend/src/inventory/purchase-orders.js:16"
     ],
     "get": [
-     "backend/src/inventory/004-inv2.js:162"
+     "backend/src/inventory/purchase-orders.js:12"
     ],
     "list": [
-     "backend/src/inventory/004-inv2.js:160",
-     "backend/src/inventory/004-inv2.js:161"
+     "backend/src/inventory/purchase-orders.js:10",
+     "backend/src/inventory/purchase-orders.js:11"
     ],
     "new": [
-     "backend/src/core/022-xl3.js:273",
-     "backend/src/inventory/004-inv2.js:169"
+     "backend/src/core/action-router.js:64",
+     "backend/src/inventory/purchase-orders.js:19"
     ]
    },
    "onceOps": [
@@ -3882,18 +3882,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:273",
+     "at": "backend/src/core/action-router.js:64",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/core/003-fix5.js:228 auditLog"
+    "backend/src/security/audit-log.js:19 auditLog"
    ]
   },
   "invRecv": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:269",
+    "at": "backend/src/core/action-router.js:60",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3919,7 +3919,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:269",
+     "at": "backend/src/core/action-router.js:60",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3927,7 +3927,7 @@
   },
   "invReport": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:267",
+    "at": "backend/src/core/action-router.js:58",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3959,7 +3959,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:267",
+     "at": "backend/src/core/action-router.js:58",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3967,7 +3967,7 @@
   },
   "invSup": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:271",
+    "at": "backend/src/core/action-router.js:62",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -3983,7 +3983,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:271",
+     "at": "backend/src/core/action-router.js:62",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -3991,7 +3991,7 @@
   },
   "lab4Find": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:327",
+    "at": "backend/src/core/action-router.js:118",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4008,7 +4008,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:327",
+     "at": "backend/src/core/action-router.js:118",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -4016,7 +4016,7 @@
   },
   "lab4New": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:325",
+    "at": "backend/src/core/action-router.js:116",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4053,18 +4053,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:325",
+     "at": "backend/src/core/action-router.js:116",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/core/003-fix5.js:216 auditLog"
+    "backend/src/security/audit-log.js:7 auditLog"
    ]
   },
   "lab4Pats": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:326",
+    "at": "backend/src/core/action-router.js:117",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4081,7 +4081,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:326",
+     "at": "backend/src/core/action-router.js:117",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -4089,7 +4089,7 @@
   },
   "lab5": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:328",
+    "at": "backend/src/core/action-router.js:119",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4172,289 +4172,289 @@
    ],
    "ops": {
     "accept": [
-     "backend/src/lab/010-lab2.js:178",
-     "backend/src/lab/010-lab2.js:202",
-     "backend/src/lab/010-lab2.js:216",
-     "backend/src/lab/010-lab2.js:217",
-     "backend/src/lab/010-lab2.js:231",
-     "backend/src/lab/010-lab2.js:234"
+     "backend/src/lab/lab-step-work.js:11",
+     "backend/src/lab/lab-step-work.js:35",
+     "backend/src/lab/lab-step-work.js:49",
+     "backend/src/lab/lab-step-work.js:50",
+     "backend/src/lab/lab-step-work.js:64",
+     "backend/src/lab/lab-step-work.js:67"
     ],
     "acceptFor": [
-     "backend/src/lab/015-lab5.js:196",
-     "backend/src/lab/015-lab5.js:330",
-     "backend/src/lab/016-lab6.js:220",
-     "backend/src/lab/016-lab6.js:222"
+     "backend/src/lab/lab-cartable-ops.js:154",
+     "backend/src/lab/lab-cartable-ops.js:20",
+     "backend/src/lab/lab-order-billing-ops.js:59",
+     "backend/src/lab/lab-order-billing-ops.js:61"
     ],
     "acctDel": [
-     "backend/src/lab/015-lab5.js:304"
+     "backend/src/lab/lab-cartable-ops.js:128"
     ],
     "acctSave": [
-     "backend/src/lab/015-lab5.js:240",
-     "backend/src/lab/015-lab5.js:310",
-     "backend/src/lab/015-lab5.js:370"
+     "backend/src/lab/lab-cartable-core.js:32",
+     "backend/src/lab/lab-cartable-ops.js:134",
+     "backend/src/lab/lab-cartable-ops.js:64"
     ],
     "acctShow": [
-     "backend/src/lab/015-lab5.js:307"
+     "backend/src/lab/lab-cartable-ops.js:131"
     ],
     "acctUse": [
-     "backend/src/lab/015-lab5.js:303"
+     "backend/src/lab/lab-cartable-ops.js:127"
     ],
     "agg": [
-     "backend/src/lab/016-lab6.js:264"
+     "backend/src/lab/lab-order-billing-ops.js:103"
     ],
     "assign": [
-     "backend/src/lab/010-lab2.js:177",
-     "backend/src/lab/010-lab2.js:204",
-     "backend/src/lab/010-lab2.js:253"
+     "backend/src/lab/lab-step-work.js:10",
+     "backend/src/lab/lab-step-work.js:37",
+     "backend/src/lab/lab-step-work.js:86"
     ],
     "back": [
-     "backend/src/lab/010-lab2.js:176"
+     "backend/src/lab/lab-step-work.js:9"
     ],
     "balances": [
-     "backend/src/lab/015-lab5.js:358"
+     "backend/src/lab/lab-cartable-core.js:20"
     ],
     "boot": [
-     "backend/src/lab/015-lab5.js:187",
-     "backend/src/lab/015-lab5.js:321",
-     "backend/src/lab/015-lab5.js:344"
+     "backend/src/lab/lab-cartable-core.js:6",
+     "backend/src/lab/lab-cartable-ops.js:11",
+     "backend/src/lab/lab-cartable-ops.js:145"
     ],
     "boxAdd": [
-     "backend/src/lab/015-lab5.js:383"
+     "backend/src/lab/lab-cartable-core.js:45"
     ],
     "boxDel": [
-     "backend/src/lab/015-lab5.js:384"
+     "backend/src/lab/lab-cartable-core.js:46"
     ],
     "boxDelMany": [
-     "backend/src/lab/015-lab5.js:246"
+     "backend/src/lab/lab-cartable-ops.js:70"
     ],
     "boxSave": [
-     "backend/src/lab/015-lab5.js:382"
+     "backend/src/lab/lab-cartable-core.js:44"
     ],
     "boxes": [
-     "backend/src/lab/015-lab5.js:298"
+     "backend/src/lab/lab-cartable-ops.js:122"
     ],
     "bstats": [
-     "backend/src/lab/015-lab5.js:188",
-     "backend/src/lab/016-lab6.js:217"
+     "backend/src/lab/lab-cartable-ops.js:12",
+     "backend/src/lab/lab-order-billing-ops.js:56"
     ],
     "del": [
-     "backend/src/lab/015-lab5.js:326",
-     "backend/src/lab/016-lab6.js:200"
+     "backend/src/lab/lab-cartable-ops.js:150",
+     "backend/src/lab/lab-order-billing-ops.js:39"
     ],
     "deptChange": [
-     "backend/src/lab/015-lab5.js:300"
+     "backend/src/lab/lab-cartable-ops.js:124"
     ],
     "done": [
-     "backend/src/lab/010-lab2.js:178",
-     "backend/src/lab/010-lab2.js:189",
-     "backend/src/lab/010-lab2.js:194",
-     "backend/src/lab/010-lab2.js:203",
-     "backend/src/lab/010-lab2.js:210",
-     "backend/src/lab/010-lab2.js:216",
-     "backend/src/lab/010-lab2.js:217",
-     "backend/src/lab/010-lab2.js:231"
+     "backend/src/lab/lab-step-work.js:11",
+     "backend/src/lab/lab-step-work.js:22",
+     "backend/src/lab/lab-step-work.js:27",
+     "backend/src/lab/lab-step-work.js:36",
+     "backend/src/lab/lab-step-work.js:43",
+     "backend/src/lab/lab-step-work.js:49",
+     "backend/src/lab/lab-step-work.js:50",
+     "backend/src/lab/lab-step-work.js:64"
     ],
     "edit": [
-     "backend/src/lab/015-lab5.js:322",
-     "backend/src/lab/015-lab5.js:352"
+     "backend/src/lab/lab-cartable-core.js:14",
+     "backend/src/lab/lab-cartable-ops.js:146"
     ],
     "ev": [
-     "backend/src/lab/015-lab5.js:299"
+     "backend/src/lab/lab-cartable-ops.js:123"
     ],
     "facDel": [
-     "backend/src/lab/016-lab6.js:283"
+     "backend/src/lab/lab-order-billing-ops.js:122"
     ],
     "facGet": [
-     "backend/src/lab/016-lab6.js:266"
+     "backend/src/lab/lab-order-billing-ops.js:105"
     ],
     "facMake": [
-     "backend/src/lab/016-lab6.js:184",
-     "backend/src/lab/016-lab6.js:277"
+     "backend/src/lab/lab-order-billing-ops.js:116",
+     "backend/src/lab/lab-order-billing-ops.js:23"
     ],
     "facSt": [
-     "backend/src/lab/016-lab6.js:287"
+     "backend/src/lab/lab-order-billing-ops.js:126"
     ],
     "facUnrow": [
-     "backend/src/lab/016-lab6.js:285"
+     "backend/src/lab/lab-order-billing-ops.js:124"
     ],
     "facs": [
-     "backend/src/lab/016-lab6.js:265"
+     "backend/src/lab/lab-order-billing-ops.js:104"
     ],
     "fileDel": [
-     "backend/src/lab/015-lab5.js:336",
-     "backend/src/lab/015-lab5.js:355"
+     "backend/src/lab/lab-cartable-core.js:17",
+     "backend/src/lab/lab-cartable-ops.js:160"
     ],
     "files": [
-     "backend/src/lab/015-lab5.js:354"
+     "backend/src/lab/lab-cartable-core.js:16"
     ],
     "finishAll": [
-     "backend/src/lab/015-lab5.js:200",
-     "backend/src/lab/015-lab5.js:208",
-     "backend/src/lab/015-lab5.js:332",
-     "backend/src/lab/016-lab6.js:220",
-     "backend/src/lab/016-lab6.js:236"
+     "backend/src/lab/lab-cartable-ops.js:156",
+     "backend/src/lab/lab-cartable-ops.js:24",
+     "backend/src/lab/lab-cartable-ops.js:32",
+     "backend/src/lab/lab-order-billing-ops.js:59",
+     "backend/src/lab/lab-order-billing-ops.js:75"
     ],
     "inv": [
-     "backend/src/lab/015-lab5.js:359"
+     "backend/src/lab/lab-cartable-core.js:21"
     ],
     "invGet": [
-     "backend/src/lab/015-lab5.js:360"
+     "backend/src/lab/lab-cartable-core.js:22"
     ],
     "invSet": [
-     "backend/src/lab/015-lab5.js:361",
-     "backend/src/lab/016-lab6.js:177",
-     "backend/src/lab/016-lab6.js:199"
+     "backend/src/lab/lab-cartable-core.js:23",
+     "backend/src/lab/lab-order-billing-ops.js:16",
+     "backend/src/lab/lab-order-billing-ops.js:38"
     ],
     "ledger": [
-     "backend/src/lab/015-lab5.js:357"
+     "backend/src/lab/lab-cartable-core.js:19"
     ],
     "list": [
-     "backend/src/lab/015-lab5.js:351",
-     "backend/src/lab/016-lab6.js:196"
+     "backend/src/lab/lab-cartable-core.js:13",
+     "backend/src/lab/lab-order-billing-ops.js:35"
     ],
     "m40mine": [
-     "backend/src/lab/015-lab5.js:181"
+     "backend/src/lab/lab-cartable-ops.js:5"
     ],
     "macs": [
-     "backend/src/lab/016-lab6.js:262"
+     "backend/src/lab/lab-order-billing-ops.js:101"
     ],
     "madd": [
-     "backend/src/lab/016-lab6.js:178",
-     "backend/src/lab/016-lab6.js:183",
-     "backend/src/lab/016-lab6.js:273"
+     "backend/src/lab/lab-order-billing-ops.js:112",
+     "backend/src/lab/lab-order-billing-ops.js:17",
+     "backend/src/lab/lab-order-billing-ops.js:22"
     ],
     "mdel": [
-     "backend/src/lab/016-lab6.js:276"
+     "backend/src/lab/lab-order-billing-ops.js:115"
     ],
     "migProp": [
-     "backend/src/lab/015-lab5.js:308"
+     "backend/src/lab/lab-cartable-ops.js:132"
     ],
     "migRun": [
-     "backend/src/lab/015-lab5.js:309"
+     "backend/src/lab/lab-cartable-ops.js:133"
     ],
     "moein": [
-     "backend/src/lab/016-lab6.js:263"
+     "backend/src/lab/lab-order-billing-ops.js:102"
     ],
     "mset": [
-     "backend/src/lab/016-lab6.js:267"
+     "backend/src/lab/lab-order-billing-ops.js:106"
     ],
     "note": [
-     "backend/src/lab/010-lab2.js:207",
-     "backend/src/lab/010-lab2.js:250"
+     "backend/src/lab/lab-step-work.js:40",
+     "backend/src/lab/lab-step-work.js:83"
     ],
     "onote": [
-     "backend/src/lab/015-lab5.js:333",
-     "backend/src/lab/016-lab6.js:210"
+     "backend/src/lab/lab-cartable-ops.js:157",
+     "backend/src/lab/lab-order-billing-ops.js:49"
     ],
     "opts": [
-     "backend/src/lab/016-lab6.js:197"
+     "backend/src/lab/lab-order-billing-ops.js:36"
     ],
     "out": [
-     "backend/src/lab/015-lab5.js:215"
+     "backend/src/lab/lab-cartable-ops.js:39"
     ],
     "outBack": [
-     "backend/src/lab/015-lab5.js:215",
-     "backend/src/lab/015-lab5.js:226"
+     "backend/src/lab/lab-cartable-ops.js:39",
+     "backend/src/lab/lab-cartable-ops.js:50"
     ],
     "outs": [
-     "backend/src/lab/015-lab5.js:215",
-     "backend/src/lab/015-lab5.js:219"
+     "backend/src/lab/lab-cartable-ops.js:39",
+     "backend/src/lab/lab-cartable-ops.js:43"
     ],
     "pay": [
-     "backend/src/lab/015-lab5.js:366"
+     "backend/src/lab/lab-cartable-core.js:28"
     ],
     "pay6": [
-     "backend/src/lab/016-lab6.js:288"
+     "backend/src/lab/lab-order-billing-ops.js:127"
     ],
     "payDel": [
-     "backend/src/lab/015-lab5.js:369"
+     "backend/src/lab/lab-cartable-core.js:31"
     ],
     "perf": [
-     "backend/src/lab/015-lab5.js:208",
-     "backend/src/lab/015-lab5.js:331",
-     "backend/src/lab/016-lab6.js:220",
-     "backend/src/lab/016-lab6.js:227"
+     "backend/src/lab/lab-cartable-ops.js:155",
+     "backend/src/lab/lab-cartable-ops.js:32",
+     "backend/src/lab/lab-order-billing-ops.js:59",
+     "backend/src/lab/lab-order-billing-ops.js:66"
     ],
     "plistSave": [
-     "backend/src/lab/015-lab5.js:377"
+     "backend/src/lab/lab-cartable-core.js:39"
     ],
     "procDel": [
-     "backend/src/lab/015-lab5.js:302"
+     "backend/src/lab/lab-cartable-ops.js:126"
     ],
     "procUse": [
-     "backend/src/lab/015-lab5.js:301"
+     "backend/src/lab/lab-cartable-ops.js:125"
     ],
     "quick": [
-     "backend/src/lab/010-lab2.js:178",
-     "backend/src/lab/010-lab2.js:189",
-     "backend/src/lab/010-lab2.js:194",
-     "backend/src/lab/010-lab2.js:203",
-     "backend/src/lab/010-lab2.js:210",
-     "backend/src/lab/010-lab2.js:216",
-     "backend/src/lab/010-lab2.js:217",
-     "backend/src/lab/010-lab2.js:231",
-     "backend/src/lab/010-lab2.js:234",
-     "backend/src/lab/010-lab2.js:236",
-     "backend/src/lab/010-lab2.js:239",
-     "backend/src/lab/010-lab2.js:244"
+     "backend/src/lab/lab-step-work.js:11",
+     "backend/src/lab/lab-step-work.js:22",
+     "backend/src/lab/lab-step-work.js:27",
+     "backend/src/lab/lab-step-work.js:36",
+     "backend/src/lab/lab-step-work.js:43",
+     "backend/src/lab/lab-step-work.js:49",
+     "backend/src/lab/lab-step-work.js:50",
+     "backend/src/lab/lab-step-work.js:64",
+     "backend/src/lab/lab-step-work.js:67",
+     "backend/src/lab/lab-step-work.js:69",
+     "backend/src/lab/lab-step-work.js:72",
+     "backend/src/lab/lab-step-work.js:77"
     ],
     "renew": [
-     "backend/src/lab/015-lab5.js:328",
-     "backend/src/lab/016-lab6.js:220",
-     "backend/src/lab/016-lab6.js:240"
+     "backend/src/lab/lab-cartable-ops.js:152",
+     "backend/src/lab/lab-order-billing-ops.js:59",
+     "backend/src/lab/lab-order-billing-ops.js:79"
     ],
     "renewals": [
-     "backend/src/lab/015-lab5.js:253",
-     "backend/src/lab/015-lab5.js:257"
+     "backend/src/lab/lab-cartable-ops.js:77",
+     "backend/src/lab/lab-cartable-ops.js:81"
     ],
     "reopen": [
-     "backend/src/lab/010-lab2.js:205",
-     "backend/src/lab/010-lab2.js:212",
-     "backend/src/lab/010-lab2.js:259"
+     "backend/src/lab/lab-step-work.js:38",
+     "backend/src/lab/lab-step-work.js:45",
+     "backend/src/lab/lab-step-work.js:92"
     ],
     "report": [
-     "backend/src/lab/015-lab5.js:356"
+     "backend/src/lab/lab-cartable-core.js:18"
     ],
     "reproc": [
-     "backend/src/lab/015-lab5.js:329",
-     "backend/src/lab/016-lab6.js:220",
-     "backend/src/lab/016-lab6.js:249"
+     "backend/src/lab/lab-cartable-ops.js:153",
+     "backend/src/lab/lab-order-billing-ops.js:59",
+     "backend/src/lab/lab-order-billing-ops.js:88"
     ],
     "ret": [
-     "backend/src/lab/015-lab5.js:253",
-     "backend/src/lab/015-lab5.js:268"
+     "backend/src/lab/lab-cartable-ops.js:77",
+     "backend/src/lab/lab-cartable-ops.js:92"
     ],
     "retUndo": [
-     "backend/src/lab/015-lab5.js:253"
+     "backend/src/lab/lab-cartable-ops.js:77"
     ],
     "seen": [
-     "backend/src/lab/015-lab5.js:353"
+     "backend/src/lab/lab-cartable-core.js:15"
     ],
     "setSave": [
-     "backend/src/lab/015-lab5.js:390"
+     "backend/src/lab/lab-cartable-core.js:52"
     ],
     "skip": [
-     "backend/src/lab/010-lab2.js:206",
-     "backend/src/lab/010-lab2.js:267"
+     "backend/src/lab/lab-step-work.js:100",
+     "backend/src/lab/lab-step-work.js:39"
     ],
     "staffSave": [
-     "backend/src/lab/015-lab5.js:385"
+     "backend/src/lab/lab-cartable-core.js:47"
     ],
     "test": [
-     "backend/src/lab/015-lab5.js:334",
-     "backend/src/lab/016-lab6.js:176",
-     "backend/src/lab/016-lab6.js:213",
-     "backend/src/lab/016-lab6.js:214",
-     "backend/src/lab/016-lab6.js:216"
+     "backend/src/lab/lab-cartable-ops.js:158",
+     "backend/src/lab/lab-order-billing-ops.js:15",
+     "backend/src/lab/lab-order-billing-ops.js:52",
+     "backend/src/lab/lab-order-billing-ops.js:53",
+     "backend/src/lab/lab-order-billing-ops.js:55"
     ],
     "testClear": [
-     "backend/src/lab/015-lab5.js:335",
-     "backend/src/lab/016-lab6.js:176",
-     "backend/src/lab/016-lab6.js:213"
+     "backend/src/lab/lab-cartable-ops.js:159",
+     "backend/src/lab/lab-order-billing-ops.js:15",
+     "backend/src/lab/lab-order-billing-ops.js:52"
     ],
     "undel": [
-     "backend/src/lab/015-lab5.js:327",
-     "backend/src/lab/016-lab6.js:207"
+     "backend/src/lab/lab-cartable-ops.js:151",
+     "backend/src/lab/lab-order-billing-ops.js:46"
     ]
    },
    "money": {
@@ -4484,20 +4484,20 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:328",
+     "at": "backend/src/core/action-router.js:119",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/core/003-fix5.js:215 auditLog",
-    "backend/src/core/003-fix5.js:216 auditLog",
-    "backend/src/core/003-fix5.js:243 auditLog"
+    "backend/src/security/audit-log.js:34 auditLog",
+    "backend/src/security/audit-log.js:6 auditLog",
+    "backend/src/security/audit-log.js:7 auditLog"
    ]
   },
   "labDefs": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:338",
+    "at": "backend/src/core/action-router.js:129",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4508,21 +4508,21 @@
    ],
    "ops": {
     "colors": [
-     "backend/src/lab/010-lab2.js:438"
+     "backend/src/lab/lab-definitions.js:45"
     ],
     "dept": [
-     "backend/src/lab/010-lab2.js:413"
+     "backend/src/lab/lab-definitions.js:20"
     ],
     "get": [
-     "backend/src/lab/010-lab2.js:398",
-     "backend/src/lab/010-lab2.js:408",
-     "backend/src/lab/010-lab2.js:409"
+     "backend/src/lab/lab-definitions.js:15",
+     "backend/src/lab/lab-definitions.js:16",
+     "backend/src/lab/lab-definitions.js:5"
     ],
     "proc": [
-     "backend/src/lab/010-lab2.js:421"
+     "backend/src/lab/lab-definitions.js:28"
     ],
     "wt": [
-     "backend/src/lab/010-lab2.js:430"
+     "backend/src/lab/lab-definitions.js:37"
     ]
    },
    "maps": {
@@ -4542,19 +4542,19 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:338",
+     "at": "backend/src/core/action-router.js:129",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/core/003-fix5.js:216 auditLog",
-    "backend/src/core/003-fix5.js:228 auditLog"
+    "backend/src/security/audit-log.js:19 auditLog",
+    "backend/src/security/audit-log.js:7 auditLog"
    ]
   },
   "labFile": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:337",
+    "at": "backend/src/core/action-router.js:128",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4574,31 +4574,31 @@
    ],
    "ops": {
     "attach": [
-     "backend/src/lab/010-lab2.js:333"
+     "backend/src/lab/lab-order-files.js:59"
     ],
     "begin": [
-     "backend/src/lab/010-lab2.js:302",
-     "backend/src/lab/010-lab2.js:345",
-     "backend/src/lab/010-lab2.js:358"
+     "backend/src/lab/lab-order-files.js:28",
+     "backend/src/lab/lab-order-files.js:71",
+     "backend/src/lab/lab-order-files.js:84"
     ],
     "chunk": [
-     "backend/src/lab/010-lab2.js:314",
-     "backend/src/lab/010-lab2.js:346",
-     "backend/src/lab/010-lab2.js:349",
-     "backend/src/lab/010-lab2.js:371"
+     "backend/src/lab/lab-order-files.js:40",
+     "backend/src/lab/lab-order-files.js:72",
+     "backend/src/lab/lab-order-files.js:75",
+     "backend/src/lab/lab-order-files.js:97"
     ],
     "del": [
-     "backend/src/lab/010-lab2.js:314",
-     "backend/src/lab/010-lab2.js:318",
-     "backend/src/lab/010-lab2.js:346",
-     "backend/src/lab/010-lab2.js:350",
-     "backend/src/lab/010-lab2.js:387"
+     "backend/src/lab/lab-order-files.js:113",
+     "backend/src/lab/lab-order-files.js:40",
+     "backend/src/lab/lab-order-files.js:44",
+     "backend/src/lab/lab-order-files.js:72",
+     "backend/src/lab/lab-order-files.js:76"
     ],
     "get": [
-     "backend/src/lab/010-lab2.js:381"
+     "backend/src/lab/lab-order-files.js:107"
     ],
     "plist": [
-     "backend/src/lab/010-lab2.js:329"
+     "backend/src/lab/lab-order-files.js:55"
     ]
    },
    "money": {
@@ -4627,20 +4627,20 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:337",
+     "at": "backend/src/core/action-router.js:128",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/core/003-fix5.js:216 auditLog",
-    "backend/src/core/003-fix5.js:221 auditLog",
-    "backend/src/core/003-fix5.js:228 auditLog"
+    "backend/src/security/audit-log.js:12 auditLog",
+    "backend/src/security/audit-log.js:19 auditLog",
+    "backend/src/security/audit-log.js:7 auditLog"
    ]
   },
   "labList": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:329",
+    "at": "backend/src/core/action-router.js:120",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4669,17 +4669,17 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:186",
+     "at": "backend/src/core/request-handler.js:20",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:188",
+     "at": "backend/src/core/request-handler.js:22",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:329",
+     "at": "backend/src/core/action-router.js:120",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -4687,7 +4687,7 @@
   },
   "labNew": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:323",
+    "at": "backend/src/core/action-router.js:114",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4723,20 +4723,20 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:323",
+     "at": "backend/src/core/action-router.js:114",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/core/003-fix5.js:287 labNew",
-    "backend/src/core/003-fix5.js:289 labNew",
-    "backend/src/tasks/027-fx5.js:68 fx5After"
+    "backend/src/lab/lab-order-create.js:15 labNew",
+    "backend/src/lab/lab-order-create.js:17 labNew",
+    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
    ]
   },
   "labOrder": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:336",
+    "at": "backend/src/core/action-router.js:127",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4763,7 +4763,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:336",
+     "at": "backend/src/core/action-router.js:127",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -4771,7 +4771,7 @@
   },
   "labRet": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:339",
+    "at": "backend/src/core/action-router.js:130",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4792,7 +4792,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:339",
+     "at": "backend/src/core/action-router.js:130",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -4800,7 +4800,7 @@
   },
   "labSet": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:324",
+    "at": "backend/src/core/action-router.js:115",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4833,18 +4833,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:324",
+     "at": "backend/src/core/action-router.js:115",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/core/003-fix5.js:216 auditLog"
+    "backend/src/security/audit-log.js:7 auditLog"
    ]
   },
   "labStart": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:334",
+    "at": "backend/src/core/action-router.js:125",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4881,18 +4881,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:334",
+     "at": "backend/src/core/action-router.js:125",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/core/003-fix5.js:216 auditLog"
+    "backend/src/security/audit-log.js:7 auditLog"
    ]
   },
   "labStep": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:335",
+    "at": "backend/src/core/action-router.js:126",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -4907,57 +4907,57 @@
    ],
    "ops": {
     "accept": [
-     "backend/src/lab/010-lab2.js:178",
-     "backend/src/lab/010-lab2.js:202",
-     "backend/src/lab/010-lab2.js:216",
-     "backend/src/lab/010-lab2.js:217",
-     "backend/src/lab/010-lab2.js:231",
-     "backend/src/lab/010-lab2.js:234"
+     "backend/src/lab/lab-step-work.js:11",
+     "backend/src/lab/lab-step-work.js:35",
+     "backend/src/lab/lab-step-work.js:49",
+     "backend/src/lab/lab-step-work.js:50",
+     "backend/src/lab/lab-step-work.js:64",
+     "backend/src/lab/lab-step-work.js:67"
     ],
     "assign": [
-     "backend/src/lab/010-lab2.js:177",
-     "backend/src/lab/010-lab2.js:204",
-     "backend/src/lab/010-lab2.js:253"
+     "backend/src/lab/lab-step-work.js:10",
+     "backend/src/lab/lab-step-work.js:37",
+     "backend/src/lab/lab-step-work.js:86"
     ],
     "back": [
-     "backend/src/lab/010-lab2.js:176"
+     "backend/src/lab/lab-step-work.js:9"
     ],
     "done": [
-     "backend/src/lab/010-lab2.js:178",
-     "backend/src/lab/010-lab2.js:189",
-     "backend/src/lab/010-lab2.js:194",
-     "backend/src/lab/010-lab2.js:203",
-     "backend/src/lab/010-lab2.js:210",
-     "backend/src/lab/010-lab2.js:216",
-     "backend/src/lab/010-lab2.js:217",
-     "backend/src/lab/010-lab2.js:231"
+     "backend/src/lab/lab-step-work.js:11",
+     "backend/src/lab/lab-step-work.js:22",
+     "backend/src/lab/lab-step-work.js:27",
+     "backend/src/lab/lab-step-work.js:36",
+     "backend/src/lab/lab-step-work.js:43",
+     "backend/src/lab/lab-step-work.js:49",
+     "backend/src/lab/lab-step-work.js:50",
+     "backend/src/lab/lab-step-work.js:64"
     ],
     "note": [
-     "backend/src/lab/010-lab2.js:207",
-     "backend/src/lab/010-lab2.js:250"
+     "backend/src/lab/lab-step-work.js:40",
+     "backend/src/lab/lab-step-work.js:83"
     ],
     "quick": [
-     "backend/src/lab/010-lab2.js:178",
-     "backend/src/lab/010-lab2.js:189",
-     "backend/src/lab/010-lab2.js:194",
-     "backend/src/lab/010-lab2.js:203",
-     "backend/src/lab/010-lab2.js:210",
-     "backend/src/lab/010-lab2.js:216",
-     "backend/src/lab/010-lab2.js:217",
-     "backend/src/lab/010-lab2.js:231",
-     "backend/src/lab/010-lab2.js:234",
-     "backend/src/lab/010-lab2.js:236",
-     "backend/src/lab/010-lab2.js:239",
-     "backend/src/lab/010-lab2.js:244"
+     "backend/src/lab/lab-step-work.js:11",
+     "backend/src/lab/lab-step-work.js:22",
+     "backend/src/lab/lab-step-work.js:27",
+     "backend/src/lab/lab-step-work.js:36",
+     "backend/src/lab/lab-step-work.js:43",
+     "backend/src/lab/lab-step-work.js:49",
+     "backend/src/lab/lab-step-work.js:50",
+     "backend/src/lab/lab-step-work.js:64",
+     "backend/src/lab/lab-step-work.js:67",
+     "backend/src/lab/lab-step-work.js:69",
+     "backend/src/lab/lab-step-work.js:72",
+     "backend/src/lab/lab-step-work.js:77"
     ],
     "reopen": [
-     "backend/src/lab/010-lab2.js:205",
-     "backend/src/lab/010-lab2.js:212",
-     "backend/src/lab/010-lab2.js:259"
+     "backend/src/lab/lab-step-work.js:38",
+     "backend/src/lab/lab-step-work.js:45",
+     "backend/src/lab/lab-step-work.js:92"
     ],
     "skip": [
-     "backend/src/lab/010-lab2.js:206",
-     "backend/src/lab/010-lab2.js:267"
+     "backend/src/lab/lab-step-work.js:100",
+     "backend/src/lab/lab-step-work.js:39"
     ]
    },
    "money": {
@@ -4977,19 +4977,19 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:335",
+     "at": "backend/src/core/action-router.js:126",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/core/003-fix5.js:216 auditLog"
+    "backend/src/security/audit-log.js:7 auditLog"
    ]
   },
   "lb": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:259",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:21",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -4999,13 +4999,13 @@
    ],
    "ops": {
     "arrived": [
-     "backend/src/lab/135-lb1.js:34"
+     "backend/src/lab/lab-follow-up.js:34"
     ],
     "due": [
-     "backend/src/lab/135-lb1.js:28"
+     "backend/src/lab/lab-follow-up.js:28"
     ],
     "list": [
-     "backend/src/lab/135-lb1.js:19"
+     "backend/src/lab/lab-follow-up.js:19"
     ]
    },
    "maps": {
@@ -5014,20 +5014,20 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:252",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:14",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/archive/036-arc6.js:259",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:21",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "lf": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:251",
+    "at": "backend/src/core/action-router.js:42",
     "phase": "handle",
     "kind": "blocked"
    },
@@ -5053,31 +5053,31 @@
    ],
    "ops": {
     "act": [
-     "backend/src/lab/067-lf1.js:117",
-     "backend/src/lab/067-lf1.js:72",
-     "backend/src/lab/067-lf1.js:76"
+     "backend/src/lab/lab-doctor-feedback.js:117",
+     "backend/src/lab/lab-doctor-feedback.js:72",
+     "backend/src/lab/lab-doctor-feedback.js:76"
     ],
     "img": [
-     "backend/src/lab/067-lf1.js:53",
-     "backend/src/lab/067-lf1.js:82",
-     "backend/src/lab/067-lf1.js:84"
+     "backend/src/lab/lab-doctor-feedback.js:53",
+     "backend/src/lab/lab-doctor-feedback.js:82",
+     "backend/src/lab/lab-doctor-feedback.js:84"
     ],
     "list": [
-     "backend/src/lab/067-lf1.js:53",
-     "backend/src/lab/067-lf1.js:81",
-     "backend/src/lab/067-lf1.js:82",
-     "backend/src/lab/067-lf1.js:83"
+     "backend/src/lab/lab-doctor-feedback.js:53",
+     "backend/src/lab/lab-doctor-feedback.js:81",
+     "backend/src/lab/lab-doctor-feedback.js:82",
+     "backend/src/lab/lab-doctor-feedback.js:83"
     ],
     "new": [
-     "backend/src/lab/067-lf1.js:54",
-     "backend/src/lab/067-lf1.js:75",
-     "backend/src/lab/067-lf1.js:85"
+     "backend/src/lab/lab-doctor-feedback.js:54",
+     "backend/src/lab/lab-doctor-feedback.js:75",
+     "backend/src/lab/lab-doctor-feedback.js:85"
     ],
     "seen": [
-     "backend/src/lab/067-lf1.js:107"
+     "backend/src/lab/lab-doctor-feedback.js:107"
     ],
     "ship": [
-     "backend/src/lab/067-lf1.js:108"
+     "backend/src/lab/lab-doctor-feedback.js:108"
     ]
    },
    "maps": {
@@ -5085,28 +5085,28 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:251",
+     "at": "backend/src/core/action-router.js:42",
      "phase": "handle",
      "kind": "guard"
     },
     {
-     "at": "backend/src/core/022-xl3.js:253",
+     "at": "backend/src/core/action-router.js:44",
      "phase": "handle",
      "kind": "dispatch"
     },
     {
-     "at": "backend/src/archive/036-arc6.js:250",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:12",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "guard"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/lab/067-lf1.js:47 lfRoute"
+    "backend/src/lab/lab-doctor-feedback.js:47 routeLabFeedback"
    ]
   },
   "lfPw": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:251",
+    "at": "backend/src/core/action-router.js:42",
     "phase": "handle",
     "kind": "blocked"
    },
@@ -5120,25 +5120,25 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:251",
+     "at": "backend/src/core/action-router.js:42",
      "phase": "handle",
      "kind": "guard"
     },
     {
-     "at": "backend/src/core/022-xl3.js:252",
+     "at": "backend/src/core/action-router.js:43",
      "phase": "handle",
      "kind": "dispatch"
     },
     {
-     "at": "backend/src/archive/036-arc6.js:250",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:12",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "guard"
     }
    ]
   },
   "list": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:277",
+    "at": "backend/src/core/action-router.js:68",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -5160,7 +5160,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:277",
+     "at": "backend/src/core/action-router.js:68",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -5168,7 +5168,7 @@
   },
   "m14Cat": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:301",
+    "at": "backend/src/core/action-router.js:92",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -5201,7 +5201,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:301",
+     "at": "backend/src/core/action-router.js:92",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -5209,7 +5209,7 @@
   },
   "m14Save": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:301",
+    "at": "backend/src/core/action-router.js:92",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -5253,7 +5253,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:301",
+     "at": "backend/src/core/action-router.js:92",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -5261,7 +5261,7 @@
   },
   "m1Rep": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:366",
+    "at": "backend/src/core/action-router.js:157",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -5277,35 +5277,35 @@
    ],
    "ops": {
     "drMap": [
-     "backend/src/finance/084-m5.js:19",
-     "backend/src/finance/102-m35.js:65"
+     "backend/src/finance/doctor-services-report.js:65",
+     "backend/src/finance/finance-report-implants.js:19"
     ],
     "drMapSave": [
-     "backend/src/finance/084-m5.js:19",
-     "backend/src/finance/102-m35.js:66"
+     "backend/src/finance/doctor-services-report.js:66",
+     "backend/src/finance/finance-report-implants.js:19"
     ],
     "drRep": [
-     "backend/src/finance/084-m5.js:19"
+     "backend/src/finance/finance-report-implants.js:19"
     ],
     "drRxc": [
-     "backend/src/finance/084-m5.js:19"
+     "backend/src/finance/finance-report-implants.js:19"
     ],
     "ptDel": [
-     "backend/src/archive/100-m33.js:47",
-     "backend/src/finance/084-m5.js:20"
+     "backend/src/archive/deleted-patient-trash.js:47",
+     "backend/src/finance/finance-report-implants.js:20"
     ],
     "ptInfo": [
-     "backend/src/archive/100-m33.js:47",
-     "backend/src/archive/100-m33.js:50",
-     "backend/src/finance/084-m5.js:20"
+     "backend/src/archive/deleted-patient-trash.js:47",
+     "backend/src/archive/deleted-patient-trash.js:50",
+     "backend/src/finance/finance-report-implants.js:20"
     ],
     "ptRest": [
-     "backend/src/archive/100-m33.js:61",
-     "backend/src/finance/084-m5.js:20"
+     "backend/src/archive/deleted-patient-trash.js:61",
+     "backend/src/finance/finance-report-implants.js:20"
     ],
     "ptTrash": [
-     "backend/src/archive/100-m33.js:45",
-     "backend/src/finance/084-m5.js:20"
+     "backend/src/archive/deleted-patient-trash.js:45",
+     "backend/src/finance/finance-report-implants.js:20"
     ]
    },
    "money": {
@@ -5341,7 +5341,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:366",
+     "at": "backend/src/core/action-router.js:157",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -5349,8 +5349,8 @@
   },
   "m43Apply": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:274",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:36",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -5417,16 +5417,16 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:274",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:36",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "m43Get": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:274",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:36",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -5493,21 +5493,21 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:274",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:36",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     },
     {
-     "at": "backend/src/archive/036-arc6.js:275",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:37",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "m43Save": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:274",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:36",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -5573,21 +5573,21 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:274",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:36",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     },
     {
-     "at": "backend/src/archive/036-arc6.js:275",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:37",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "m50PayMode": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:272",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:34",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -5610,16 +5610,16 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:272",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:34",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "m51Dup": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:270",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:32",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -5634,16 +5634,16 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:270",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:32",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "m52SurgDisc": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:268",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:30",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -5653,17 +5653,17 @@
    ],
    "ops": {
     "info": [
-     "backend/src/consultant/128-m52a.js:19"
+     "backend/src/consultant/surgery-part-cash-discount.js:19"
     ],
     "off": [
-     "backend/src/consultant/128-m52a.js:20"
+     "backend/src/consultant/surgery-part-cash-discount.js:20"
     ],
     "on": [
-     "backend/src/consultant/128-m52a.js:20",
-     "backend/src/consultant/128-m52a.js:21",
-     "backend/src/consultant/128-m52a.js:24",
-     "backend/src/consultant/128-m52a.js:31",
-     "backend/src/consultant/128-m52a.js:32"
+     "backend/src/consultant/surgery-part-cash-discount.js:20",
+     "backend/src/consultant/surgery-part-cash-discount.js:21",
+     "backend/src/consultant/surgery-part-cash-discount.js:24",
+     "backend/src/consultant/surgery-part-cash-discount.js:31",
+     "backend/src/consultant/surgery-part-cash-discount.js:32"
     ]
    },
    "money": {
@@ -5679,16 +5679,16 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:268",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:30",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "m54Close": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:266",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:28",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -5700,10 +5700,10 @@
    ],
    "ops": {
     "close": [
-     "backend/src/tasks/131-m54a.js:46"
+     "backend/src/tasks/patient-extras-file-close.js:46"
     ],
     "open": [
-     "backend/src/tasks/131-m54a.js:44"
+     "backend/src/tasks/patient-extras-file-close.js:44"
     ]
    },
    "maps": {
@@ -5711,16 +5711,16 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:266",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:28",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "m54Pat": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:263",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:25",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -5731,10 +5731,10 @@
    ],
    "ops": {
     "get": [
-     "backend/src/tasks/131-m54a.js:18"
+     "backend/src/tasks/patient-extras-file-close.js:18"
     ],
     "set": [
-     "backend/src/tasks/131-m54a.js:22"
+     "backend/src/tasks/patient-extras-file-close.js:22"
     ]
    },
    "maps": {
@@ -5747,26 +5747,26 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:262",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:24",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "guard?"
     },
     {
-     "at": "backend/src/archive/036-arc6.js:263",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:25",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     },
     {
-     "at": "backend/src/archive/036-arc6.js:266",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:28",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "m54Surg": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:262",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:24",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "blocked"
    },
    "fields": [
@@ -5783,20 +5783,20 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:262",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:24",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "guard"
     },
     {
-     "at": "backend/src/archive/036-arc6.js:266",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:28",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "mgrReport": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:268",
+    "at": "backend/src/core/action-router.js:59",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -5818,7 +5818,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:268",
+     "at": "backend/src/core/action-router.js:59",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -5826,7 +5826,7 @@
   },
   "oc": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:251",
+    "at": "backend/src/core/action-router.js:42",
     "phase": "handle",
     "kind": "blocked"
    },
@@ -5852,61 +5852,61 @@
    ],
    "ops": {
     "chq": [
-     "backend/src/other-clinics/032-oc1.js:152"
+     "backend/src/other-clinics/other-clinics-books.js:152"
     ],
     "clinic": [
-     "backend/src/other-clinics/032-oc1.js:97"
+     "backend/src/other-clinics/other-clinics-books.js:97"
     ],
     "del": [
-     "backend/src/other-clinics/032-oc1.js:157",
-     "backend/src/other-clinics/032-oc1.js:70"
+     "backend/src/other-clinics/other-clinics-books.js:157",
+     "backend/src/other-clinics/other-clinics-books.js:70"
     ],
     "load": [
-     "backend/src/other-clinics/032-oc1.js:58",
-     "backend/src/other-clinics/032-oc1.js:72",
-     "backend/src/other-clinics/032-oc1.js:78",
-     "backend/src/other-clinics/032-oc1.js:79"
+     "backend/src/other-clinics/other-clinics-books.js:58",
+     "backend/src/other-clinics/other-clinics-books.js:72",
+     "backend/src/other-clinics/other-clinics-books.js:78",
+     "backend/src/other-clinics/other-clinics-books.js:79"
     ],
     "pat": [
-     "backend/src/other-clinics/032-oc1.js:64"
+     "backend/src/other-clinics/other-clinics-books.js:64"
     ],
     "patNew": [
-     "backend/src/other-clinics/032-oc1.js:41",
-     "backend/src/other-clinics/032-oc1.js:56"
+     "backend/src/other-clinics/other-clinics-books.js:41",
+     "backend/src/other-clinics/other-clinics-books.js:56"
     ],
     "pats": [
-     "backend/src/other-clinics/032-oc1.js:63"
+     "backend/src/other-clinics/other-clinics-books.js:63"
     ],
     "pay": [
-     "backend/src/other-clinics/032-oc1.js:137"
+     "backend/src/other-clinics/other-clinics-books.js:137"
     ],
     "plan3": [
-     "backend/src/other-clinics/032-oc1.js:55"
+     "backend/src/other-clinics/other-clinics-books.js:55"
     ],
     "pros": [
-     "backend/src/other-clinics/032-oc1.js:66"
+     "backend/src/other-clinics/other-clinics-books.js:66"
     ],
     "prosDel": [
-     "backend/src/other-clinics/032-oc1.js:68"
+     "backend/src/other-clinics/other-clinics-books.js:68"
     ],
     "sel": [
-     "backend/src/other-clinics/032-oc1.js:91"
+     "backend/src/other-clinics/other-clinics-books.js:91"
     ],
     "ses3": [
-     "backend/src/other-clinics/032-oc1.js:54"
+     "backend/src/other-clinics/other-clinics-books.js:54"
     ],
     "sesDel": [
-     "backend/src/other-clinics/032-oc1.js:67"
+     "backend/src/other-clinics/other-clinics-books.js:67"
     ],
     "session": [
-     "backend/src/other-clinics/032-oc1.js:65"
+     "backend/src/other-clinics/other-clinics-books.js:65"
     ],
     "undel": [
-     "backend/src/other-clinics/032-oc1.js:162",
-     "backend/src/other-clinics/032-oc1.js:70"
+     "backend/src/other-clinics/other-clinics-books.js:162",
+     "backend/src/other-clinics/other-clinics-books.js:70"
     ],
     "work": [
-     "backend/src/other-clinics/032-oc1.js:116"
+     "backend/src/other-clinics/other-clinics-books.js:116"
     ]
    },
    "money": {
@@ -5927,17 +5927,17 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:251",
+     "at": "backend/src/core/action-router.js:42",
      "phase": "handle",
      "kind": "guard"
     },
     {
-     "at": "backend/src/archive/036-arc6.js:250",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:12",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "guard"
     },
     {
-     "at": "backend/src/core/022-xl3.js:341",
+     "at": "backend/src/core/action-router.js:132",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -5945,7 +5945,7 @@
   },
   "patLink": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:348",
+    "at": "backend/src/core/action-router.js:139",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -5966,7 +5966,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:348",
+     "at": "backend/src/core/action-router.js:139",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -5974,7 +5974,7 @@
   },
   "patient": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:218",
+    "at": "backend/src/core/action-router.js:9",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -5997,7 +5997,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:218",
+     "at": "backend/src/core/action-router.js:9",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -6005,7 +6005,7 @@
   },
   "payAdd": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:311",
+    "at": "backend/src/core/action-router.js:102",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6066,24 +6066,24 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:294",
-     "phase": "arc6Route",
+     "at": "backend/src/archive/early-action-router.js:56",
+     "phase": "routeEarlyActions",
      "kind": "cond"
     },
     {
-     "at": "backend/src/core/022-xl3.js:311",
+     "at": "backend/src/core/action-router.js:102",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/archive/036-arc6.js:304 arc6After",
-    "backend/src/tasks/018-flow4.js:131 evLog"
+    "backend/src/archive/early-action-router.js:66 updatePaperFileAfterAction",
+    "backend/src/tasks/patient-history.js:96 logPatientEvent"
    ]
   },
   "paySet": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:312",
+    "at": "backend/src/core/action-router.js:103",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6146,20 +6146,20 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:312",
+     "at": "backend/src/core/action-router.js:103",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/archive/036-arc6.js:304 arc6After",
-    "backend/src/archive/036-arc6.js:306 arc6After",
-    "backend/src/tasks/018-flow4.js:67 evPlanOf"
+    "backend/src/archive/early-action-router.js:66 updatePaperFileAfterAction",
+    "backend/src/archive/early-action-router.js:68 updatePaperFileAfterAction",
+    "backend/src/tasks/patient-history.js:32 findPlanOfAction"
    ]
   },
   "pdfFull": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:279",
+    "at": "backend/src/core/action-router.js:70",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6186,18 +6186,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:279",
+     "at": "backend/src/core/action-router.js:70",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/archive/036-arc6.js:303 arc6After"
+    "backend/src/archive/early-action-router.js:65 updatePaperFileAfterAction"
    ]
   },
   "perf": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:361",
+    "at": "backend/src/core/action-router.js:152",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6218,7 +6218,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:361",
+     "at": "backend/src/core/action-router.js:152",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -6226,7 +6226,7 @@
   },
   "ping": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:261",
+    "at": "backend/src/core/action-router.js:52",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6255,23 +6255,23 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:190",
+     "at": "backend/src/core/request-handler.js:24",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:261",
+     "at": "backend/src/core/action-router.js:52",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/lab/067-lf1.js:43 lfRoute"
+    "backend/src/lab/lab-doctor-feedback.js:43 routeLabFeedback"
    ]
   },
   "pl10Brand": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:301",
+    "at": "backend/src/core/action-router.js:92",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6288,7 +6288,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:301",
+     "at": "backend/src/core/action-router.js:92",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -6296,7 +6296,7 @@
   },
   "posList": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:305",
+    "at": "backend/src/core/action-router.js:96",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6348,7 +6348,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:305",
+     "at": "backend/src/core/action-router.js:96",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -6356,7 +6356,7 @@
   },
   "posSave": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:306",
+    "at": "backend/src/core/action-router.js:97",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6404,7 +6404,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:306",
+     "at": "backend/src/core/action-router.js:97",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -6412,7 +6412,7 @@
   },
   "prosAct": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:315",
+    "at": "backend/src/core/action-router.js:106",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6437,74 +6437,74 @@
    ],
    "ops": {
     "doc": [
-     "backend/src/surgery/007-pa5.js:180"
+     "backend/src/prosthesis/prosthesis-actions.js:87"
     ],
     "fail": [
-     "backend/src/finance/021-pros2.js:113",
-     "backend/src/surgery/007-pa5.js:128",
-     "backend/src/surgery/007-pa5.js:130",
-     "backend/src/surgery/007-pa5.js:204"
+     "backend/src/prosthesis/prosthesis-actions.js:111",
+     "backend/src/prosthesis/prosthesis-actions.js:35",
+     "backend/src/prosthesis/prosthesis-actions.js:37",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:65"
     ],
     "impr": [
-     "backend/src/finance/021-pros2.js:83"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:35"
     ],
     "ok": [
-     "backend/src/finance/021-pros2.js:101",
-     "backend/src/finance/021-pros2.js:102",
-     "backend/src/finance/021-pros2.js:104",
-     "backend/src/finance/021-pros2.js:53",
-     "backend/src/finance/021-pros2.js:56",
-     "backend/src/finance/021-pros2.js:91",
-     "backend/src/finance/021-pros2.js:93",
-     "backend/src/surgery/007-pa5.js:103",
-     "backend/src/surgery/007-pa5.js:111"
+     "backend/src/prosthesis/prosthesis-actions.js:10",
+     "backend/src/prosthesis/prosthesis-actions.js:18",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:43",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:45",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:5",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:53",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:54",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:56",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:8"
     ],
     "pause": [
-     "backend/src/finance/021-pros2.js:134",
-     "backend/src/surgery/007-pa5.js:212",
-     "backend/src/surgery/007-pa5.js:214"
+     "backend/src/prosthesis/prosthesis-actions.js:119",
+     "backend/src/prosthesis/prosthesis-actions.js:121",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:86"
     ],
     "redo": [
-     "backend/src/finance/021-pros2.js:105",
-     "backend/src/surgery/007-pa5.js:103",
-     "backend/src/surgery/007-pa5.js:218"
+     "backend/src/prosthesis/prosthesis-actions.js:10",
+     "backend/src/prosthesis/prosthesis-actions.js:125",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:57"
     ],
     "reimp": [
-     "backend/src/finance/021-pros2.js:127",
-     "backend/src/surgery/007-pa5.js:129",
-     "backend/src/surgery/007-pa5.js:204"
+     "backend/src/prosthesis/prosthesis-actions.js:111",
+     "backend/src/prosthesis/prosthesis-actions.js:36",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:79"
     ],
     "repair": [
-     "backend/src/finance/021-pros2.js:162"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:114"
     ],
     "resume": [
-     "backend/src/finance/021-pros2.js:145",
-     "backend/src/surgery/007-pa5.js:208",
-     "backend/src/surgery/007-pa5.js:212"
+     "backend/src/prosthesis/prosthesis-actions.js:115",
+     "backend/src/prosthesis/prosthesis-actions.js:119",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:97"
     ],
     "rfix": [
-     "backend/src/finance/021-pros2.js:171",
-     "backend/src/finance/021-pros2.js:173",
-     "backend/src/finance/021-pros2.js:174"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:123",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:125",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:126"
     ],
     "rlab": [
-     "backend/src/finance/021-pros2.js:171"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:123"
     ],
     "skip": [
-     "backend/src/finance/021-pros2.js:101",
-     "backend/src/finance/021-pros2.js:53",
-     "backend/src/finance/021-pros2.js:91",
-     "backend/src/finance/021-pros2.js:94",
-     "backend/src/surgery/007-pa5.js:103"
+     "backend/src/prosthesis/prosthesis-actions.js:10",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:43",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:46",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:5",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:53"
     ],
     "stop": [
-     "backend/src/finance/021-pros2.js:145",
-     "backend/src/finance/021-pros2.js:148",
-     "backend/src/surgery/007-pa5.js:212",
-     "backend/src/surgery/007-pa5.js:214"
+     "backend/src/prosthesis/prosthesis-actions.js:119",
+     "backend/src/prosthesis/prosthesis-actions.js:121",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:100",
+     "backend/src/prosthesis/prosthesis-stage-actions.js:97"
     ],
     "type": [
-     "backend/src/finance/021-pros2.js:75"
+     "backend/src/prosthesis/prosthesis-stage-actions.js:27"
     ]
    },
    "money": {
@@ -6534,18 +6534,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:315",
+     "at": "backend/src/core/action-router.js:106",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/027-fx5.js:68 fx5After"
+    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
    ]
   },
   "prosList": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:322",
+    "at": "backend/src/core/action-router.js:113",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6562,7 +6562,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:322",
+     "at": "backend/src/core/action-router.js:113",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -6570,7 +6570,7 @@
   },
   "prosMap": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:314",
+    "at": "backend/src/core/action-router.js:105",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6594,7 +6594,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:314",
+     "at": "backend/src/core/action-router.js:105",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -6602,7 +6602,7 @@
   },
   "prosRef": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:330",
+    "at": "backend/src/core/action-router.js:121",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6614,10 +6614,10 @@
    ],
    "ops": {
     "clear": [
-     "backend/src/appointments/012-appt2.js:30"
+     "backend/src/appointments/send-to-doctor.js:30"
     ],
     "set": [
-     "backend/src/appointments/012-appt2.js:31"
+     "backend/src/appointments/send-to-doctor.js:31"
     ]
    },
    "maps": {
@@ -6631,7 +6631,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:330",
+     "at": "backend/src/core/action-router.js:121",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -6639,7 +6639,7 @@
   },
   "prosSess": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:333",
+    "at": "backend/src/core/action-router.js:124",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6728,21 +6728,21 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:333",
+     "at": "backend/src/core/action-router.js:124",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/025-fx3.js:22 fx3StepCore",
-    "backend/src/prosthesis/029-fix6a.js:21 f6DelivAsk",
-    "backend/src/prosthesis/039-fix7c.js:53 f7cNoLabAsk",
-    "backend/src/tasks/027-fx5.js:68 fx5After"
+    "backend/src/finance/payment-gate-steps.js:22 gatedPaymentStepCore",
+    "backend/src/prosthesis/prosthesis-lab-rules.js:53 askDeliveryWithoutLabOrder",
+    "backend/src/prosthesis/prosthesis-path-checks.js:21 askDeliveryWithOpenLab",
+    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
    ]
   },
   "prosSet": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:313",
+    "at": "backend/src/core/action-router.js:104",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6772,22 +6772,22 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:313",
+     "at": "backend/src/core/action-router.js:104",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/025-fx3.js:21 fx3StepCore",
-    "backend/src/prosthesis/029-fix6a.js:22 f6DelivAsk",
-    "backend/src/prosthesis/039-fix7c.js:54 f7cNoLabAsk",
-    "backend/src/tasks/027-fx5.js:68 fx5After"
+    "backend/src/finance/payment-gate-steps.js:21 gatedPaymentStepCore",
+    "backend/src/prosthesis/prosthesis-lab-rules.js:54 askDeliveryWithoutLabOrder",
+    "backend/src/prosthesis/prosthesis-path-checks.js:22 askDeliveryWithOpenLab",
+    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
    ]
   },
   "pwShared": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:283",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:45",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -6804,19 +6804,19 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:283",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:45",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/security/109-m42.js:15 m42Shared"
+    "backend/src/security/multi-role-accounts.js:15 handleSharedPasswords"
    ]
   },
   "pwSharedGet": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:283",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:45",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [
@@ -6834,15 +6834,15 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:283",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:45",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "q7Plan": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:301",
+    "at": "backend/src/core/action-router.js:92",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6859,7 +6859,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:301",
+     "at": "backend/src/core/action-router.js:92",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -6867,7 +6867,7 @@
   },
   "q9Allow": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:301",
+    "at": "backend/src/core/action-router.js:92",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6893,7 +6893,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:301",
+     "at": "backend/src/core/action-router.js:92",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -6901,7 +6901,7 @@
   },
   "queue": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:280",
+    "at": "backend/src/core/action-router.js:71",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6929,7 +6929,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:280",
+     "at": "backend/src/core/action-router.js:71",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -6937,7 +6937,7 @@
   },
   "queueAdd": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:281",
+    "at": "backend/src/core/action-router.js:72",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6954,23 +6954,23 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:290",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:52",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "cond"
     },
     {
-     "at": "backend/src/core/022-xl3.js:281",
+     "at": "backend/src/core/action-router.js:72",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/018-flow4.js:65 evPlanOf"
+    "backend/src/tasks/patient-history.js:30 findPlanOfAction"
    ]
   },
   "queueDelete": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:284",
+    "at": "backend/src/core/action-router.js:75",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -6991,18 +6991,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:284",
+     "at": "backend/src/core/action-router.js:75",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/027-fx5.js:71 fx5After"
+    "backend/src/tasks/follow-up-task-tidy.js:71 tidyAfterAction"
    ]
   },
   "queueOpen": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:285",
+    "at": "backend/src/core/action-router.js:76",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7025,7 +7025,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:285",
+     "at": "backend/src/core/action-router.js:76",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -7033,7 +7033,7 @@
   },
   "queueReopen": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:283",
+    "at": "backend/src/core/action-router.js:74",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7048,17 +7048,17 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:170",
+     "at": "backend/src/core/request-handler.js:4",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:184",
+     "at": "backend/src/core/request-handler.js:18",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:283",
+     "at": "backend/src/core/action-router.js:74",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -7066,7 +7066,7 @@
   },
   "queueUpdate": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:282",
+    "at": "backend/src/core/action-router.js:73",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7081,7 +7081,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:282",
+     "at": "backend/src/core/action-router.js:73",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -7089,7 +7089,7 @@
   },
   "refundList": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:299",
+    "at": "backend/src/core/action-router.js:90",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7116,7 +7116,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:299",
+     "at": "backend/src/core/action-router.js:90",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -7124,7 +7124,7 @@
   },
   "refundPay": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:300",
+    "at": "backend/src/core/action-router.js:91",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7158,19 +7158,19 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:300",
+     "at": "backend/src/core/action-router.js:91",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/archive/036-arc6.js:304 arc6After",
-    "backend/src/archive/036-arc6.js:307 arc6After"
+    "backend/src/archive/early-action-router.js:66 updatePaperFileAfterAction",
+    "backend/src/archive/early-action-router.js:69 updatePaperFileAfterAction"
    ]
   },
   "rxGet": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:352",
+    "at": "backend/src/core/action-router.js:143",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7191,7 +7191,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:352",
+     "at": "backend/src/core/action-router.js:143",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -7199,7 +7199,7 @@
   },
   "rxGive": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:354",
+    "at": "backend/src/core/action-router.js:145",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7222,7 +7222,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:354",
+     "at": "backend/src/core/action-router.js:145",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -7230,7 +7230,7 @@
   },
   "rxSave": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:353",
+    "at": "backend/src/core/action-router.js:144",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7248,7 +7248,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:353",
+     "at": "backend/src/core/action-router.js:144",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -7256,7 +7256,7 @@
   },
   "save": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:287",
+    "at": "backend/src/core/action-router.js:78",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7270,33 +7270,33 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:240",
+     "at": "backend/src/core/action-router.js:31",
      "phase": "handle",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:242",
+     "at": "backend/src/core/action-router.js:33",
      "phase": "handle",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:243",
+     "at": "backend/src/core/action-router.js:34",
      "phase": "handle",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:287",
+     "at": "backend/src/core/action-router.js:78",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/018-flow4.js:65 evPlanOf"
+    "backend/src/tasks/patient-history.js:30 findPlanOfAction"
    ]
   },
   "sendDoc": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:332",
+    "at": "backend/src/core/action-router.js:123",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7315,24 +7315,24 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:289",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:51",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "guard?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:332",
+     "at": "backend/src/core/action-router.js:123",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/025-fx3.js:19 fx3StepCore",
-    "backend/src/tasks/027-fx5.js:68 fx5After"
+    "backend/src/finance/payment-gate-steps.js:19 gatedPaymentStepCore",
+    "backend/src/tasks/follow-up-task-tidy.js:68 tidyAfterAction"
    ]
   },
   "setFile": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:289",
+    "at": "backend/src/core/action-router.js:80",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7343,7 +7343,7 @@
    "ops": {},
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:289",
+     "at": "backend/src/core/action-router.js:80",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -7351,7 +7351,7 @@
   },
   "setPhoto": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:297",
+    "at": "backend/src/core/action-router.js:88",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7366,7 +7366,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:297",
+     "at": "backend/src/core/action-router.js:88",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -7374,7 +7374,7 @@
   },
   "settings": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:294",
+    "at": "backend/src/core/action-router.js:85",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7418,18 +7418,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:294",
+     "at": "backend/src/core/action-router.js:85",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/core/003-fix5.js:228 auditLog"
+    "backend/src/security/audit-log.js:19 auditLog"
    ]
   },
   "settleDone": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:310",
+    "at": "backend/src/core/action-router.js:101",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7496,18 +7496,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:310",
+     "at": "backend/src/core/action-router.js:101",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/archive/036-arc6.js:304 arc6After"
+    "backend/src/archive/early-action-router.js:66 updatePaperFileAfterAction"
    ]
   },
   "stats": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:349",
+    "at": "backend/src/core/action-router.js:140",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7530,7 +7530,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:349",
+     "at": "backend/src/core/action-router.js:140",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -7538,8 +7538,8 @@
   },
   "surgEdit": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:280",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:42",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "once": true,
@@ -7612,21 +7612,21 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:174",
+     "at": "backend/src/core/request-handler.js:8",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/archive/036-arc6.js:280",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:42",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "surgEditList": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:279",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:41",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "fields": [],
@@ -7637,16 +7637,16 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:279",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:41",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "surgFix": {
    "handler": {
-    "at": "backend/src/archive/036-arc6.js:277",
-    "phase": "arc6Route-wrapper",
+    "at": "backend/src/archive/early-action-router.js:39",
+    "phase": "routeEarlyActions-wrapper",
     "kind": "dispatch"
    },
    "once": true,
@@ -7716,15 +7716,15 @@
    },
    "sites": [
     {
-     "at": "backend/src/archive/036-arc6.js:277",
-     "phase": "arc6Route-wrapper",
+     "at": "backend/src/archive/early-action-router.js:39",
+     "phase": "routeEarlyActions-wrapper",
      "kind": "dispatch"
     }
    ]
   },
   "surgSave": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:298",
+    "at": "backend/src/core/action-router.js:89",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7800,23 +7800,23 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:174",
+     "at": "backend/src/core/request-handler.js:8",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:298",
+     "at": "backend/src/core/action-router.js:89",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/027-fx5.js:69 fx5After"
+    "backend/src/tasks/follow-up-task-tidy.js:69 tidyAfterAction"
    ]
   },
   "surgStop": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:309",
+    "at": "backend/src/core/action-router.js:100",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7849,7 +7849,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:309",
+     "at": "backend/src/core/action-router.js:100",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -7857,7 +7857,7 @@
   },
   "taskDone": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:296",
+    "at": "backend/src/core/action-router.js:87",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7879,18 +7879,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:296",
+     "at": "backend/src/core/action-router.js:87",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/018-flow4.js:60 evPlanOf"
+    "backend/src/tasks/patient-history.js:25 findPlanOfAction"
    ]
   },
   "toConsult": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:286",
+    "at": "backend/src/core/action-router.js:77",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7906,33 +7906,33 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:240",
+     "at": "backend/src/core/action-router.js:31",
      "phase": "handle",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:242",
+     "at": "backend/src/core/action-router.js:33",
      "phase": "handle",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:243",
+     "at": "backend/src/core/action-router.js:34",
      "phase": "handle",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:286",
+     "at": "backend/src/core/action-router.js:77",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/018-flow4.js:65 evPlanOf"
+    "backend/src/tasks/patient-history.js:30 findPlanOfAction"
    ]
   },
   "toSurgery": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:295",
+    "at": "backend/src/core/action-router.js:86",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7947,18 +7947,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:295",
+     "at": "backend/src/core/action-router.js:86",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/finance/025-fx3.js:19 fx3StepCore"
+    "backend/src/finance/payment-gate-steps.js:19 gatedPaymentStepCore"
    ]
   },
   "undecided": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:346",
+    "at": "backend/src/core/action-router.js:137",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -7980,28 +7980,28 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:184",
+     "at": "backend/src/core/request-handler.js:18",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:240",
+     "at": "backend/src/core/action-router.js:31",
      "phase": "handle",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:346",
+     "at": "backend/src/core/action-router.js:137",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/018-flow4.js:65 evPlanOf"
+    "backend/src/tasks/patient-history.js:30 findPlanOfAction"
    ]
   },
   "undecidedSet": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:347",
+    "at": "backend/src/core/action-router.js:138",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -8029,17 +8029,17 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:170",
+     "at": "backend/src/core/request-handler.js:4",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:184",
+     "at": "backend/src/core/request-handler.js:18",
      "phase": "handle-wrapper",
      "kind": "hook?"
     },
     {
-     "at": "backend/src/core/022-xl3.js:347",
+     "at": "backend/src/core/action-router.js:138",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -8047,7 +8047,7 @@
   },
   "userList": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:319",
+    "at": "backend/src/core/action-router.js:110",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -8062,7 +8062,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:319",
+     "at": "backend/src/core/action-router.js:110",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -8070,7 +8070,7 @@
   },
   "userSave": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:320",
+    "at": "backend/src/core/action-router.js:111",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -8087,7 +8087,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:320",
+     "at": "backend/src/core/action-router.js:111",
      "phase": "handle",
      "kind": "dispatch"
     }
@@ -8095,7 +8095,7 @@
   },
   "wbSnooze": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:356",
+    "at": "backend/src/core/action-router.js:147",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -8116,18 +8116,18 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:356",
+     "at": "backend/src/core/action-router.js:147",
      "phase": "handle",
      "kind": "dispatch"
     }
    ],
    "hooksElsewhere": [
-    "backend/src/tasks/018-flow4.js:131 evLog"
+    "backend/src/tasks/patient-history.js:96 logPatientEvent"
    ]
   },
   "winback": {
    "handler": {
-    "at": "backend/src/core/022-xl3.js:355",
+    "at": "backend/src/core/action-router.js:146",
     "phase": "handle",
     "kind": "dispatch"
    },
@@ -8144,7 +8144,7 @@
    },
    "sites": [
     {
-     "at": "backend/src/core/022-xl3.js:355",
+     "at": "backend/src/core/action-router.js:146",
      "phase": "handle",
      "kind": "dispatch"
     }

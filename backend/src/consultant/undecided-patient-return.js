@@ -1,5 +1,5 @@
 /* ---------- pa6: an undecided patient who accepts later goes back to the consultant (sign + pay) when the plan was never confirmed ---------- */
-async function undecidedSet(db, req) { /* folded (step2 batch 6): fix7a R4 → pa6 → undecidedSet0 → fix7a W10 */
+async function undecidedSet(db, req) { /* folded (step2 batch 6): fix7a R4 → pa6 → applyUndecidedChoice → fix7a W10 */
   if (req && req.to === 'back') { const o = await getRow(db, req.id); const l = o ? (parse(o.lost, {}) || {}) : {};
     if (o && o.queue === 'undecided' && l.left && !fx7aConf(o)) { /* fix7a R4: left before the plan was finished → back to the plan doctor (or the consultant if the plan was already made) */
       const to = ['waiting', 'reviewing'].includes(l.left) ? 'waiting' : 'consult', now = nowIso();
@@ -13,8 +13,8 @@ async function undecidedSet(db, req) { /* folded (step2 batch 6): fix7a R4 → p
       return { ok: true, to: 'consult' };
     }
   }
-  const out = await undecidedSet0(db, req);
+  const out = await applyUndecidedChoice(db, req);
   /* fix7a W10: «انصراف قطعی» — no surgery booking stays open */
-  if (out && out.ok !== false && req && req.to === 'lost') { try { await fx7aUndTidy(db, req.id, 1); } catch (e) { console.error('fx7a undecidedSet', e && e.message); } }
+  if (out && out.ok !== false && req && req.to === 'lost') { try { await closeSurgeryBookingOfPatient(db, req.id, 1); } catch (e) { console.error('fx7a undecidedSet', e && e.message); } }
   return out;
 }

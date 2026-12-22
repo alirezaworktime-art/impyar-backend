@@ -7,7 +7,7 @@ const isDay = v => { v = String(v || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) re
 const addDays = (n, from) => tehranDay((from ? Date.parse(from + 'T12:00:00Z') : Date.now()) + n * 864e5);
 const addMonths = (n, from) => { const [y, m, dd] = (from || tehranDay(Date.now())).split('-').map(Number); const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate(); return tehranDay(Date.UTC(y, m - 1 + n, Math.min(dd, last), 12)); };
 const lbump = db => kvSet(db, 'lver', String(Date.now()));
-async function extInit(db) {
+async function initTreatmentFlowTables(db) {
   for (const c of ['pros TEXT', 'sign TEXT', 'tok TEXT', 'snap TEXT', 'lost TEXT']) { try { await db.prepare('ALTER TABLE plans ADD COLUMN ' + c).run(); } catch (e) { } }
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS pays (id TEXT PRIMARY KEY, plan TEXT, name TEXT, kind TEXT, part TEXT, amount INTEGER, due TEXT, no TEXT, bank TEXT, st TEXT, at TEXT, by TEXT, note TEXT, upd TEXT)`),
@@ -28,7 +28,7 @@ async function extInit(db) {
   try { await db.prepare('ALTER TABLE pays ADD COLUMN pos TEXT').run(); } catch (e) { }
   try { await db.prepare('ALTER TABLE users ADD COLUMN pk TEXT').run(); } catch (e) { }
   try { await db.prepare('CREATE INDEX IF NOT EXISTS users_pk ON users(pk)').run(); } catch (e) { }
-  try { await db.prepare('ALTER TABLE appts ADD COLUMN task TEXT').run(); } catch (e) { } try { await db.prepare('ALTER TABLE appts ADD COLUMN onl TEXT').run(); } catch (e) { } await ap1Init(db);
+  try { await db.prepare('ALTER TABLE appts ADD COLUMN task TEXT').run(); } catch (e) { } try { await db.prepare('ALTER TABLE appts ADD COLUMN onl TEXT').run(); } catch (e) { } await initAppointmentReferral(db);
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS intake (tok TEXT PRIMARY KEY, created TEXT, exp TEXT, st TEXT, name TEXT, phone TEXT, data TEXT, sign TEXT, plan TEXT, by TEXT, filledAt TEXT)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS rxlog (id TEXT PRIMARY KEY, plan TEXT, at TEXT, by TEXT, items TEXT)`),
@@ -49,10 +49,10 @@ async function extInit(db) {
     db.prepare(`CREATE INDEX IF NOT EXISTS pays_kind_st_due ON pays(kind, st, due)`)
   ]);
   try { await db.prepare(`CREATE INDEX IF NOT EXISTS plans_surg_lastDay ON plans(json_extract(surg,'$.lastDay')) WHERE queue IN ('surgdone','surgpart') AND json_valid(surg)`).run(); } catch (e) { }
-  await perf2Idx(db); /* perf2 */
+  await createPlanIndexes(db); /* perf2 */
   try { await db.prepare('PRAGMA cache_size=-65536').run(); } catch (e) { }
   try { await rxAutoApprove(db); } catch (e) { }
-  try { await fix5Repair(db); } catch (e) { }
-  try { await sec6Repair(db); } catch (e) { }
-  try { await evBackfill(db); } catch (e) { }
+  try { await repairCashDiscountSettlements(db); } catch (e) { }
+  try { await repairManualPaymentVouchers(db); } catch (e) { }
+  try { await backfillPatientEvents(db); } catch (e) { }
 }

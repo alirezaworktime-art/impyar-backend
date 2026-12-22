@@ -1,6 +1,6 @@
 /* «جراحی انجام نشد»: back from the surgery list to booking when no session was saved
    (fix7b, replaced: «امروز جراحی نشد»: every patient on the surgeon's list goes back where he came from; today's surgery appointment is not «done») */
-async function fx5SurgCancel(db, req, role) {
+async function cancelSurgeryDay(db, req, role) {
   if (!['staff', 'surgery', 'consultant', 'manager'].includes(role)) return { ok: false, error: 'این کار با این ورود ممکن نیست.' };
   const o = await getRow(db, String(req.id || '')); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   if (o.queue !== 'surgery') return { ok: false, error: 'این بیمار در کارتابل جراحی نیست.' };

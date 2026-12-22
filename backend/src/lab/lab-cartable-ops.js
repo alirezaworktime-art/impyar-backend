@@ -1,44 +1,44 @@
 const LAB_ST_FA = { new: 'سفارش تازه', recv: 'دریافت‌شده', making: 'در حال ساخت', ready: 'ارسال‌شده به کلینیک', redo: 'برگشت برای اصلاح', done: 'تحویل‌شده', cancel: 'لغو' };
-/* lab5: the lab operations. Layers in run order, outer first: m40 here; then lab5Assign = m36; lab5Ops = m27, m26, m25; lab5Audit = lab5 ops / lab8 audit; lab5Core = the base. */
+/* runLabOp: the lab operations. Layers in run order, outer first: m40 here; then runLabReferralOps = m36; runLabExtendedOps = m27, m26, m25; runLabAuditedOps = runLabOp ops / lab8 audit; runLabOpCore = the base. */
 /* m40, owner 2026-11-17: a plain lab employee reaches only the orders referred to him */
-async function lab5(db, req, role) { const op = String((req && req.op) || '');
-  if (role === 'lab' && op === 'm40mine') { const me = await l2Me(db, req); if (!me.id) return { ok: true, items: [], days: 0 };
+async function runLabOp(db, req, role) { const op = String((req && req.op) || '');
+  if (role === 'lab' && op === 'm40mine') { const me = await getLabActor(db, req); if (!me.id) return { ok: true, items: [], days: 0 };
     const days = Math.max(0, Math.min(3650, Number(req.days) || 0)), since = days ? new Date(Date.now() - days * 864e5).toISOString() : '';
     const { results } = await db.prepare(`SELECT s.id AS sid, s.lab, s.dname, s.done_at, s.part, l.no, l.name, l.st, l.due, l.data FROM lab_step s JOIN labs l ON l.id=s.lab WHERE s.done_by=? AND s.st='done' AND COALESCE(s.done_at,'')>=? ORDER BY s.done_at DESC LIMIT 400`).bind(me.id, since).all();
     return { ok: true, days, items: results.map(x => { const d = parse(x.data, {}) || {}, p = x.part && (d.parts || []).find(v => v.p === x.part); return { sid: x.sid, lid: x.lab, no: x.no || null, name: x.name, st: x.st, due: x.due, dname: x.dname, at: x.done_at, part: p ? p.label : '', teeth: Array.isArray(d.teeth) ? d.teeth : [], wt: d.wtName || d.type || '', del: d.del ? 1 : 0 }; }) }; }
-  const me = role === 'lab' ? await m40Me(db, req) : null;
+  const me = role === 'lab' ? await getPlainLabEmployee(db, req) : null;
   if (me) {
-    if (op === 'boot') { const r = await lab5Assign(db, req, role); if (!r || !r.ok) return r; return { ok: true, set: { lab_name: (r.set || {}).lab_name || '' }, accts: [], plists: [], boxes: [], me: r.me, m40: 1 }; }
+    if (op === 'boot') { const r = await runLabReferralOps(db, req, role); if (!r || !r.ok) return r; return { ok: true, set: { lab_name: (r.set || {}).lab_name || '' }, accts: [], plists: [], boxes: [], me: r.me, m40: 1 }; }
     if (op === 'bstats') return { ok: true, today: 0, month: 0, all: 0, docs: 0, accts: 0, m40: 1 };
-    if (!M40_OPS[op]) return M40_NO; if (!req.lid || !(await m40Mine(db, me, req.lid))) return M40_NOT; req._m40in = 1; }
-  return lab5Assign(db, req, role); }
-/* m36, owner 2026-11-16: lab flow by referral — checks before acceptFor / finishAll, the referral moves on after; used only by lab5 */
-async function lab5Assign(db, req, role) {
+    if (!M40_OPS[op]) return M40_NO; if (!req.lid || !(await isLabOrderReferredTo(db, me, req.lid))) return M40_NOT; req._m40in = 1; }
+  return runLabReferralOps(db, req, role); }
+/* m36, owner 2026-11-16: lab flow by referral — checks before acceptFor / finishAll, the referral moves on after; used only by runLabOp */
+async function runLabReferralOps(db, req, role) {
   const op = String((req && req.op) || '');
   if (role === 'lab' && req && req.lid && !L8_RO[op]) {
-    await m36Mig(db);
+    await removeLabQcSteps(db);
     if (op === 'acceptFor') {
       if (!req.uid) return { ok: false, error: 'انجام‌دهنده را انتخاب کنید.' };
       const s = await db.prepare('SELECT * FROM lab_step WHERE id=?').bind(String(req.sid || '')).first(); if (s && m36Fin(s)) return { ok: false, error: 'مرحله‌ی «' + s.dname + '» پذیرش ندارد؛ سفارش خودکار به «آماده‌ی خروج» می‌رود.' };
     }
     if (op === 'finishAll') {
-      const F = (await l2Defs(db)).staff.filter(x => x.active), l9 = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String(req.lid)).first(), na = (parse(l9 && l9.data, {}) || {}).noauto || [], one = s => !na.includes(s.id) && F.filter(x => (x.depts || []).map(Number).includes(Number(s.dept))).length === 1;
+      const F = (await loadLabDefinitions(db)).staff.filter(x => x.active), l9 = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String(req.lid)).first(), na = (parse(l9 && l9.data, {}) || {}).noauto || [], one = s => !na.includes(s.id) && F.filter(x => (x.depts || []).map(Number).includes(Number(s.dept))).length === 1;
       const bad = (await l2Steps(db, String(req.lid))).filter(s => !l2Done(s) && !m36Fin(s) && !s.asg && !m36Real(s.acc_by) && !one(s));
       if (bad.length) return { ok: false, error: 'این مرحله‌ها هنوز به کسی ارجاع نشده‌اند: ' + bad.map(s => '«' + s.dname + '»').join('، '), needAsg: 1 };
     }
   }
-  const r = await lab5Ops(db, req, role);
+  const r = await runLabExtendedOps(db, req, role);
   if (role === 'lab' && r && r.ok && req && req.lid && !L8_RO[op]) {
-    try { const cur = await m36After(db, req.lid, { next: op === 'perf' ? req.next : '' }); if (cur && (op === 'perf' || op === 'finishAll') && r.all !== undefined || (cur && op === 'perf')) r.all = cur.all; } catch (e) { console.error('m36 after lab5', e && e.message); }
+    try { const cur = await advanceLabReferral(db, req.lid, { next: op === 'perf' ? req.next : '' }); if (cur && (op === 'perf' || op === 'finishAll') && r.all !== undefined || (cur && op === 'perf')) r.all = cur.all; } catch (e) { console.error('m36 after lab5', e && e.message); }
   }
   return r; }
-/* lab5Ops: the m27, m26 and m25 layers of lab5; used only by lab5Assign */
-async function lab5Ops(db, req, role) {
+/* runLabExtendedOps: the m27, m26 and m25 layers of runLabOp; used only by runLabReferralOps */
+async function runLabExtendedOps(db, req, role) {
   const op = String((req && req.op) || '');
   /* m27, owner 2026-11-13: a step handed to an outside company — out / outBack / outs */
   if (op === 'out' || op === 'outBack' || op === 'outs') {
     if (role !== 'lab' && role !== 'manager') return { ok: false, error: 'این بخش برای لابراتوار است.' };
-    await l5Init(db); const me = await l2Me(db, req), sup = role === 'manager' || (role === 'lab' && me.sup);
+    await initLabAccountTables(db); const me = await getLabActor(db, req), sup = role === 'manager' || (role === 'lab' && me.sup);
     if (!sup && !me.recep) return { ok: false, error: 'برون‌سپاری با حساب سرپرست یا پذیرش لابراتوار است.' };
     if (op === 'outs') { const st = req.st === 'out' || req.st === 'back' ? req.st : '', items = [];
       const R = (await db.prepare("SELECT id, no, name, st, data FROM labs WHERE json_valid(data) AND json_type(data,'$.outs')='object' AND json_extract(data,'$.del') IS NULL ORDER BY upd DESC LIMIT 3000").all()).results;
@@ -64,20 +64,20 @@ async function lab5Ops(db, req, role) {
   if (op === 'acctSave') { const x = (req && req.x) || {}, has = M26_EXT.some(([k]) => x['e_' + k] !== undefined); let ext = null;
     if (has) { ext = {}; for (const [k, n, num] of M26_EXT) { let v = tcut(String(x['e_' + k] ?? '').trim(), n); if (num) { v = m26En(v).replace(/[^\d+\-\s]/g, '').trim(); } if (v) ext[k] = v; }
       if (ext.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ext.email)) return { ok: false, error: 'نشانی ایمیل درست نیست.' }; }
-    const r = await lab5Audit(db, req, role);
+    const r = await runLabAuditedOps(db, req, role);
     if (r && r.ok && r.id && ext) { try { await db.prepare('ALTER TABLE lab_acct ADD COLUMN ext TEXT').run(); } catch (e) { } await db.prepare('UPDATE lab_acct SET ext=? WHERE id=?').bind(Object.keys(ext).length ? JSON.stringify(ext) : null, String(r.id)).run(); }
     return r; }
-  if (op === 'boxDelMany') { await l5Init(db); const me = await l2Me(db, req), sup = role === 'manager' || (role === 'lab' && me.sup); if (!sup) return { ok: false, error: 'این کار با حساب سرپرست لابراتوار است.' };
+  if (op === 'boxDelMany') { await initLabAccountTables(db); const me = await getLabActor(db, req), sup = role === 'manager' || (role === 'lab' && me.sup); if (!sup) return { ok: false, error: 'این کار با حساب سرپرست لابراتوار است.' };
     const nos = [...new Set((Array.isArray(req.nos) ? req.nos : []).map(v => tcut(m26En(v), 12)).filter(Boolean))].slice(0, 600); if (!nos.length) return { ok: false, error: 'جعبه‌ای انتخاب نشده است.' };
-    const B = (await l8Boxes(db)).boxes, del = [], busy = [];
+    const B = (await listLabBoxes(db)).boxes, del = [], busy = [];
     for (const n of nos) { const b = B.find(x => String(x.no) === n && x.active); if (!b) continue; if (b.works.length) busy.push(n); else del.push(n); }
     for (let i = 0; i < del.length; i += 80) await db.batch(del.slice(i, i + 80).map(n => db.prepare('UPDATE lab_box SET active=0 WHERE no=?').bind(n)));
     return { ok: true, n: del.length, busy }; }
   /* m25, owner 2026-11-13: an order returned by the doctor: ret / retUndo; the renewals table: renewals */
   if (op === 'ret' || op === 'retUndo' || op === 'renewals') {
     if (role !== 'lab' && role !== 'manager') return { ok: false, error: 'این بخش برای لابراتوار است.' };
-    await l5Init(db); try { await l6Init(db); } catch (e) { }
-    const me = await l2Me(db, req), sup = role === 'manager' || (role === 'lab' && me.sup), now = nowIso();
+    await initLabAccountTables(db); try { await initLabInvoiceTables(db); } catch (e) { }
+    const me = await getLabActor(db, req), sup = role === 'manager' || (role === 'lab' && me.sup), now = nowIso();
     if (op === 'renewals') {
       const W = ["r.kind='refresh'"], B = [];
       if (isDay(req.from)) { W.push('r.day>=?'); B.push(req.from); } if (isDay(req.to)) { W.push('r.day<=?'); B.push(req.to); }
@@ -112,51 +112,51 @@ async function lab5Ops(db, req, role) {
     ops.push(db.prepare('UPDATE labs SET data=?, log=?, upd=? WHERE id=?').bind(JSON.stringify(d), JSON.stringify(log.slice(-80)), now, l.id), lbump(db), bump(db));
     await db.batch(ops); return { ok: true };
   }
-  return lab5Audit(db, req, role);
+  return runLabAuditedOps(db, req, role);
 }
-/* lab5 ops, lab8: boxes, events, account delete/use, migration; the audit events after each change; used only by lab5Ops */
-async function lab5Audit(db, req, role) {
-  await l8Init(db);
-  const op = String(req.op || ''), me = await l2Me(db, req), sup = role === 'manager' || (role === 'lab' && me.sup);
+/* runLabOp ops, lab8: boxes, events, account delete/use, migration; the audit events after each change; used only by runLabExtendedOps */
+async function runLabAuditedOps(db, req, role) {
+  await initLabEventTables(db);
+  const op = String(req.op || ''), me = await getLabActor(db, req), sup = role === 'manager' || (role === 'lab' && me.sup);
   const need = () => sup ? null : { ok: false, error: 'این کار با حساب سرپرست لابراتوار است.' };
-  if (op === 'boxes') { const x = await l8Boxes(db); return Object.assign({ ok: true }, x); }
-  if (op === 'ev') { const e = need(); if (e) return e; return l8EvList(db, req); }
-  if (op === 'deptChange') { const r = await l8DeptChange(db, req, me, sup); if (r.ok && r._l8) { await l8Ev(db, req, req.lid, 'dept', r._l8); delete r._l8; } return r; }
-  if (op === 'procUse') { const e = need(); if (e) return e; return Object.assign({ ok: true }, await l8ProcUse(db, Number(req.id) || 0)); }
-  if (op === 'procDel') { const e = need(); if (e) return e; return l8ProcDel(db, req); }
-  if (op === 'acctUse') { const e = need(); if (e) return e; const u = await l8AcctUse(db, String(req.id || '')); return u ? Object.assign({ ok: true }, u) : { ok: false, error: 'طرف حساب پیدا نشد.' }; }
-  if (op === 'acctDel') { const e = need(); if (e) return e; const u = await l8AcctUse(db, String(req.id || '')); if (!u) return { ok: false, error: 'طرف حساب پیدا نشد.' };
+  if (op === 'boxes') { const x = await listLabBoxes(db); return Object.assign({ ok: true }, x); }
+  if (op === 'ev') { const e = need(); if (e) return e; return listLabEvents(db, req); }
+  if (op === 'deptChange') { const r = await changeLabStepDepartment(db, req, me, sup); if (r.ok && r._l8) { await addLabEvent(db, req, req.lid, 'dept', r._l8); delete r._l8; } return r; }
+  if (op === 'procUse') { const e = need(); if (e) return e; return Object.assign({ ok: true }, await getLabProcessUse(db, Number(req.id) || 0)); }
+  if (op === 'procDel') { const e = need(); if (e) return e; return deleteLabProcess(db, req); }
+  if (op === 'acctUse') { const e = need(); if (e) return e; const u = await getLabAccountUse(db, String(req.id || '')); return u ? Object.assign({ ok: true }, u) : { ok: false, error: 'طرف حساب پیدا نشد.' }; }
+  if (op === 'acctDel') { const e = need(); if (e) return e; const u = await getLabAccountUse(db, String(req.id || '')); if (!u) return { ok: false, error: 'طرف حساب پیدا نشد.' };
     if (!u.used) { await db.prepare('DELETE FROM lab_acct WHERE id=?').bind(u.id).run(); return { ok: true, hard: 1 }; }
     await db.prepare('UPDATE lab_acct SET active=0, hid=1 WHERE id=?').bind(u.id).run(); return { ok: true, hard: 0, use: u }; }
   if (op === 'acctShow') { const e = need(); if (e) return e; await db.prepare('UPDATE lab_acct SET hid=0, active=1 WHERE id=?').bind(String(req.id || '')).run(); return { ok: true }; }
-  if (op === 'migProp') { const e = need(); if (e) return e; return l8MigProp(db); }
-  if (op === 'migRun') { const e = need(); if (e) return e; return l8MigRun(db, req); }
+  if (op === 'migProp') { const e = need(); if (e) return e; return proposeLabCenterLinks(db); }
+  if (op === 'migRun') { const e = need(); if (e) return e; return applyLabCenterLinks(db, req); }
   if (op === 'acctSave') { const e = need(); if (e) return e; const x = req.x || {};
     if (x.parent !== undefined && x.parent !== '' && x.parent !== null) { const p = await db.prepare('SELECT id, parent FROM lab_acct WHERE id=?').bind(String(x.parent)).first(); if (!p || p.parent) return { ok: false, error: 'مرکز انتخاب‌شده درست نیست.' };
       if (x.id && String(x.id) === p.id) return { ok: false, error: 'یک طرف حساب زیر خودش نمی‌رود.' }; if (x.id && (await db.prepare('SELECT 1 x FROM lab_acct WHERE parent=?').bind(String(x.id)).first())) return { ok: false, error: 'این طرف حساب خودش پزشک‌هایی دارد و زیر مرکز دیگری نمی‌رود.' };
       req = Object.assign({}, req, { x: Object.assign({}, x, { kind: 'doctor' }) }); }
-    const r = await lab5Core(db, req, role);
+    const r = await runLabOpCore(db, req, role);
     if (r && r.ok && x.parent !== undefined) await db.prepare('UPDATE lab_acct SET parent=? WHERE id=?').bind(x.parent ? String(x.parent) : null, r.id).run();
     return r; }
   const L0 = req.lid ? await db.prepare('SELECT st, data FROM labs WHERE id=?').bind(String(req.lid)).first() : null, d0 = L0 ? parse(L0.data, {}) || {} : {};
   const s0 = req.sid ? await db.prepare('SELECT * FROM lab_step WHERE id=?').bind(String(req.sid)).first() : null;
-  const r = await lab5Core(db, req, role);
+  const r = await runLabOpCore(db, req, role);
   if (r && r.ok && !r.same) {
-    if (op === 'boot') { const x = await l8Boxes(db); r.boxes = x.boxes; }
-    else if (op === 'edit') { if (req.x && req.x.acct !== undefined) await l8FillDoc(db, req.lid);
+    if (op === 'boot') { const x = await listLabBoxes(db); r.boxes = x.boxes; }
+    else if (op === 'edit') { if (req.x && req.x.acct !== undefined) await fillLabOrderDoctor(db, req.lid);
       const ch = r.ch || [], bx = ch.find(c => c.k === 'box'), rest = ch.filter(c => c.k !== 'box');
-      if (bx) await l8Ev(db, req, req.lid, 'box', { detail: 'جعبه: ' + (bx.o || '—') + ' ← ' + (bx.n || '—') });
-      if (rest.length) await l8Ev(db, req, req.lid, 'edit', { detail: rest.map(c => c.l + ': ' + (c.o || '—') + ' ← ' + (c.n || '—')).join('، ') }); }
-    else if (op === 'del') await l8Ev(db, req, req.lid, 'del', { detail: tcut(req.reason, 300) });
-    else if (op === 'undel') await l8Ev(db, req, req.lid, 'undel', {});
-    else if (op === 'renew') await l8Ev(db, req, req.lid, 'renew', { detail: tcut(req.reason, 300) });
-    else if (op === 'reproc') await l8Ev(db, req, req.lid, 'reproc', { detail: 'پروسه‌ی تازه: ' + ((d0.parts || []).length ? '' : '') + tcut(String(((await l2Defs(db)).procs.find(p => p.id === Number(req.proc)) || {}).name || ''), 80) + (req.note ? ' — ' + tcut(req.note, 200) : '') });
-    else if (op === 'acceptFor' && s0) { const s1 = await db.prepare('SELECT acc_name FROM lab_step WHERE id=?').bind(s0.id).first(); await l8Ev(db, req, s0.lab, 'accept', { step: s0.dname, dept: String(s0.dept), detail: 'پذیرش برای ' + ((s1 && s1.acc_name) || '') }); }
-    else if (op === 'perf' && s0 && r.dc < r.tot) await l8Ev(db, req, s0.lab, 'perf', { step: s0.dname, dept: String(s0.dept), detail: 'ثبت عملکرد: ' + r.dc + ' از ' + r.tot });
-    else if (op === 'finishAll') await l8Ev(db, req, req.lid, 'finishAll', { detail: 'تکمیل همه‌ی مراحل' });
-    else if (op === 'onote') await l8Ev(db, req, req.lid, 'note', { detail: tcut(req.text, 300) });
-    else if (op === 'test') await l8Ev(db, req, req.lid, 'test', { detail: (Array.isArray(req.items) ? req.items.join('، ') : '') });
-    else if (op === 'testClear') await l8Ev(db, req, req.lid, 'test', { detail: 'پایان تست' });
-    else if (op === 'fileDel') { for (const id of (Array.isArray(req.ids) ? req.ids : []).slice(0, 200)) { const f = await db.prepare('SELECT lab, name FROM lab_file WHERE id=?').bind(String(id)).first(); if (f) await l8Ev(db, req, f.lab, 'fileDel', { detail: f.name }); } }
+      if (bx) await addLabEvent(db, req, req.lid, 'box', { detail: 'جعبه: ' + (bx.o || '—') + ' ← ' + (bx.n || '—') });
+      if (rest.length) await addLabEvent(db, req, req.lid, 'edit', { detail: rest.map(c => c.l + ': ' + (c.o || '—') + ' ← ' + (c.n || '—')).join('، ') }); }
+    else if (op === 'del') await addLabEvent(db, req, req.lid, 'del', { detail: tcut(req.reason, 300) });
+    else if (op === 'undel') await addLabEvent(db, req, req.lid, 'undel', {});
+    else if (op === 'renew') await addLabEvent(db, req, req.lid, 'renew', { detail: tcut(req.reason, 300) });
+    else if (op === 'reproc') await addLabEvent(db, req, req.lid, 'reproc', { detail: 'پروسه‌ی تازه: ' + ((d0.parts || []).length ? '' : '') + tcut(String(((await loadLabDefinitions(db)).procs.find(p => p.id === Number(req.proc)) || {}).name || ''), 80) + (req.note ? ' — ' + tcut(req.note, 200) : '') });
+    else if (op === 'acceptFor' && s0) { const s1 = await db.prepare('SELECT acc_name FROM lab_step WHERE id=?').bind(s0.id).first(); await addLabEvent(db, req, s0.lab, 'accept', { step: s0.dname, dept: String(s0.dept), detail: 'پذیرش برای ' + ((s1 && s1.acc_name) || '') }); }
+    else if (op === 'perf' && s0 && r.dc < r.tot) await addLabEvent(db, req, s0.lab, 'perf', { step: s0.dname, dept: String(s0.dept), detail: 'ثبت عملکرد: ' + r.dc + ' از ' + r.tot });
+    else if (op === 'finishAll') await addLabEvent(db, req, req.lid, 'finishAll', { detail: 'تکمیل همه‌ی مراحل' });
+    else if (op === 'onote') await addLabEvent(db, req, req.lid, 'note', { detail: tcut(req.text, 300) });
+    else if (op === 'test') await addLabEvent(db, req, req.lid, 'test', { detail: (Array.isArray(req.items) ? req.items.join('، ') : '') });
+    else if (op === 'testClear') await addLabEvent(db, req, req.lid, 'test', { detail: 'پایان تست' });
+    else if (op === 'fileDel') { for (const id of (Array.isArray(req.ids) ? req.ids : []).slice(0, 200)) { const f = await db.prepare('SELECT lab, name FROM lab_file WHERE id=?').bind(String(id)).first(); if (f) await addLabEvent(db, req, f.lab, 'fileDel', { detail: f.name }); } }
   }
   return r; }

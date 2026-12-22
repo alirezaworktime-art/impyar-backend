@@ -1,5 +1,5 @@
 /* one-time: rebuild history from the audit table */
-async function evBackfill(db) {
+async function backfillPatientEvents(db) {
   if (await kvGet(db, 'hist1')) return;
   const { results } = await db.prepare(`SELECT a.* FROM audit a JOIN plans p ON p.id=a.target WHERE a.action IN ('queueAdd','queueUpdate','queueOpen','queueReopen','toConsult','save','confirm','undecided','undecidedSet','bookLost','bookUndo','toSurgery','surgSave','surgStop','settleDone','discharge','rxGive','payAdd','paySet','refundPay','apptSave','apptSet','taskDone','prosSet','labNew','labSet','fileAdd','fileDel','setPhoto','patLink') ORDER BY a.at`).all();
   const ops = [];

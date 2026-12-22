@@ -13,7 +13,7 @@ async function undecided(db, req) { /* folded (step2 batch 6): base → fix7a po
     out = { ok: true, id: o.id };
   }
   /* fix7a W10: undecided (consultant) — no surgery booking stays open */
-  if (out && out.ok !== false && out.id) { try { await fx7aUndTidy(db, out.id); } catch (e) { console.error('fx7a undecided', e && e.message); } }
+  if (out && out.ok !== false && out.id) { try { await closeSurgeryBookingOfPatient(db, out.id); } catch (e) { console.error('fx7a undecided', e && e.message); } }
   return out;
 }
 async function bookLost(db, req) { /* folded (step2 batch 6): base → fix7a post */
@@ -25,7 +25,7 @@ async function bookLost(db, req) { /* folded (step2 batch 6): base → fix7a pos
   const out = { ok: true };
   /* fix7a: A4/A11 past surgery appointments too; A7b prosthesis-only patient: impression task and prosthesis row closed (bookUndo brings them back) — row read again */
   try { const o = await getRow(db, req.id); if (!o || o.queue !== 'lost') return out;
-    const lost = parse(o.lost, {}) || {}; const past = await fx7aCancelSurg(db, o.id, tehranDay());
+    const lost = parse(o.lost, {}) || {}; const past = await cancelOpenSurgeryAppointments(db, o.id, tehranDay());
     if (past.length) lost.ca = (Array.isArray(lost.ca) ? lost.ca : []).concat(past).slice(0, 20);
     const tk = (await db.prepare(`SELECT id FROM tasks WHERE plan=? AND done=0 AND kind IN ('impr','reno','labready','uncover')`).bind(o.id).all()).results.map(x => x.id);
     const ops = tk.map(x => db.prepare(`UPDATE tasks SET done=1, doneAt=?, note='انصراف؛ نوبت نگرفت' WHERE id=?`).bind(nowIso(), x));
@@ -54,7 +54,7 @@ async function bookUndo(db, req) { /* folded (step2 batch 6): fix7a pre-read →
     } catch (e) { console.error('fx7a bookUndo', e && e.message); } }
   return out;
 }
-async function undecidedSet0(db, req) {
+async function applyUndecidedChoice(db, req) {
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   if (o.queue !== 'undecided') return { ok: false, error: 'این بیمار دیگر در فهرست «تصمیم نگرفت» نیست؛ صفحه را تازه کنید.' };
   const lost = parse(o.lost, {}) || {};

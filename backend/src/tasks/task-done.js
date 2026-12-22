@@ -1,4 +1,4 @@
-/* ---------- lab7 (owner, 2026-11-03): fixes from the lab sweep (docs: implant/audits/2026-11-03-lab6.md) ---------- */
+/* ---------- lab7 (owner, 2026-11-03): fixes from the lab sweep (docs: implant/audits/2026-11-03-runLabBillingOps.md) ---------- */
 
 /* taskDone — folded (step2 batch 6): m18 → fix7e → fix7b → base (all pre-checks; no post-code) */
 async function taskDone(db, req) {

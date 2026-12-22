@@ -2,10 +2,10 @@
    appts.ref / refBy: the reception referred this appointment to the doctor (today). The doctor's cartable shows only referred appointments
    (surgery appointments keep their own path: toSurgery). Prosthesis kinds also set plans.pref (the existing prosthesis referral). ---------- */
 let AP1_READY = false;
-async function ap1Init(db) { if (AP1_READY) return; for (const c of ['ref TEXT', 'refBy TEXT']) { try { await db.prepare('ALTER TABLE appts ADD COLUMN ' + c).run(); } catch (e) { } } AP1_READY = true; }
+async function initAppointmentReferral(db) { if (AP1_READY) return; for (const c of ['ref TEXT', 'refBy TEXT']) { try { await db.prepare('ALTER TABLE appts ADD COLUMN ' + c).run(); } catch (e) { } } AP1_READY = true; }
 const AP1_SG = ['surg', 'tooth', 'soft'], AP1_PR = ['impr', 'tryin', 'rabt', 'deliv', 'rscr', 'rpr', 'pother', 'chkp', 'check'];
 async function apptRef(db, req, role) {
-  await ap1Init(db); await l3Init(db);
+  await initAppointmentReferral(db); await initProsthesisReferrals(db);
   if (role !== 'staff') return { ok: false, error: 'ارجاع نوبت با ورود منشی است.' };
   const a = await db.prepare('SELECT * FROM appts WHERE id=?').bind(String(req.aid || '')).first();
   if (!a) return { ok: false, error: 'این نوبت پیدا نشد.' };

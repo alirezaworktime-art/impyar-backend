@@ -11,7 +11,7 @@ const mrSelN = v => { if (!v || !v.sel) return 0; const s = v.sel; return Array.
 const mrAge = a => { const n = Number(String(a || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))); if (!n || n < 1 || n > 120) return 'نامشخص'; if (n < 30) return 'زیر ۳۰'; if (n >= 70) return '۷۰ و بالاتر'; const b = Math.floor(n / 10) * 10; return String(b).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]) + ' تا ' + String(b + 9).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]); };
 const MR_BR = { ir: 'ایرانی', ko: 'کره‌ای', it: 'ایتالیایی', sw: 'سوئیسی', rt: 'Root' };
 /* one pass over the plans: the fields the reports need (patient names, phones and national ids are not carried) */
-async function mrPlans(db) {
+async function loadReportPlans(db) {
   const [pl, ev] = await db.batch([
     db.prepare('SELECT id, status, createdAt, doneAt, consultAt, total, queue, surgN, settle, data, surg, pros, lost FROM plans'),
     db.prepare(`SELECT plan, kind, MIN(at) at, user FROM events WHERE kind IN ('confirm','toConsult') AND undone=0 GROUP BY plan, kind`)]);
@@ -28,12 +28,12 @@ async function mrPlans(db) {
       pr, pdone, lost, secs, impPlan: secs.imp || 0 };
   });
 }
-function mrFilt(P, f) { const doc = String((f && f.doc) || '').trim(), br = String((f && f.brand) || ''); return P.filter(p => (!doc || p.doc === doc) && (!br || p.brand === br)); }
+function filterReportPlans(P, f) { const doc = String((f && f.doc) || '').trim(), br = String((f && f.brand) || ''); return P.filter(p => (!doc || p.doc === doc) && (!br || p.brand === br)); }
 const mrAdd = (A, k, o) => { const x = A[k] || (A[k] = { k }); Object.keys(o).forEach(f => { x[f] = (x[f] || 0) + (Number(o[f]) || 0); }); return x; };
 const MR = {};
 /* ---- patients and sales ---- */
 MR.funnel = async (db, q) => {
-  const P = mrFilt(await mrPlans(db), q.f).filter(p => mrIn(p.cd, q));
+  const P = filterReportPlans(await loadReportPlans(db), q.f).filter(p => mrIn(p.cd, q));
   const S = [['recv', 'پذیرش', () => true], ['plan', 'طرح پزشک', p => p.st !== 'queued'], ['conf', 'تأیید بیمار', p => p.conf], ['surg', 'جراحی (جلسه‌ی اول)', p => p.sn > 0], ['sfin', 'پایان جراحی', p => !!p.sf], ['pros', 'شروع پروتز', p => !!(p.pr && p.pr.stage)], ['pdone', 'تحویل پروتز', p => !!p.pdone]];
   const rows = S.map(([k, l, fn]) => ({ k, l, n: P.filter(fn).length }));
   const D = {}; P.forEach(p => { const x = D[p.doc] || (D[p.doc] = { doc: p.doc }); S.forEach(([k, , fn]) => { x[k] = (x[k] || 0) + (fn(p) ? 1 : 0); }); });
@@ -41,18 +41,18 @@ MR.funnel = async (db, q) => {
 };
 MR.conv = async (db, q) => {
   const g = ['doc', 'ref', 'city', 'brand', 'age', 'cby', 'asst'].includes(q.p.g) ? q.p.g : 'doc';
-  const P = mrFilt(await mrPlans(db), q.f).filter(p => mrIn(p.cd, q)), A = {};
+  const P = filterReportPlans(await loadReportPlans(db), q.f).filter(p => mrIn(p.cd, q)), A = {};
   P.forEach(p => { const k = g === 'brand' ? (MR_BR[p.brand] || 'بدون برند / ارجاع') : (p[g] || 'نامشخص'); mrAdd(A, k, { recv: 1, plan: p.st !== 'queued' ? 1 : 0, conf: p.conf ? 1 : 0, val: p.conf ? p.t : 0, imp: p.conf ? p.impPlan : 0, surg: p.sn > 0 ? 1 : 0 }); });
   return { g, rows: Object.values(A) };
 };
 MR.lost = async (db, q) => {
-  const P = mrFilt(await mrPlans(db), q.f), A = {}, N = {};
+  const P = filterReportPlans(await loadReportPlans(db), q.f), A = {}, N = {};
   P.filter(p => p.lost && mrIn(mrDay(p.lost.at || p.lost.closed), q)).forEach(p => { const L = p.lost, k = L.cr || L.r || 'نامشخص', back = !['lost', 'undecided'].includes(p.q); mrAdd(A, k, { n: 1, val: p.t, back: back ? 1 : 0, closed: p.q === 'lost' ? 1 : 0, wait: p.q === 'undecided' ? 1 : 0, bval: back ? p.t : 0 }); });
   P.filter(p => p.q === 'undecided').forEach(p => { const k = (p.lost && p.lost.r) || 'نامشخص'; mrAdd(N, k, { n: 1, val: p.t }); });
   return { rows: Object.values(A), now: Object.values(N) };
 };
 MR.times = async (db, q) => {
-  const P = mrFilt(await mrPlans(db), q.f).filter(p => mrIn(p.cd, q));
+  const P = filterReportPlans(await loadReportPlans(db), q.f).filter(p => mrIn(p.cd, q));
   const M = [['c_cons', 'پذیرش تا طرح پزشک', p => [p.c, p.cons]], ['cons_ca', 'طرح پزشک تا تأیید بیمار', p => [p.cons, p.ca]], ['c_ca', 'پذیرش تا تأیید بیمار', p => [p.c, p.ca]], ['ca_s1', 'تأیید تا جراحی اول', p => [p.ca, p.s1]],
     ['s1_sf', 'جراحی اول تا پایان جراحی', p => [p.s1, p.sf]], ['sf_pd', 'پایان جراحی تا تحویل پروتز', p => [p.sf, p.pdone]], ['c_pd', 'پذیرش تا تحویل پروتز', p => [p.c, p.pdone]]];
   const val = (p, fn) => { const [a, b] = fn(p); return a && b ? mrDays(a, b) : null; };
@@ -62,7 +62,7 @@ MR.times = async (db, q) => {
   return { rows, byDoc, metrics: M.map(([k, l]) => [k, l]) };
 };
 MR.monthly = async (db, q) => {
-  const P = mrFilt(await mrPlans(db), q.f), A = {}, ids = new Set(P.map(p => p.id)), all = !q.f || (!q.f.doc && !q.f.brand);
+  const P = filterReportPlans(await loadReportPlans(db), q.f), A = {}, ids = new Set(P.map(p => p.id)), all = !q.f || (!q.f.doc && !q.f.brand);
   P.forEach(p => { if (mrIn(p.cd, q)) mrAdd(A, p.cd, { recv: 1 }); const cd = mrDay(p.ca); if (p.conf && mrIn(cd, q)) mrAdd(A, cd, { conf: 1, val: p.t });
     p.ses.forEach((s, j) => { const d = mrDay(s.at); if (mrIn(d, q)) mrAdd(A, d, { ses: 1, first: j ? 0 : 1, imp: s.imp.length }); }); if (mrIn(mrDay(p.pdone), q)) mrAdd(A, mrDay(p.pdone), { pdone: 1 }); });
   const py = await db.prepare(`SELECT plan, kind, amount, due, at FROM pays WHERE st='ok' AND kind<>'arc' AND ((kind<>'chq' AND at>=? AND at<?) OR (kind='chq' AND due>=? AND due<=?))`).bind(tehStart(q.from), tehStart(addDays(1, q.to)), q.from, q.to).all();
@@ -70,7 +70,7 @@ MR.monthly = async (db, q) => {
   return { rows: Object.values(A).map(x => Object.assign(x, { day: x.k })) };
 };
 MR.svc = async (db, q) => {
-  const P = mrFilt(await mrPlans(db), q.f).filter(p => p.conf && mrIn(mrDay(p.ca), q)), A = {};
+  const P = filterReportPlans(await loadReportPlans(db), q.f).filter(p => p.conf && mrIn(mrDay(p.ca), q)), A = {};
   P.forEach(p => Object.entries(p.secs).forEach(([k, n]) => mrAdd(A, k, { plans: 1, teeth: n })));
   return { rows: Object.values(A).map(x => Object.assign(x, { l: EV_SEC[x.k] || x.k })), plans: P.length };
 };

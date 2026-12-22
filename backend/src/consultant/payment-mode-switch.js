@@ -1,8 +1,8 @@
 /* ---------- m50b (owner, 2026-11-18): reception (or the consultant) changes the way of payment of a confirmed plan at «تعیین تکلیف مالی»:
    mode «cash» = everything in cash with the cash discount (5% unless the plan has its own), mode «plan» = back to the consultant's terms.
-   The consultant's terms are kept in pay.m50o. Like pl10Brand, the new total and the two parts are sent by the page (same formulas as the plan form). ---------- */
+   The consultant's terms are kept in pay.m50o. Like saveLateBrandChoice, the new total and the two parts are sent by the page (same formulas as the plan form). ---------- */
 const M50_K = ['cs', 'cp', 'cash', 'n1', 'n3', 'disc', 'opt', 'mode'];
-async function m50PayMode(db, req, role) {
+async function switchPlanPaymentMode(db, req, role) {
   if (!['staff', 'consultant'].includes(role)) return { ok: false, error: 'این کار با منشی یا مشاور است.' };
   const o = await getRow(db, String(req.id || '')); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   if (!['confirmed', 'modified'].includes(o.status)) return { ok: false, error: 'طرح این بیمار تأیید نشده است.' };
@@ -31,4 +31,4 @@ async function m50PayMode(db, req, role) {
     db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, now, who, role, 'm50PayMode', 'fin', mode === 'cash' ? 'روش پرداخت: نقدی کامل با تخفیف' : 'روش پرداخت: برگشت به شرایط طرح', tcut('جمع طرح از ' + old + ' به ' + total, 300)), bump(db)]);
   return { ok: true, mode, total };
 }
-/* arc6Route: the m50b layer was folded into archive/036-arc6.js */
+/* routeEarlyActions: the m50b layer was folded into archive/036-arc6.js */

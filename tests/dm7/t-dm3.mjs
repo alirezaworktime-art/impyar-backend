@@ -49,7 +49,7 @@ ok(await st.evaluate(() => document.body.classList.contains('dm3home') && ![...d
 await st.evaluate(k => goTile(k), 'sdone'); await W(1500);
 let row = await st.evaluate(() => { const x = document.querySelector('#sdList [data-sd]'); return x ? { tx: x.innerText.replace(/\s+/g, ' '), care: x.querySelector('[data-sdcare]').checked, rx: !!x.querySelector('[data-sdrx]'), all: !!x.querySelector('[data-sdall]'), go: x.querySelector('[data-sdgo]') ? !x.querySelector('[data-sdgo]').disabled : null } : null });
 ok(row && row.care && !row.rx && !row.all && !/چاپ/.test(row.tx) && row.go === false, 'discharge row: care ticked, no print button, «ترخیص» waits for the file number ' + JSON.stringify(row).slice(0, 200));
-{ const f = await h.call('staff', 'fxFile', { id, file: '1001' }); console.log('   fxFile:', JSON.stringify(f)); await st.evaluate(() => pollQ(true)); await W(1500) }
+{ const f = await h.call('staff', 'fxFile', { id, file: '1001' }); console.log('   fxFile:', JSON.stringify(f)); await st.evaluate(() => pollQueue(true)); await W(1500) }
 ok(await st.evaluate(() => { const g = document.querySelector('#sdList [data-sdgo]'); return g && !g.disabled }), 'with the file number «ترخیص» is ready (no prescription printed)');
 console.log('   row now:', await st.evaluate(() => document.querySelector('#sdList [data-sd]').innerText.replace(/\s+/g, ' ').slice(0, 300)), JSON.stringify(await st.evaluate(i => { const x = QITEMS.find(v => v.id === i); return x && { fno: x.fno, settle: x.settle, owe: x.owe } }, id)));
 try { await st.click('#sdList [data-sdgo]', { timeout: 3000 }) } catch (e) { console.log('   api discharge instead:', JSON.stringify(await h.call('staff', 'discharge', { id, care: true }))) } await W(800); await st.evaluate(() => { const b = [...document.querySelectorAll('#uxAskSh button')].find(x => /بله، ترخیص/.test(x.textContent)); if (b) b.click() }); await W(2500); if (0) console.log('   after click:', await st.evaluate(() => [...document.querySelectorAll('.sheet:not([hidden])')].map(x => x.id + ':' + x.innerText.replace(/\s+/g, ' ').slice(0, 200)).join(' || ') + ' toast:' + ((document.querySelector('.toast') || {}).textContent || ''))); const dis = (J(plan(id).surg, {}) || {}).dis;
@@ -63,7 +63,7 @@ r = await h.call('surgery', 'prosSess', { id, work: 'impr', by: 'دکتر سار
 const lr = tasks(id).filter(t => t.kind === 'labready' && !t.done); ok(r.ok && J(o.pros, {}).stage === 'lab' && lr.length === 1 && lr[0].due === day(0) && /نوبت بعدی پروتز/.test(lr[0].info), 'impression saved → at the lab, and reception gets a booking task at once ' + JSON.stringify(lr.map(t => t.info)));
 ok(held(id).includes('lab') && held(id).includes('task:labready'), 'after the impression the patient is held by the lab follow-up and the booking task ' + JSON.stringify(held(id)));
 ok(o.total === total, 'money: plan total unchanged after surgery, discharge and impression');
-await st.evaluate(() => pollQ(true)); await W(1500); await st.evaluate(k => goTile(k), 'pros'); await W(1200);
+await st.evaluate(() => pollQueue(true)); await W(1500); await st.evaluate(k => goTile(k), 'pros'); await W(1200);
 const pt = await st.evaluate(() => [...document.querySelectorAll('#lrList .item')].filter(e => e.offsetParent).map(e => e.innerText.replace(/\s+/g, ' ').slice(0, 160))); await st.screenshot({ path: 'shots/dm3-pros-tile.png' });
 ok(pt.some(t => t.includes(name)), 'reception «نوبت پروتز» shows the patient ' + JSON.stringify(pt).slice(0, 260));
 // book the try-in from the task, then the lab work arrives: no second open task
@@ -76,7 +76,7 @@ const B = await h.add('بیمار دوم'); h.sql(`UPDATE plans SET status='conf
 await h.call('surgery', 'prosSess', { id: B, work: 'impr', by: 'دکتر سارا رهنما', pt: { UR6: 'a' } }); const lb2 = h.sql(`select id from labs where plan='${B}'`)[0].id; await h.call('staff', 'lb', { op: 'arrived', lid: lb2 });
 ok(tasks(B).filter(t => t.kind === 'labready' && !t.done).length === 1, 'second patient (no visit booked): exactly one open booking task after arrival');
 // ---- prosthesis sheet: plus chart, readable in the dark theme
-for (const th of ['light', 'dark']) { await sg.evaluate(t => { try { applyTheme(t) } catch (e) { document.documentElement.dataset.theme = t } }, th); await sg.evaluate(([i, n]) => l5Open(i, n), [B, 'بیمار دوم']); await W(2500);
+for (const th of ['light', 'dark']) { await sg.evaluate(t => { try { applyTheme(t) } catch (e) { document.documentElement.dataset.theme = t } }, th); await sg.evaluate(([i, n]) => openProsthesisSession(i, n), [B, 'بیمار دوم']); await W(2500);
   const ch = await sg.evaluate(() => { const q = [...document.querySelectorAll('#pfSheet .pk4q')].map(e => e.getBoundingClientRect()); const t = document.querySelector('#pfSheet .pk4q .t'); if (q.length !== 4 || !t) return null; const cs = getComputedStyle(t);
     const lum = c => { const m = c.match(/[\d.]+/g).map(Number); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4 }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]) }; const a = lum(cs.color), bb = lum(cs.backgroundColor);
     return { plus: Math.abs(q[0].top - q[1].top) < 3 && Math.abs(q[2].top - q[3].top) < 3 && q[2].top > q[0].top + 20 && q[0].left < q[1].left, contrast: +((Math.max(a, bb) + .05) / (Math.min(a, bb) + .05)).toFixed(1) } });

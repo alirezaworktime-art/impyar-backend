@@ -1,5 +1,5 @@
-async function l5List(db, req) {
-  await l5Backfill(db);
+async function listLabOrders(db, req) {
+  await backfillLabAccounts(db);
   const v = String(req.view || 'all'), W = ['1=1'], B = [];
   const V = { all: '', active: "l.st IN ('recv','making')", renewed: "(l.st='redo' OR COALESCE(json_extract(l.data,'$.redo'),0)>0 OR COALESCE(json_extract(l.data,'$.renew'),0)>0 OR EXISTS (SELECT 1 FROM lab_ret r WHERE r.lab=l.id))", done: "l.st IN ('ready','done')", edited: "COALESCE(json_extract(l.data,'$.edits'),0)>0", fresh: "l.st IN ('new','redo')", cancel: "l.st='cancel'" };
   if (V[v]) W.push(V[v]);
@@ -16,14 +16,14 @@ async function l5List(db, req) {
   const total = (await db.prepare(`SELECT COUNT(*) n ${base}`).bind(...B).first()).n;
   const ids = rows.map(r => r.id), st = {};
   if (ids.length) for (const s of (await db.prepare(`SELECT * FROM lab_step WHERE lab IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results) (st[s.lab] = st[s.lab] || []).push(s);
-  let items = rows.map(r => l5Row(r, st[r.id]));
+  let items = rows.map(r => buildLabOrderRow(r, st[r.id]));
   const r = { ok: true, items, total, page: Number(req.page || 0), lim };
   /* pk3: the notes addressed to the lab on the order cards */
-  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) await pk3Attach(db, r.items); } catch (e) { console.error('pk3 l5List', e && e.message); }
+  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) await attachLabNotes(db, r.items); } catch (e) { console.error('pk3 l5List', e && e.message); }
   return r;
 }
 const addDaysTo = (day, n) => { const t = new Date(day + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
-async function l5Edit(db, req, me) {
+async function editLabOrder(db, req, me) {
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
   const d = parse(l.data, {}) || {}, x = req.x || {}, ch = [], now = nowIso();
   const TK = v => /^([UL][RL][1-8]|[1-4][1-8])$/.test(v);
@@ -38,11 +38,11 @@ async function l5Edit(db, req, me) {
   if (x.note !== undefined) set('note', tcut(x.note, 1000), 'توضیح');
   if (x.doc !== undefined) set('doc', tcut(x.doc, 80), 'پزشک');
   if (x.prio !== undefined) set('prio', x.prio === 'urgent' ? 'urgent' : '', 'اولویت');
-  if (x.wtid !== undefined && Number(x.wtid)) { const w = (await l2Defs(db)).wts.find(w => w.id === Number(x.wtid)); if (w && w.id !== Number(d.wtid)) { ch.push({ k: 'wt', l: 'نوع کار', o: d.wt || '', n: w.name }); d.wtid = w.id; d.wt = w.name; } }
+  if (x.wtid !== undefined && Number(x.wtid)) { const w = (await loadLabDefinitions(db)).wts.find(w => w.id === Number(x.wtid)); if (w && w.id !== Number(d.wtid)) { ch.push({ k: 'wt', l: 'نوع کار', o: d.wt || '', n: w.name }); d.wtid = w.id; d.wt = w.name; } }
   if (!ch.length) return { ok: true, same: true };
   d.edits = (Number(d.edits) || 0) + 1; d.editLog = (d.editLog || []).concat([{ at: now, by: tcut(me.name, 60), ch }]).slice(-30);
   const log = parse(l.log, []) || []; log.push({ st: '', at: now, by: tcut(me.name, 60), note: 'ویرایش سفارش: ' + ch.map(c => c.l + ' «' + (c.o || '—') + '» ← «' + (c.n || '—') + '»').join('، '), lab: 1 });
   await db.batch([db.prepare('UPDATE labs SET name=?, due=?, data=?, log=?, upd=? WHERE id=?').bind(name, due, JSON.stringify(d), JSON.stringify(log.slice(-80)), now, l.id), lbump(db), bump(db)]);
-  const inv = await db.prepare(`SELECT id FROM lab_inv WHERE lab=? AND st='open'`).bind(l.id).first(); if (inv && ch.some(c => ['acct', 'teeth', 'wt'].includes(c.k))) await l5InvMake(db, l.id, me.name, (me.sup && ch.some(c => ['acct', 'wt'].includes(c.k))) ? true : 'keep');
+  const inv = await db.prepare(`SELECT id FROM lab_inv WHERE lab=? AND st='open'`).bind(l.id).first(); if (inv && ch.some(c => ['acct', 'teeth', 'wt'].includes(c.k))) await makeLabInvoice(db, l.id, me.name, (me.sup && ch.some(c => ['acct', 'wt'].includes(c.k))) ? true : 'keep');
   return { ok: true, ch };
 }
