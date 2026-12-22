@@ -14,4 +14,4 @@ async function renameOldAccounts(db) {
   await kvSet(db, 'q10Mig', nowIso()).run();
 }
 /* a typed payee is accepted (and remembered for the note / payee field); «*» alone is refused */
-const q10Payee = req => { const p = req && req.pay; if (!p || p.kind !== 'chq') return ''; const pe = tcut(p.payee, 60); if (!pe) return ''; if (pe === '*') return 'نام گیرنده‌ی چک را بنویسید.'; if (pe.length < 2) return 'نام گیرنده‌ی چک کوتاه است.'; if (!FIN1_PAYEE.includes(pe)) FIN1_PAYEE.push(pe); return ''; };
+const registerCustomChequePayee = req => { const p = req && req.pay; if (!p || p.kind !== 'chq') return ''; const pe = tcut(p.payee, 60); if (!pe) return ''; if (pe === '*') return 'نام گیرنده‌ی چک را بنویسید.'; if (pe.length < 2) return 'نام گیرنده‌ی چک کوتاه است.'; if (!FIN1_PAYEE.includes(pe)) FIN1_PAYEE.push(pe); return ''; };

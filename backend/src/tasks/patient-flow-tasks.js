@@ -32,7 +32,7 @@ async function refreshPatientFlowTasks(db) {
   const td = tehranDay(), now = nowIso(); let ch = 0; const run = async st => { const r = await st.run(); ch += (r && r.meta && r.meta.changes) || 0; };
   const wk = new Date(Date.now() - 7 * 864e5).toISOString(), d3 = new Date(Date.now() - 3 * 864e5).toISOString();
   /* closed files: back in a queue → open again; otherwise nothing is made for them */
-  let CL = await m54Closed(db); if (CL.length) { const back = (await db.prepare(`SELECT id FROM plans WHERE queue IN ('waiting','reviewing','consult','consulting','surgery') AND id IN (${CL.map(() => '?').join(',')})`).bind(...CL).all()).results.map(x => x.id);
+  let CL = await loadClosedFileList(db); if (CL.length) { const back = (await db.prepare(`SELECT id FROM plans WHERE queue IN ('waiting','reviewing','consult','consulting','surgery') AND id IN (${CL.map(() => '?').join(',')})`).bind(...CL).all()).results.map(x => x.id);
     if (back.length) { CL = CL.filter(x => !back.includes(x)); const ops = back.map(id => db.prepare('DELETE FROM kv WHERE k=?').bind('m54c:' + id)); ops.push(kvSet(db, 'm54closed', JSON.stringify(CL))); await db.batch(ops); ch++; } }
   const CS = new Set(CL);
   /* W1 */
@@ -48,17 +48,17 @@ async function refreshPatientFlowTasks(db) {
   }
 }
 /* (3) */
-const m53Teeth = (a, b) => [...new Set(String(a || '').split(',').concat(String(b || '').split(',')).filter(Boolean))].join(',');
+const mergeToothLists = (a, b) => [...new Set(String(a || '').split(',').concat(String(b || '').split(',')).filter(Boolean))].join(',');
 async function holdImpressionTask(db, id) {
   const t = await db.prepare(`SELECT id, due, info FROM tasks WHERE plan=? AND kind='impr' AND done=0`).bind(id).first(); if (!t) return;
   const k = parse(await kvGet(db, 'm53impr:' + id), null) || {}, due = k.due && k.due > t.due ? k.due : t.due;
-  await db.batch([kvSet(db, 'm53impr:' + id, JSON.stringify({ due, info: m53Teeth(k.info, t.info) })), db.prepare(`UPDATE appts SET st='cancel' WHERE task=? AND st='set'`).bind(t.id), db.prepare('DELETE FROM tasks WHERE id=?').bind(t.id), bump(db)]);
+  await db.batch([kvSet(db, 'm53impr:' + id, JSON.stringify({ due, info: mergeToothLists(k.info, t.info) })), db.prepare(`UPDATE appts SET st='cancel' WHERE task=? AND st='set'`).bind(t.id), db.prepare('DELETE FROM tasks WHERE id=?').bind(t.id), bump(db)]);
 }
 async function releaseImpressionTask(db, id) {
   const k = parse(await kvGet(db, 'm53impr:' + id), null); if (!k || !k.due) return;
   const o = await getRow(db, id), ops = [db.prepare('DELETE FROM kv WHERE k=?').bind('m53impr:' + id)];
   const t = await db.prepare(`SELECT id, due, info FROM tasks WHERE plan=? AND kind='impr' AND done=0`).bind(id).first();
-  if (t) { const due = t.due > k.due ? t.due : k.due; ops.push(db.prepare('UPDATE tasks SET due=?, info=? WHERE id=?').bind(due, m53Teeth(k.info, t.info), t.id), db.prepare(`UPDATE appts SET day=? WHERE task=? AND st='set'`).bind(due, t.id)); }
+  if (t) { const due = t.due > k.due ? t.due : k.due; ops.push(db.prepare('UPDATE tasks SET due=?, info=? WHERE id=?').bind(due, mergeToothLists(k.info, t.info), t.id), db.prepare(`UPDATE appts SET day=? WHERE task=? AND st='set'`).bind(due, t.id)); }
   else if (o) { const tid = uuid(), now = nowIso(), h = (parse(o.data, {}) || {}).h || {}, ph = tcut(h.phone, 30);
     ops.push(db.prepare("INSERT INTO tasks (id,plan,name,phone,kind,due,done,doneAt,note,by,created,info) VALUES (?,?,?,?,?,?,0,'','','',?,?)").bind(tid, o.id, o.name || '', ph, 'impr', k.due, now, tcut(k.info, 300)),
       db.prepare('INSERT INTO appts (id,plan,name,phone,day,time,dur,kind,doc,note,st,sms,created,by,task) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(uuid(), o.id, o.name || '', ph, k.due, '', 30, 'impr', tcut(h.doc, 80), 'قالب‌گیری', 'set', '', now, 'خودکار', tid)); }

@@ -38,7 +38,7 @@ async function confirm(db, req) {
     const rec = req && req.record, o = rec && rec.id ? await getRow(db, String(rec.id)) : null;
     if (o && o.queue === 'surgery' && req.next) req = Object.assign({}, req, { next: '' }); }
   const rec = req && req.record, before = rec && rec.id ? await getRow(db, String(rec.id)) : null;
-  const beforeData = before ? (parse(before.data, {}) || {}) : null, confirmedBefore = fx7aConf(before);
+  const beforeData = before ? (parse(before.data, {}) || {}) : null, confirmedBefore = isPlanConfirmed(before);
   const version = await checkPlanVersion(db, rec); /* the form must have been opened from the version that is stored now */
   if (version.err) return version.err;
   if (rec && rec.data && typeof rec.data === 'object') rec.data.fx6b = 1; /* confirmed with the one-split discount */

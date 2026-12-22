@@ -25,4 +25,4 @@ async function clearSurgeryDifference(db, id, req) {
     db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, now, tcut((req._user && req._user.name) || req.by, 60), req._role || 'consultant', 'fx6z', 'fin', 'اختلاف هزینه‌ی جراحی قبلی صفر شد (در طرح تازه آمده)', 'اختلاف قبلی ' + from + ' تومان'), bump(db)]);
 }
 /* A4: every plan the client opens carries its version (queue also reaches the client through ping) */
-const fx6bTag = d => { if (d && typeof d === 'object') d._v = String(d.updatedAt || ''); };
+const tagPlanDataVersion = d => { if (d && typeof d === 'object') d._v = String(d.updatedAt || ''); };

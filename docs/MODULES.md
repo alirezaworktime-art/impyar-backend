@@ -8,18 +8,18 @@ The frontend scripts have their own map in the frontend repo (docs/MODULES.md th
 | feature | parts | KB |
 |---|---|---|
 | appointments | 6 | 28 |
-| archive | 20 | 89 |
+| archive | 20 | 90 |
 | consultant | 5 | 19 |
 | core | 14 | 87 |
 | excel | 4 | 17 |
-| finance | 38 | 218 |
-| inventory | 15 | 98 |
-| lab | 30 | 231 |
+| finance | 38 | 219 |
+| inventory | 15 | 99 |
+| lab | 30 | 233 |
 | manager | 6 | 33 |
-| other-clinics | 4 | 37 |
+| other-clinics | 4 | 38 |
 | plan | 4 | 20 |
 | portal | 1 | 3 |
-| prosthesis | 15 | 83 |
+| prosthesis | 15 | 84 |
 | reception | 5 | 28 |
 | security | 8 | 26 |
 | surgery | 14 | 60 |
@@ -34,7 +34,7 @@ The frontend scripts have their own map in the frontend repo (docs/MODULES.md th
 | 3 | core | `shared-helpers.js` | 3.8 |
 | 4 | core | `clinic-settings.js` | 5.9 |
 | 5 | core | `patient-field-checks.js` | 1.3 |
-| 6 | core | `patient-queue.js` | 16.3 |
+| 6 | core | `patient-queue.js` | 16.4 |
 | 7 | plan | `plan-list-and-details.js` | 4.0 |
 | 8 | core | `treatment-flow-setup.js` | 6.2 |
 | 9 | finance | `cash-discount-repair.js` | 1.5 |
@@ -42,14 +42,14 @@ The frontend scripts have their own map in the frontend repo (docs/MODULES.md th
 | 11 | finance | `card-readers.js` | 1.5 |
 | 12 | surgery | `prescription-auto-approve.js` | 1.1 |
 | 13 | tasks | `task-insert-close.js` | 0.5 |
-| 14 | finance | `patient-payments.js` | 6.9 |
+| 14 | finance | `patient-payments.js` | 7.0 |
 | 15 | prosthesis | `prosthesis-stage-set.js` | 3.6 |
 | 16 | archive | `patient-file-uploads.js` | 2.1 |
 | 17 | security | `user-accounts.js` | 4.5 |
 | 18 | security | `audit-log.js` | 7.1 |
 | 19 | prosthesis | `prosthesis-tooth-map.js` | 0.9 |
-| 20 | lab | `lab-order-create.js` | 7.1 |
-| 21 | lab | `lab-order-state.js` | 12.4 |
+| 20 | lab | `lab-order-create.js` | 7.2 |
+| 21 | lab | `lab-order-state.js` | 12.5 |
 | 22 | lab | `lab-order-list.js` | 1.8 |
 | 23 | prosthesis | `prosthesis-case-list.js` | 2.2 |
 | 24 | appointments | `appointment-save.js` | 6.6 |
@@ -62,46 +62,46 @@ The frontend scripts have their own map in the frontend repo (docs/MODULES.md th
 | 31 | surgery | `surgery-session-store.js` | 8.0 |
 | 32 | inventory | `inventory-items.js` | 5.0 |
 | 33 | inventory | `stock-tables-and-costing.js` | 6.9 |
-| 34 | inventory | `stock-moves-and-receipts.js` | 8.7 |
+| 34 | inventory | `stock-moves-and-receipts.js` | 8.8 |
 | 35 | inventory | `purchase-orders.js` | 4.2 |
 | 36 | inventory | `stock-overview.js` | 1.3 |
-| 37 | inventory | `consignment-assets-kits.js` | 19.5 |
-| 38 | inventory | `stock-report-base.js` | 5.3 |
-| 39 | inventory | `stock-movement-reports.js` | 8.7 |
-| 40 | inventory | `stock-control-reports.js` | 9.4 |
-| 41 | inventory | `stock-analysis-reports.js` | 14.9 |
+| 37 | inventory | `consignment-assets-kits.js` | 19.7 |
+| 38 | inventory | `stock-report-base.js` | 5.4 |
+| 39 | inventory | `stock-movement-reports.js` | 9.0 |
+| 40 | inventory | `stock-control-reports.js` | 9.7 |
+| 41 | inventory | `stock-analysis-reports.js` | 15.0 |
 | 42 | inventory | `purchase-order-reports.js` | 3.5 |
 | 43 | inventory | `stock-report-runner.js` | 1.3 |
 | 44 | manager | `report-patients-sales.js` | 8.7 |
 | 45 | manager | `report-money.js` | 6.9 |
 | 46 | manager | `report-treatment-quality.js` | 4.6 |
 | 47 | manager | `report-appointments-staff.js` | 6.3 |
-| 48 | surgery | `surgery-session-save.js` | 10.6 |
-| 49 | prosthesis | `prosthesis-actions.js` | 14.2 |
+| 48 | surgery | `surgery-session-save.js` | 10.7 |
+| 49 | prosthesis | `prosthesis-actions.js` | 14.4 |
 | 50 | appointments | `appointment-status-change.js` | 6.0 |
-| 51 | finance | `accounting-suggestions.js` | 7.3 |
+| 51 | finance | `accounting-suggestions.js` | 7.4 |
 | 52 | consultant | `undecided-patient-return.js` | 1.7 |
 | 53 | inventory | `purchase-and-item-costs.js` | 2.1 |
-| 54 | lab | `lab-workflow-base.js` | 10.2 |
+| 54 | lab | `lab-workflow-base.js` | 10.3 |
 | 55 | lab | `lab-order-start.js` | 6.2 |
-| 56 | lab | `lab-step-work.js` | 13.3 |
-| 57 | lab | `lab-order-files.js` | 11.1 |
+| 56 | lab | `lab-step-work.js` | 13.4 |
+| 57 | lab | `lab-order-files.js` | 11.2 |
 | 58 | lab | `lab-definitions.js` | 5.9 |
 | 59 | prosthesis | `prosthesis-referral.js` | 0.9 |
 | 60 | appointments | `appointment-referral.js` | 2.7 |
 | 61 | appointments | `send-to-doctor.js` | 5.6 |
 | 62 | lab | `lab-clinic-scan-step.js` | 2.0 |
-| 63 | prosthesis | `prosthesis-session.js` | 16.9 |
-| 64 | lab | `lab-own-orders.js` | 9.3 |
-| 65 | lab | `lab-accounts-pricing.js` | 7.9 |
+| 63 | prosthesis | `prosthesis-session.js` | 17.0 |
+| 64 | lab | `lab-own-orders.js` | 9.4 |
+| 65 | lab | `lab-accounts-pricing.js` | 8.0 |
 | 66 | lab | `lab-order-list-edit.js` | 6.6 |
 | 67 | lab | `lab-ledger-reports.js` | 7.8 |
-| 68 | lab | `lab-cartable-ops.js` | 20.5 |
-| 69 | lab | `lab-cartable-core.js` | 11.9 |
+| 68 | lab | `lab-cartable-ops.js` | 20.6 |
+| 69 | lab | `lab-cartable-core.js` | 12.0 |
 | 70 | lab | `lab-invoice-rows.js` | 4.9 |
-| 71 | lab | `lab-order-parts-list.js` | 9.3 |
-| 72 | lab | `lab-invoices-statements.js` | 6.4 |
-| 73 | lab | `lab-order-billing-ops.js` | 22.9 |
+| 71 | lab | `lab-order-parts-list.js` | 9.5 |
+| 72 | lab | `lab-invoices-statements.js` | 6.6 |
+| 73 | lab | `lab-order-billing-ops.js` | 23.1 |
 | 74 | tasks | `task-done.js` | 5.7 |
 | 75 | archive | `patient-photo.js` | 0.5 |
 | 76 | finance | `surgery-settlement.js` | 8.5 |
@@ -111,13 +111,13 @@ The frontend scripts have their own map in the frontend repo (docs/MODULES.md th
 | 80 | tasks | `patient-history-backfill.js` | 3.8 |
 | 81 | security | `role-money-hiding.js` | 1.3 |
 | 82 | security | `security-helpers.js` | 2.9 |
-| 83 | security | `password-login.js` | 5.9 |
-| 84 | prosthesis | `prosthesis-path-steps.js` | 4.3 |
-| 85 | prosthesis | `prosthesis-stage-actions.js` | 14.5 |
-| 86 | prosthesis | `prosthesis-appointment-lists.js` | 7.9 |
+| 83 | security | `password-login.js` | 6.0 |
+| 84 | prosthesis | `prosthesis-path-steps.js` | 4.4 |
+| 85 | prosthesis | `prosthesis-stage-actions.js` | 14.9 |
+| 86 | prosthesis | `prosthesis-appointment-lists.js` | 8.0 |
 | 87 | finance | `refund-payout.js` | 2.2 |
 | 88 | reception | `patient-queue-entry.js` | 7.3 |
-| 89 | plan | `plan-save-confirm.js` | 10.5 |
+| 89 | plan | `plan-save-confirm.js` | 10.6 |
 | 90 | core | `send-once.js` | 1.3 |
 | 91 | core | `backup-import.js` | 14.1 |
 | 92 | security | `login-failure-limit.js` | 1.5 |
@@ -129,22 +129,22 @@ The frontend scripts have their own map in the frontend repo (docs/MODULES.md th
 | 98 | finance | `accounting-setup.js` | 11.6 |
 | 99 | finance | `accounting-vouchers.js` | 10.1 |
 | 100 | finance | `accounting-catalog.js` | 6.4 |
-| 101 | finance | `visit-invoices.js` | 21.3 |
+| 101 | finance | `visit-invoices.js` | 21.4 |
 | 102 | finance | `money-movements.js` | 6.4 |
 | 103 | finance | `accounting-reports.js` | 10.9 |
 | 104 | finance | `staff-payroll.js` | 4.7 |
 | 105 | excel | `excel-accounting-report.js` | 4.7 |
-| 106 | excel | `excel-day-work.js` | 3.9 |
+| 106 | excel | `excel-day-work.js` | 4.0 |
 | 107 | excel | `excel-day-form.js` | 4.4 |
 | 108 | excel | `excel-sheets.js` | 4.0 |
 | 109 | finance | `finance-router.js` | 5.1 |
 | 110 | core | `request-handler.js` | 6.3 |
 | 111 | core | `action-router.js` | 20.1 |
-| 112 | archive | `file-number-notes.js` | 9.3 |
-| 113 | archive | `paper-file-first-form.js` | 7.4 |
+| 112 | archive | `file-number-notes.js` | 9.4 |
+| 113 | archive | `paper-file-first-form.js` | 7.5 |
 | 114 | archive | `paper-file-visit-payments.js` | 0.9 |
 | 115 | finance | `payment-gate-steps.js` | 5.6 |
-| 116 | finance | `patient-balance.js` | 4.6 |
+| 116 | finance | `patient-balance.js` | 4.7 |
 | 117 | finance | `payment-gate-approval.js` | 6.5 |
 | 118 | finance | `patient-refunds.js` | 2.6 |
 | 119 | finance | `money-visibility-debt-lists.js` | 3.3 |
@@ -157,37 +157,37 @@ The frontend scripts have their own map in the frontend repo (docs/MODULES.md th
 | 126 | prosthesis | `prosthesis-path-checks.js` | 3.3 |
 | 127 | plan | `plan-version-check.js` | 2.5 |
 | 128 | inventory | `stock-catalog-match.js` | 4.0 |
-| 129 | ui | `persian-number-date.js` | 0.3 |
-| 130 | other-clinics | `other-clinics-books.js` | 18.9 |
+| 129 | ui | `persian-number-date.js` | 0.4 |
+| 130 | other-clinics | `other-clinics-books.js` | 19.1 |
 | 131 | archive | `paper-file-surgery-sessions.js` | 3.0 |
 | 132 | finance | `clinic-accounts-payees.js` | 1.6 |
-| 133 | archive | `paper-file-cost-amount.js` | 0.2 |
-| 134 | archive | `paper-file-form-checks.js` | 8.8 |
+| 133 | archive | `paper-file-cost-amount.js` | 0.3 |
+| 134 | archive | `paper-file-form-checks.js` | 9.1 |
 | 135 | archive | `paper-file-balance.js` | 3.5 |
-| 136 | archive | `paper-file-save.js` | 16.2 |
+| 136 | archive | `paper-file-save.js` | 16.5 |
 | 137 | archive | `earlier-dated-payments.js` | 5.3 |
 | 138 | archive | `early-action-router.js` | 7.4 |
-| 139 | reception | `patient-journey.js` | 9.1 |
-| 140 | surgery | `surgery-follow-ups.js` | 6.3 |
+| 139 | reception | `patient-journey.js` | 9.2 |
+| 140 | surgery | `surgery-follow-ups.js` | 6.4 |
 | 141 | prosthesis | `prosthesis-lab-rules.js` | 8.8 |
-| 142 | finance | `payment-rules-migrations.js` | 6.9 |
-| 143 | finance | `refund-netting.js` | 2.2 |
+| 142 | finance | `payment-rules-migrations.js` | 7.0 |
+| 143 | finance | `refund-netting.js` | 2.3 |
 | 144 | finance | `other-service-charges.js` | 0.8 |
-| 145 | finance | `cheque-payee-account.js` | 0.3 |
+| 145 | finance | `cheque-payee-account.js` | 0.4 |
 | 146 | tasks | `surgery-appointment-kinds.js` | 0.2 |
-| 147 | lab | `lab-order-sheet-events.js` | 6.5 |
+| 147 | lab | `lab-order-sheet-events.js` | 6.6 |
 | 148 | lab | `lab-supervisor-tools.js` | 10.5 |
 | 149 | lab | `lab-read-only-ops.js` | 0.4 |
-| 150 | other-clinics | `other-clinics-patients.js` | 11.1 |
+| 150 | other-clinics | `other-clinics-patients.js` | 11.2 |
 | 151 | archive | `paper-file-next-stage.js` | 2.9 |
-| 152 | other-clinics | `other-clinics-plan-sessions.js` | 6.8 |
+| 152 | other-clinics | `other-clinics-plan-sessions.js` | 6.9 |
 | 153 | other-clinics | `patient-phone-cheque-check.js` | 0.7 |
-| 154 | consultant | `late-brand-choice.js` | 2.7 |
+| 154 | consultant | `late-brand-choice.js` | 2.8 |
 | 155 | prosthesis | `implant-only-patient.js` | 0.7 |
 | 156 | finance | `dropout-balance-holidays.js` | 3.0 |
-| 157 | archive | `paper-file-clinic-discount.js` | 0.4 |
+| 157 | archive | `paper-file-clinic-discount.js` | 0.5 |
 | 158 | archive | `paper-file-notes.js` | 0.9 |
-| 159 | lab | `lab-doctor-feedback.js` | 16.0 |
+| 159 | lab | `lab-doctor-feedback.js` | 16.2 |
 | 160 | archive | `paper-file-prosthesis-steps.js` | 2.5 |
 | 161 | finance | `global-discount-surgical-guide.js` | 1.3 |
 | 162 | finance | `reimplant-invoice-line.js` | 1.1 |
@@ -198,36 +198,36 @@ The frontend scripts have their own map in the frontend repo (docs/MODULES.md th
 | 167 | finance | `account-renames.js` | 1.8 |
 | 168 | inventory | `paper-file-stock-use.js` | 3.0 |
 | 169 | finance | `finance-period-report.js` | 11.2 |
-| 170 | archive | `paper-file-save-rules.js` | 6.3 |
+| 170 | archive | `paper-file-save-rules.js` | 6.4 |
 | 171 | finance | `finance-report-implants.js` | 3.8 |
 | 172 | finance | `settings-tariff-sync.js` | 3.8 |
 | 173 | tasks | `booking-task-kinds.js` | 0.9 |
 | 174 | prosthesis | `open-lab-orders.js` | 0.9 |
-| 175 | lab | `lab-prosthesis-checks.js` | 1.7 |
+| 175 | lab | `lab-prosthesis-checks.js` | 1.8 |
 | 176 | lab | `lab-account-contact-fields.js` | 0.7 |
 | 177 | lab | `lab-outsourcing-return.js` | 1.1 |
 | 178 | archive | `deleted-patient-trash.js` | 9.1 |
-| 179 | finance | `doctor-services-report.js` | 9.7 |
+| 179 | finance | `doctor-services-report.js` | 9.9 |
 | 180 | surgery | `prescription-tracking-code.js` | 0.9 |
 | 181 | lab | `lab-step-referral.js` | 9.4 |
 | 182 | lab | `lab-employee-access.js` | 1.7 |
 | 183 | archive | `paper-file-credit-migration.js` | 1.2 |
 | 184 | security | `multi-role-accounts.js` | 2.5 |
 | 185 | surgery | `surgery-session-edit.js` | 10.3 |
-| 186 | surgery | `surgery-session-manager-fix.js` | 5.8 |
-| 187 | finance | `doctor-tariff-shares.js` | 6.9 |
+| 186 | surgery | `surgery-session-manager-fix.js` | 5.9 |
+| 187 | finance | `doctor-tariff-shares.js` | 7.0 |
 | 188 | prosthesis | `temporary-prosthesis-services.js` | 0.6 |
 | 189 | surgery | `replacement-fixture.js` | 0.8 |
 | 190 | surgery | `surgical-guide-name.js` | 0.5 |
 | 191 | reception | `general-dentist-task.js` | 1.6 |
 | 192 | consultant | `payment-mode-switch.js` | 3.8 |
 | 193 | archive | `paper-file-duplicate-check.js` | 1.4 |
-| 194 | consultant | `surgery-part-cash-discount.js` | 4.1 |
-| 195 | tasks | `patient-flow-tasks.js` | 10.1 |
-| 196 | tasks | `patient-extras-file-close.js` | 6.9 |
+| 194 | consultant | `surgery-part-cash-discount.js` | 4.2 |
+| 195 | tasks | `patient-flow-tasks.js` | 10.2 |
+| 196 | tasks | `patient-extras-file-close.js` | 7.1 |
 | 197 | lab | `lab-follow-up.js` | 4.8 |
 | 198 | appointments | `prosthesis-booking-task.js` | 0.9 |
 | 199 | tasks | `returned-patient-tidy.js` | 0.8 |
-| 200 | finance | `payment-requests-petty-cash.js` | 18.4 |
+| 200 | finance | `payment-requests-petty-cash.js` | 18.6 |
 | 201 | tasks | `daily-automations.js` | 9.4 |
 | 202 | core | `server-entry.js` | 3.6 |

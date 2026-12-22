@@ -1,3 +1,3 @@
 /* ---- m26 (owner, 2026-11-13): lab definitions like the lab's own site (Hani): (1) department: «الزام ارسال برای تست» (the step cannot be completed before a «ارسال جهت تست» in its own turn) and a description; (2) account: more numbers, e-mail, region and address (lab_acct.ext, JSON); (3) boxes: delete several empty boxes at once ---- */
 const M26_EXT = [['tel', 20, 1], ['m2', 20, 1], ['m3', 20, 1], ['m4', 20, 1], ['t2', 20, 1], ['t3', 20, 1], ['t4', 20, 1], ['email', 80, 0], ['region', 40, 0], ['prov', 40, 0], ['city', 40, 0], ['addr', 300, 0]];
-const m26En = v => String(v ?? '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+const convertToLatinDigits = v => String(v ?? '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c));

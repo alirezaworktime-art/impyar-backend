@@ -1,5 +1,5 @@
 /* ---- fx5: full-sweep fixes (2026-11-03): sendDoc gate, approvals after success, task/appointment tidy, surgery not done, backup in parts ---- */
-const fx5PonlyNew = pros => { const p = parse(pros, null); return !!(p && p.pOnly && p.stage === 'impr' && (p.log || []).length <= 1); };
+const isUntouchedProsthesisOnly = pros => { const p = parse(pros, null); return !!(p && p.pOnly && p.stage === 'impr' && (p.log || []).length <= 1); };
 const FX5_LV = { suture: 1, uncover: 2, impr: 3 };
 /* closes the suture / uncover / impression tasks whose step is done (closeFinishedFollowUpTasks), then opens again the ones that were closed too early */
 async function tidyFollowUpTasks(db, planId) {
@@ -49,7 +49,7 @@ async function closeFinishedFollowUpTasks(db, planId) {
 }
 async function readStateBeforeAction(req, env) {
   const db = env.DB, a = req && req.action;
-  if (a === 'fxFile' && req.op !== 'next') { const o = await getRow(db, String(req.id || '')); return { kv: xlNum(await kvGet(db, 'xl:fileno')), old: o ? String(((parse(o.data, {}) || {}).h || {}).file || '') : '' }; }
+  if (a === 'fxFile' && req.op !== 'next') { const o = await getRow(db, String(req.id || '')); return { kv: parseDigitsOrZero(await kvGet(db, 'xl:fileno')), old: o ? String(((parse(o.data, {}) || {}).h || {}).file || '') : '' }; }
   if (a === 'apptSet' && req.aid) return { ap: await db.prepare('SELECT id, plan, kind, task FROM appts WHERE id=?').bind(String(req.aid)).first() };
   return null;
 }
@@ -71,8 +71,8 @@ async function tidyAfterAction(out, req, env, b) {
     if (a === 'fxFile' && b && out.file) { /* a mistyped big number does not keep the counter up after it is corrected */
       const f = String(out.file), old = b.old || '';
       if (/^\d{1,7}$/.test(f) && Number(f) > b.kv) await kvSet(db, 'fx5:fileno:prev:' + f, String(b.kv)).run();
-      if (old && old !== f && /^\d{1,7}$/.test(old) && Number(old) === b.kv) { const prev = xlNum(await kvGet(db, 'fx5:fileno:prev:' + old));
-        const { results } = await db.prepare("SELECT json_extract(data,'$.h.file') f FROM plans WHERE json_valid(data)").all(); let m = prev; results.forEach(r => { const n = xlNum(r.f); if (n > m && n < 10000000) m = n; });
+      if (old && old !== f && /^\d{1,7}$/.test(old) && Number(old) === b.kv) { const prev = parseDigitsOrZero(await kvGet(db, 'fx5:fileno:prev:' + old));
+        const { results } = await db.prepare("SELECT json_extract(data,'$.h.file') f FROM plans WHERE json_valid(data)").all(); let m = prev; results.forEach(r => { const n = parseDigitsOrZero(r.f); if (n > m && n < 10000000) m = n; });
         if (m && m < b.kv) await kvSet(db, 'xl:fileno', String(m)).run(); }
     }
   } catch (e) { console.error('fx5After', e && e.message); }

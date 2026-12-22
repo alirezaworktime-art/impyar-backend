@@ -1,5 +1,5 @@
 /* ---- pk2 (owner request, 2026-11-09): accounting line of a re-implant = service «کاشت مجدد» at the tariff typed on the surgery day (first / second), doctor fee 0 ---- */
 const PK2_SVC = 'کاشت مجدد', PK2_RI = { 1: 'کاشت مجدد اول', 2: 'کاشت مجدد دوم' };
-const pk2Num = v => { const n = Math.round(Number(String(v == null ? '' : v).replace(/[^\d.]/g, ''))); return Number.isFinite(n) && n > 0 && n <= 1e13 ? n : 0; };
+const parseReimplantAmount = v => { const n = Math.round(Number(String(v == null ? '' : v).replace(/[^\d.]/g, ''))); return Number.isFinite(n) && n > 0 && n <= 1e13 ? n : 0; };
 async function ensureReimplantService(db) { let s = await db.prepare('SELECT id FROM fin_svc WHERE name=?').bind(PK2_SVC).first(); if (!s) { await db.prepare('INSERT OR IGNORE INTO fin_svc (id,name,cat,price,rule,ord,active) VALUES (?,?,?,?,?,?,1)').bind('svpk2redo', PK2_SVC, 's', 0, 'doctor', 991).run(); s = { id: 'svpk2redo' }; } return s.id; }
-const pk2Redo = (sg, day) => { const out = {}; (sg.sessions || []).forEach(ses => { if (tehranDay(ses.at) !== day) return; Object.entries(ses.imp || {}).forEach(([k, m]) => { if (m && m.rs === 'redo') out[k] = { ri: Number(m.ri) === 2 ? 2 : 1, rp: pk2Num(m.rp), m }; }); }); return out; };
+const getDayReimplants = (sg, day) => { const out = {}; (sg.sessions || []).forEach(ses => { if (tehranDay(ses.at) !== day) return; Object.entries(ses.imp || {}).forEach(([k, m]) => { if (m && m.rs === 'redo') out[k] = { ri: Number(m.ri) === 2 ? 2 : 1, rp: parseReimplantAmount(m.rp), m }; }); }); return out; };

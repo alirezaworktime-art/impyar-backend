@@ -2,14 +2,14 @@
 async function startLabOrderParts(db, req) {
   const me = await getLabActor(db, req); if (!me.recep && !me.sup) return { ok: false, error: 'شروع کار با حساب پذیرش یا سرپرست لابراتوار است.' };
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
-  const steps0 = await l2Steps(db, l.id);
+  const steps0 = await listLabSteps(db, l.id);
   if (!['new', 'recv', 'redo'].includes(l.st) && !(l.st === 'making' && !steps0.length)) return { ok: false, error: 'این سفارش در حال ساخت است یا بسته شده.' };
   const defs = await loadLabDefinitions(db), d = parse(l.data, {}) || {}, P = req.parts.slice(0, 8), parts = [], ops = [db.prepare('DELETE FROM lab_step WHERE lab=?').bind(l.id)];
   let idx = 0;
   for (let i = 0; i < P.length; i++) {
     const x = P[i] || {}, wt = defs.wts.find(w => w.id === Number(x.wt)); if (!wt) return { ok: false, error: `نوع کارِ بخش ${i + 1} را انتخاب کنید.` };
     const proc = defs.procs.find(p => p.id === Number(x.proc || wt.proc)); if (!proc || !proc.steps.length) return { ok: false, error: `برای بخش ${i + 1} پروسه تعریف نشده؛ پروسه را انتخاب کنید.` };
-    const teeth = (Array.isArray(x.teeth) ? x.teeth : []).map(v => tcut(v, 4)).filter(l6TK).slice(0, 32);
+    const teeth = (Array.isArray(x.teeth) ? x.teeth : []).map(v => tcut(v, 4)).filter(isToothCode).slice(0, 32);
     const label = tcut(x.label, 40) || (teeth.length ? teeth.join(' ') : 'بخش ' + (i + 1)), p = 'p' + (i + 1);
     parts.push({ p, label, teeth, wtid: wt.id, wt: wt.name, proc: proc.id, procName: proc.name });
     proc.steps.forEach(s => { const dp = defs.depts.find(z => z.id === Number(s.d));
@@ -35,17 +35,17 @@ async function listLabOrdersFiltered(db, req) {
   const V = { all: '', active: "l.st IN ('recv','making')", renewed: "(l.st='redo' OR COALESCE(json_extract(l.data,'$.redo'),0)>0 OR COALESCE(json_extract(l.data,'$.renew'),0)>0 OR EXISTS (SELECT 1 FROM lab_ret r WHERE r.lab=l.id))", done: "l.st IN ('ready','done')", edited: "COALESCE(json_extract(l.data,'$.edits'),0)>0", fresh: "l.st IN ('new','redo')", cancel: "l.st='cancel'" };
   if (v === 'del') W.push("json_extract(l.data,'$.del') IS NOT NULL"); else { W.push("json_extract(l.data,'$.del') IS NULL"); if (V[v]) W.push(V[v]); }
   const IN = (col, vals) => { W.push(`${col} IN (${vals.map(() => '?').join(',')})`); B.push(...vals); };
-  const q = l6Q(req.q); if (q) { if (/^\d+$/.test(q)) { W.push('(l.no=? OR l.name LIKE ?)'); B.push(Number(q), '%' + q + '%'); } else { W.push("(l.name LIKE ? OR json_extract(l.data,'$.doc') LIKE ? OR json_extract(l.data,'$.clinic') LIKE ?)"); B.push('%' + q + '%', '%' + q + '%', '%' + q + '%'); } }
-  const ac = l6Arr(req.accts).concat(l6Arr(req.acct)); if (ac.length) IN("json_extract(l.data,'$.acct')", ac);
-  const docs = l6Arr(req.docs); if (docs.length) IN("json_extract(l.data,'$.doc')", docs);
-  const wts = l6Arr(req.wts).concat(l6Arr(req.wt)).map(Number).filter(Boolean); if (wts.length) { const qm = wts.map(() => '?').join(','); W.push(`(CAST(json_extract(l.data,'$.wtid') AS INTEGER) IN (${qm}) OR EXISTS (SELECT 1 FROM json_each(l.data,'$.parts') pp WHERE CAST(json_extract(pp.value,'$.wtid') AS INTEGER) IN (${qm})))`); B.push(...wts, ...wts); }
-  const cols = l6Arr(req.colors); if (cols.length) IN("json_extract(l.data,'$.shade')", cols);
+  const q = normalizeLabQuery(req.q); if (q) { if (/^\d+$/.test(q)) { W.push('(l.no=? OR l.name LIKE ?)'); B.push(Number(q), '%' + q + '%'); } else { W.push("(l.name LIKE ? OR json_extract(l.data,'$.doc') LIKE ? OR json_extract(l.data,'$.clinic') LIKE ?)"); B.push('%' + q + '%', '%' + q + '%', '%' + q + '%'); } }
+  const ac = toShortTextList(req.accts).concat(toShortTextList(req.acct)); if (ac.length) IN("json_extract(l.data,'$.acct')", ac);
+  const docs = toShortTextList(req.docs); if (docs.length) IN("json_extract(l.data,'$.doc')", docs);
+  const wts = toShortTextList(req.wts).concat(toShortTextList(req.wt)).map(Number).filter(Boolean); if (wts.length) { const qm = wts.map(() => '?').join(','); W.push(`(CAST(json_extract(l.data,'$.wtid') AS INTEGER) IN (${qm}) OR EXISTS (SELECT 1 FROM json_each(l.data,'$.parts') pp WHERE CAST(json_extract(pp.value,'$.wtid') AS INTEGER) IN (${qm})))`); B.push(...wts, ...wts); }
+  const cols = toShortTextList(req.colors); if (cols.length) IN("json_extract(l.data,'$.shade')", cols);
   if (Number(req.dept)) { const dp = (await loadLabDefinitions(db)).depts.find(x => x.id === Number(req.dept)); W.push("l.st='making' AND (EXISTS (SELECT 1 FROM lab_step s WHERE s.lab=l.id AND s.dept=? AND s.st='acc') OR json_extract(l.data,'$.cur.d') LIKE ?)"); B.push(Number(req.dept), '%' + (dp ? dp.name : '#') + '%'); }
-  const stf = l6Arr(req.staff); if (stf.length) { const qm = stf.map(() => '?').join(','); W.push(`EXISTS (SELECT 1 FROM lab_step s WHERE s.lab=l.id AND (s.acc_by IN (${qm}) OR s.done_by IN (${qm})))`); B.push(...stf, ...stf); }
+  const stf = toShortTextList(req.staff); if (stf.length) { const qm = stf.map(() => '?').join(','); W.push(`EXISTS (SELECT 1 FROM lab_step s WHERE s.lab=l.id AND (s.acc_by IN (${qm}) OR s.done_by IN (${qm})))`); B.push(...stf, ...stf); }
   if (req.name) { W.push('l.name LIKE ?'); B.push('%' + tcut(req.name, 60) + '%'); }
-  if (l6Q(req.no)) { W.push('l.no=?'); B.push(Number(l6Q(req.no)) || -1); }
-  if (l6Q(req.box)) { W.push("CAST(json_extract(l.data,'$.box') AS TEXT)=?"); B.push(String(Number(l6Q(req.box)) || l6Q(req.box))); }
-  if (l6Q(req.file)) { W.push("json_extract(l.data,'$.file') LIKE ?"); B.push('%' + l6Q(req.file) + '%'); }
+  if (normalizeLabQuery(req.no)) { W.push('l.no=?'); B.push(Number(normalizeLabQuery(req.no)) || -1); }
+  if (normalizeLabQuery(req.box)) { W.push("CAST(json_extract(l.data,'$.box') AS TEXT)=?"); B.push(String(Number(normalizeLabQuery(req.box)) || normalizeLabQuery(req.box))); }
+  if (normalizeLabQuery(req.file)) { W.push("json_extract(l.data,'$.file') LIKE ?"); B.push('%' + normalizeLabQuery(req.file) + '%'); }
   if (L6_STAT[req.stat]) W.push(L6_STAT[req.stat]); else if (req.st && LAB_ST.includes(req.st)) { W.push('l.st=?'); B.push(req.st); }
   const dcol = req.dm === 'end' ? "COALESCE(json_extract(l.data,'$.readyAt'), CASE WHEN l.st IN ('ready','done') THEN l.upd END)" : 'l.created';
   if (isDay(req.from)) { W.push(dcol + '>=?'); B.push(req.from + 'T00:00:00'); } if (isDay(req.to)) { W.push(dcol + '<?'); B.push(addDaysTo(req.to, 1) + 'T00:00:00'); }
@@ -67,6 +67,6 @@ async function listLabOrdersFiltered(db, req) {
   /* pk3: the notes addressed to the lab on the order cards */
   try { if (r && r.ok && Array.isArray(r.items) && r.items.length) await attachLabNotes(db, r.items); } catch (e) { console.error('pk3 l6List', e && e.message); }
   /* m23: paused prosthesis → flag on the open orders */
-  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) { const S = await m23Paused(db); r.items.forEach(x => m23Mark(S, x)); } } catch (e) { console.error('m23 l6List', e && e.message); }
+  try { if (r && r.ok && Array.isArray(r.items) && r.items.length) { const S = await loadPausedProsthesisMap(db); r.items.forEach(x => markPausedLabOrder(S, x)); } } catch (e) { console.error('m23 l6List', e && e.message); }
   return r;
 }

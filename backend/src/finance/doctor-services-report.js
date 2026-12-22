@@ -7,8 +7,8 @@ const M35_MAPK = 'm35:map';
 const M35_KEYS = Object.keys(M1_ARC).concat(Object.keys(M1_ARC_NM));
 async function loadDoctorServiceMap(db) { const m = parse(await kvGet(db, M35_MAPK), {}) || {}; const out = {}; for (const k of M35_KEYS) out[k] = typeof m[k] === 'string' && m[k] ? m[k] : (M1_ARC[k] || M1_ARC_NM[k]); return out; }
 function doctorReportLineServices(l, MAP) { if (M1_ARC[l.k] || M1_ARC_NM[l.k]) { const n = Math.max(1, Number(l.n) || (Array.isArray(l.teeth) ? l.teeth.length : 0) || 1); return MAP[l.k] ? [[MAP[l.k], n]] : []; } return archiveLineServices(l); }
-const m35N = v => { const n = Number(String(v == null ? '' : v).replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
-const m35V = (p, base) => { if (!p || p.v === '' || p.v == null) return 0; const v = m35N(fxNum(String(p.v))); return p.m === 'p' ? Math.round(base * Math.min(100, v) / 100) : Math.round(v); };
+const parseDecimalOrZero = v => { const n = Number(String(v == null ? '' : v).replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
+const calcPercentOrFixedShare = (p, base) => { if (!p || p.v === '' || p.v == null) return 0; const v = parseDecimalOrZero(normalizeDigitsAndTrim(String(p.v))); return p.m === 'p' ? Math.round(base * Math.min(100, v) / 100) : Math.round(v); };
 /* spread an amount over parts by weight, exact to the toman */
 function splitAmountByWeight(total, w) { const s = w.reduce((a, x) => a + x, 0); if (!total || !s) return w.map(() => 0); let left = total; return w.map((x, i) => { if (i === w.length - 1) return left; const v = Math.round(total * x / s); left -= v; return v; }); }
 async function buildDoctorServiceRows(db, from, to) {
@@ -22,13 +22,13 @@ async function buildDoctorServiceRows(db, from, to) {
   for (const o of ar.results) { const d = parse(o.data, {}) || {}, a2 = d.arc || {}; if (!a2.v6 || !Array.isArray(a2.lines)) continue; const h = d.h || {};
     const all = a2.lines.filter(l => l && l.k !== 'ifail' && !(M2_AX[l.k] && a2.only === 'i'));
     const amtOf = l => Math.max(0, Number(l.amt) || 0), cost = all.reduce((a, l) => a + amtOf(l), 0);
-    const anyDs = all.some(l => l.ds && ['c', 'd', 't'].some(k => m35V(l.ds[k], amtOf(l))));
+    const anyDs = all.some(l => l.ds && ['c', 'd', 't'].some(k => calcPercentOrFixedShare(l.ds[k], amtOf(l))));
     /* file-wide: «تخفیف کلی سهم کلینیک» (gd) on what is left; old files: disc.c / disc.d of the whole file */
-    const lineD = all.map(l => { const b = amtOf(l), ds = l.ds || {}; const D = Math.min(b, m35V(ds.d, b)); let T = m35V(ds.t, b), C; if (T) { T = Math.min(b, T); C = 0; } else { C = Math.min(b - D, m35V(ds.c, b)); }
+    const lineD = all.map(l => { const b = amtOf(l), ds = l.ds || {}; const D = Math.min(b, calcPercentOrFixedShare(ds.d, b)); let T = calcPercentOrFixedShare(ds.t, b), C; if (T) { T = Math.min(b, T); C = 0; } else { C = Math.min(b - D, calcPercentOrFixedShare(ds.c, b)); }
       /* the owner's split: «کل» counts half for the doctor; when «کل» and «سهم پزشک» are both typed, «کل» already holds the doctor part */
       const tOnly = T ? Math.max(0, T - D) : 0; return { b, c: C, d: D, t: tOnly, net: b - (T ? T : C + D) }; });
-    if (!anyDs && a2.disc) { const dc = m35V(a2.disc.c, cost), dd = m35V(a2.disc.d, cost); const sc = splitAmountByWeight(Math.min(cost, dc), all.map(amtOf)); sc.forEach((v, i) => { lineD[i].c += v; lineD[i].net -= v; }); lineD.__dd = dd; }
-    const gdAmt = a2.gd ? m35V(a2.gd, lineD.reduce((a, x) => a + x.net, 0)) : 0;
+    if (!anyDs && a2.disc) { const dc = calcPercentOrFixedShare(a2.disc.c, cost), dd = calcPercentOrFixedShare(a2.disc.d, cost); const sc = splitAmountByWeight(Math.min(cost, dc), all.map(amtOf)); sc.forEach((v, i) => { lineD[i].c += v; lineD[i].net -= v; }); lineD.__dd = dd; }
+    const gdAmt = a2.gd ? calcPercentOrFixedShare(a2.gd, lineD.reduce((a, x) => a + x.net, 0)) : 0;
     if (gdAmt) { const sg = splitAmountByWeight(Math.min(gdAmt, lineD.reduce((a, x) => a + x.net, 0)), lineD.map(x => x.net)); sg.forEach((v, i) => { lineD[i].c += v; lineD[i].net -= v; }); }
     const fileRows = [];
     all.forEach((l, li) => { if (!isDay(l.day) || l.day < from || l.day > to) return; const SV = doctorReportLineServices(l, MAP); if (!SV.length) { const kk = l.k + (l.ty ? ':' + l.ty : ''); skip[kk] = (skip[kk] || 0) + 1; return; }
@@ -45,7 +45,7 @@ async function buildDoctorServiceRows(db, from, to) {
   }
   /* (b) visit bills */
   const plans = {}; for (const v of iv.results) { if (v.plan && !plans[v.plan]) plans[v.plan] = 1; }
-  const gdOf = {}; for (const id of Object.keys(plans)) { try { const o = await getRow(db, id); if (o) { const g = pk1Gd(parse(o.data, {}) || {}); if (g) gdOf[id] = g.w; } } catch (e) { } }
+  const gdOf = {}; for (const id of Object.keys(plans)) { try { const o = await getRow(db, id); if (o) { const g = getGlobalDiscount(parse(o.data, {}) || {}); if (g) gdOf[id] = g.w; } } catch (e) { } }
   for (const v of iv.results) { const L = (parse(v.lines, []) || []).filter(l => l && Number(l.qty) > 0); if (!L.length) continue;
     const tot = (typeof PK1_TAG !== 'undefined' && v.by === 'خودکار' && String(v.note || '').includes(PK1_TAG) && gdOf[v.plan] === 't');
     const discC = Number(v.discC) || 0, discD = Number(v.discD) || 0;

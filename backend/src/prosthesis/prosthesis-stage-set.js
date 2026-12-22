@@ -3,7 +3,7 @@
 async function prosSet(db, req) {
   let r;
   /* pl11 (owner, 2026-11-05): a patient «فقط ایمپلنت» → skipped (the lab follow-up below still runs) */
-  try { const o = await getRow(db, String((req && req.id) || '')); if (o && pl11IO(o)) r = { ok: true, skipped: 'iOnly' }; } catch (e) { }
+  try { const o = await getRow(db, String((req && req.id) || '')); if (o && isImplantOnlyPatient(o)) r = { ok: true, skipped: 'iOnly' }; } catch (e) { }
   if (!r) {
     /* no prosthesis case for a patient without surgery (prosthesis-only and paper files excepted) */
     if (!req._auto) { const o = await getRow(db, req.id); if (o && !o.pros && !canStartProsthesis(o)) return { ok: false, error: F7C_NOSURG }; }
@@ -20,9 +20,9 @@ async function saveProsthesisStage(db, req) {
   const o = await getRow(db, req.id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   const st = PROS_ST.includes(req.stage) && !['fail', 'pause'].includes(req.stage) ? req.stage : '';
   if (!st) return { ok: false, error: 'مرحله نامعتبر است.' };
-  const pr = parse(o.pros, null) || { log: [], type: detectProsthesisType(o) }; pr.log = pr.log || []; pr.type = pr2Type(pr);
+  const pr = parse(o.pros, null) || { log: [], type: detectProsthesisType(o) }; pr.log = pr.log || []; pr.type = getProsthesisType(pr);
   if (pr.stage === 'pause' || pr.stage === 'fail') return { ok: false, error: pr.stage === 'pause' ? 'درمان پروتز متوقف است؛ اول «ادامه‌ی درمان» را بزنید.' : 'شکست ایمپلنت ثبت شده؛ مراحل بعد از کاشت دوباره شروع می‌شود.' };
-  if (!pr2Path(pr.type).includes(st)) return { ok: false, error: 'این مرحله در مسیر «' + PR2_TL[pr.type] + '» نیست.' };
+  if (!getProsthesisPath(pr.type).includes(st)) return { ok: false, error: 'این مرحله در مسیر «' + PR2_TL[pr.type] + '» نیست.' };
   if (pr.stage === st && !req.note && !req.rep) return { ok: true, pros: pr };
   if (pr.stage !== st) { delete pr.wait; if (st !== 'lab') delete pr.after; }
   if (st === 'done' && pr.repair) { pr.repairs = (pr.repairs || []).concat([Object.assign({}, pr.repair, { end: nowIso(), res: 'lab' })]).slice(-10); delete pr.repair; }

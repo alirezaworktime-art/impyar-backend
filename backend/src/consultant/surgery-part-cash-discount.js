@@ -2,7 +2,7 @@
    Action m52SurgDisc {id, op: info|on|off} (reception, consultant): «on» takes pct% (the plan's own discount percent, else 5) of the surgery part off the
    patient's account (surg.waived, like «رایگان»), remembered in surg.m52d so that «off» gives it back. The plan, its total and the prosthesis part
    are not changed. Refused before surgery, when the plan has its own cash discount, or when a cheque of the surgery part is registered. ---------- */
-const m52Rnd = v => v >= 1e6 ? Math.round(v / 1e6) * 1e6 : Math.round(v);
+const roundToMillion = v => v >= 1e6 ? Math.round(v / 1e6) * 1e6 : Math.round(v);
 const M52_NOTE = /( · )?تخفیف [\d.]+٪ پرداخت نقدی پارت جراحی/;
 async function handleSurgeryPartDiscount(db, req, role) {
   if (!['staff', 'consultant'].includes(role)) return { ok: false, error: 'این کار با منشی یا مشاور است.' };
@@ -14,7 +14,7 @@ async function handleSurgeryPartDiscount(db, req, role) {
   else if (!sg || !(sg.sessions || []).length) why = 'این تخفیف برای بعد از روز جراحی است.';
   else if (pay.m50o || String(pay.mode) === 'cash' || (N(pay.cs) >= 100 && N(pay.cp) >= 100)) why = 'طرح این بیمار خودش تخفیف پرداخت نقدی دارد.';
   const pt = d.parts && typeof d.parts === 'object' ? d.parts : null, T = Math.max(0, Number(o.total) || 0), s0 = pt ? Math.max(0, Number(pt.S) || 0) : 0, p0 = pt ? Math.max(0, Number(pt.P) || 0) : 0;
-  const S = s0 + p0 > 0 && T ? Math.round(s0 * T / (s0 + p0)) : s0, pv = N(pay.disc), pct = pv > 0 && pv <= 100 ? pv : 5, amt = m52Rnd(S * pct / 100);
+  const S = s0 + p0 > 0 && T ? Math.round(s0 * T / (s0 + p0)) : s0, pv = N(pay.disc), pct = pv > 0 && pv <= 100 ? pv : 5, amt = roundToMillion(S * pct / 100);
   if (!why && !(amt > 0)) why = 'پارت جراحی این طرح مبلغی ندارد.';
   if (op === 'info') return { ok: true, on: cur ? 1 : 0, amt: cur ? Number(cur.amt) || 0 : amt, pct: cur ? Number(cur.pct) || pct : pct, S, can: why ? 0 : 1, why };
   if (op !== 'on' && op !== 'off') return { ok: false, error: 'درخواست درست نیست.' };

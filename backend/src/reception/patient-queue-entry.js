@@ -35,7 +35,7 @@ async function queueUpdate(db, id, p) {
 async function queueReopen(db, id, p) {
   /* fix7e: «ارسال به پزشک» keeps «فقط پروتز» for a patient whose prosthesis case started without surgery here (the reception form does not re-tick it) */
   try { const o = await getRow(db, tcut(id, 60));
-    if (o && fx7aPOnly(o) && !(p && p.pOnly)) { const sg = parse(o.surg, null) || {}; const pr = parse(o.pros, null);
+    if (o && isProsthesisOnlyPatient(o) && !(p && p.pOnly)) { const sg = parse(o.surg, null) || {}; const pr = parse(o.pros, null);
       if (pr && pr.stage && !(sg.sessions || []).some(s => Object.keys(s.imp || {}).length)) p = Object.assign({}, p || {}, { pOnly: 1 }); } } catch (e) { console.error('fix7e reopen', e && e.message); }
   p = cleanPatient(p);
   { const e = patErr(p); if (e) return { ok: false, error: e }; }

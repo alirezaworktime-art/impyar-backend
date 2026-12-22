@@ -1,7 +1,7 @@
 /* ---------- pa6: an undecided patient who accepts later goes back to the consultant (sign + pay) when the plan was never confirmed ---------- */
 async function undecidedSet(db, req) {
   if (req && req.to === 'back') { const o = await getRow(db, req.id); const l = o ? (parse(o.lost, {}) || {}) : {};
-    if (o && o.queue === 'undecided' && l.left && !fx7aConf(o)) { /* fix7a R4: left before the plan was finished → back to the plan doctor (or the consultant if the plan was already made) */
+    if (o && o.queue === 'undecided' && l.left && !isPlanConfirmed(o)) { /* fix7a R4: left before the plan was finished → back to the plan doctor (or the consultant if the plan was already made) */
       const to = ['waiting', 'reviewing'].includes(l.left) ? 'waiting' : 'consult', now = nowIso();
       delete l.left; l.back = now;
       await db.batch([db.prepare(`UPDATE plans SET queue=?, ${to === 'waiting' ? 'queuedAt' : 'consultAt'}=?, lost=? WHERE id=? AND queue='undecided'`).bind(to, now, JSON.stringify(l), o.id), closeTasks(db, o.id, ['fol1', 'fol4', 'fol3'], 'بیمار برگشت'), bump(db)]);

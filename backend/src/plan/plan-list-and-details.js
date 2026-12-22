@@ -31,7 +31,7 @@ async function readPlanDetails(db, id) {
     db.prepare('SELECT * FROM appts WHERE plan=? ORDER BY day, time').bind(o.id)]);
   const fl = await db.prepare('SELECT id, kind, name, mime, size, thumb, note, at, by FROM files WHERE plan=? AND del=0 ORDER BY at').bind(o.id).all();
   const rf = await db.prepare('SELECT * FROM refunds WHERE plan=? ORDER BY at').bind(o.id).all();
-  await initPatientNotesTable(db); const fxn = await fxNotes(db, o.id), fxs = currentNoteStage(o, t.results); /* fx1 */
+  await initPatientNotesTable(db); const fxn = await listPatientNotes(db, o.id), fxs = currentNoteStage(o, t.results); /* fx1 */
   return { ok: true, id: o.id, notes: fxn, ntStage: fxs, refunds: rf.results, data: parse(o.data, {}), status: o.status, jalali: o.jalali, emailStatus: o.emailStatus, emailError: o.emailError, pdfName: o.fileName, edits: Number(o.edits) || 0,
     surg: parse(o.surg, null), surgN: Number(o.surgN) || 0, settle: o.settle || '', queue: o.queue || '', photo: o.photo || '',
     createdAt: o.createdAt || '', updatedAt: o.updatedAt || '', queuedAt: o.queuedAt || '', surgAt: o.surgAt || '', doneAt: o.doneAt || '', total: Number(o.total) || 0, files: fl.results, tasks: t.results,

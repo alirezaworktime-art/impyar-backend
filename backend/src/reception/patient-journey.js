@@ -2,8 +2,8 @@
    Actions fx7aLeft / fx7aBack / fx7aName, the claim of an online form, and the rules that the booking, undecided, queue and payment-gate functions use. ---- */
 const FX7A_BK = ['surg', 'tooth', 'soft'];
 const FX7A_CART = ['waiting', 'reviewing', 'consult', 'consulting'];
-const fx7aConf = o => !!o && (o.status === 'confirmed' || o.status === 'modified');
-const fx7aPOnly = o => { try { return !!((parse(o.data, {}) || {}).h || {}).pOnly; } catch (e) { return false; } };
+const isPlanConfirmed = o => !!o && (o.status === 'confirmed' || o.status === 'modified');
+const isProsthesisOnlyPatient = o => { try { return !!((parse(o.data, {}) || {}).h || {}).pOnly; } catch (e) { return false; } };
 /* R5: a surgery booking only makes sense for a confirmed, active patient */
 function surgeryBookingBlockReason(o) {
   if (!o) return 'gone';
@@ -11,8 +11,8 @@ function surgeryBookingBlockReason(o) {
   if (q === 'lost') return 'lost';
   if (q === 'undecided') return 'undecided';
   if (q === 'surgery' || q === 'surgdone') return 'surgery';
-  if (!fx7aConf(o)) return 'unconfirmed';
-  if (fx7aPOnly(o)) return 'ponly';
+  if (!isPlanConfirmed(o)) return 'unconfirmed';
+  if (isProsthesisOnlyPatient(o)) return 'ponly';
   return '';
 }
 const FX7A_WHY = { lost: 'این بیمار انصراف داده است (بایگانی).', undecided: 'این بیمار هنوز تصمیم نگرفته است (پیگیری مردد).', unconfirmed: 'طرح درمان این بیمار هنوز تأیید نشده است.', ponly: 'این بیمار «فقط پروتز» است و جراحی ندارد.', surgery: 'این بیمار همین حالا در جراحی است یا جراحی‌اش انجام شده است.' };
@@ -34,7 +34,7 @@ async function closeMissedTodaySurgeries(db) {
     const o = await getRow(db, a.plan); if (!o) continue;
     const q = o.queue || '';
     if (q === 'surgery' || q === 'surgdone' || q === 'surgpart') { await db.prepare(`UPDATE appts SET st='done' WHERE id=? AND st='set'`).bind(a.id).run(); continue; }
-    const ok = (q === '' || q === 'done') && fx7aConf(o) && !fx7aPOnly(o);
+    const ok = (q === '' || q === 'done') && isPlanConfirmed(o) && !isProsthesisOnlyPatient(o);
     const ops = [db.prepare(`UPDATE appts SET st=? WHERE id=? AND st='set'`).bind(ok ? 'noshow' : 'cancel', a.id)];
     if (ok && !(await db.prepare(`SELECT id FROM tasks WHERE plan=? AND kind='book' AND done=0`).bind(o.id).first())) ops.push(taskIns(db, o, 'book', td, 'tnd', a.phone || undefined));
     ops.push(bump(db)); await db.batch(ops);

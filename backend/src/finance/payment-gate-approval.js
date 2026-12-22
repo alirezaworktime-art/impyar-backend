@@ -8,7 +8,7 @@ async function checkPaymentGate(db, req, role) {
       if (o) { const d = parse(o.data, {}) || {};
         if (d.pay && d.pay.blater && d.brand === 'ref') return { ok: false, error: 'برند ایمپلنت بیمار هنوز انتخاب نشده؛ از «تعیین تکلیف مالی» برند را بپرسید و ثبت کنید.' };
         const short = await paymentShortageForStep(db, o, 'surg');
-        if (short > 0) { const k = 'fx4ok:' + o.id + ':surg'; if (!(await kvGet(db, k))) return { ok: false, error: 'تسویه‌ی مالی بیمار انجام نشده (' + ux2N(short) + ' تومان مانده)؛ اول از «تعیین تکلیف مالی» نقد و چک‌ها را طبق طرح ثبت کنید. استثنا فقط با اجازه‌ی مشاور یا مدیر.' }; if (tcut(req.payAck, 300).length < 3) req.payAck = 'با اجازه‌ی مشاور / مدیر'; } } } } catch (e) { console.error('pl10 gate', e && e.message); }
+        if (short > 0) { const k = 'fx4ok:' + o.id + ':surg'; if (!(await kvGet(db, k))) return { ok: false, error: 'تسویه‌ی مالی بیمار انجام نشده (' + formatPersianNumber(short) + ' تومان مانده)؛ اول از «تعیین تکلیف مالی» نقد و چک‌ها را طبق طرح ثبت کنید. استثنا فقط با اجازه‌ی مشاور یا مدیر.' }; if (tcut(req.payAck, 300).length < 3) req.payAck = 'با اجازه‌ی مشاور / مدیر'; } } } } catch (e) { console.error('pl10 gate', e && e.message); }
   /* fix7c R7: delivery when no lab order was ever placed asks first («F7NOLAB|…»; «noLabAck» continues) */
   if (!req.noLabAck) { try { const ask = await askDeliveryWithoutLabOrder(db, req); if (ask) return ask; } catch (e) { console.error('fix7c nolab', e && e.message); } }
   /* fix7b A5 / W1: while the gate runs, logPaymentGateAck only queues the ack (written by handle after the step succeeded) */
@@ -38,7 +38,7 @@ async function logPaymentGateAck(db, o, step, short, why, req, role) {
   if (req && req._fx7defer) { (req._fx7acks = req._fx7acks || []).push([o, step, short, why, role]); return; }
   const who = (req._user && req._user.name) || tcut(req.by, 60) || '';
   const ops = [db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, nowIso(), tcut(who, 60), role, 'fxAck', 'fin', 'ادامه بدون پرداخت کامل · ' + FX3_SL[step], tcut('مانده ' + short + ' تومان — دلیل: ' + why, 500))];
-  if (!(await db.prepare("SELECT id FROM tasks WHERE plan=? AND kind='collect' AND done=0").bind(o.id).first())) ops.push(taskIns(db, o, 'collect', tehranDay(), tcut(FX3_SL[step] + ' با ' + ux2N(short) + ' تومان مانده — ' + why, 300)));
+  if (!(await db.prepare("SELECT id FROM tasks WHERE plan=? AND kind='collect' AND done=0").bind(o.id).first())) ops.push(taskIns(db, o, 'collect', tehranDay(), tcut(FX3_SL[step] + ' با ' + formatPersianNumber(short) + ' تومان مانده — ' + why, 300)));
   ops.push(bump(db)); await db.batch(ops);
 }
 /* reception / consultant / manager allows the doctor or the surgery room to go on although the payment is short */

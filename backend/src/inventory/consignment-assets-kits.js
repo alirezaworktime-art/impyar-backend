@@ -15,8 +15,8 @@ async function initConsignmentAssetTables(db) {
 const INV3_READ = { list: 1, consign: 1, assets: 1, assetLog: 1, kits: 1, kitlog: 1, gen: 1, chart: 1, loans: 1 };
 const I3_ASSET_ST = { ok: 'سالم / در حال استفاده', repair: 'در تعمیر', broken: 'خراب', retired: 'از رده خارج', sold: 'فروخته شده' };
 const I3_CLS = { g: 'عمومی', s: 'تخصصی' };
-const i3Day = d => isDay(d) ? d : tehranDay();
-const i3Int = v => { const n = parseInt(toEnD(v), 10); return Number.isFinite(n) ? n : 0; };
+const getDayOrToday = d => isDay(d) ? d : tehranDay();
+const parseIntOrZero = v => { const n = parseInt(toEnD(v), 10); return Number.isFinite(n) ? n : 0; };
 async function handleConsignmentAssetsKits(db, req, role) {
   await initStockTables(db); await initConsignmentAssetTables(db);
   const op = String(req.op || 'list'), write = role === 'inventory';
@@ -27,18 +27,18 @@ async function handleConsignmentAssetsKits(db, req, role) {
     /* ---- consignment (کالای امانی تأمین‌کننده) ---- */
     case 'cin': { // consignment receipt: stock in, owned by the supplier until used (no purchase value)
       const it = await item(req.item); if (!it) return { ok: false, error: 'قلم پیدا نشد.' };
-      const n = i3Int(req.n); if (n <= 0 || n > 100000) return { ok: false, error: 'تعداد را درست وارد کنید.' };
+      const n = parseIntOrZero(req.n); if (n <= 0 || n > 100000) return { ok: false, error: 'تعداد را درست وارد کنید.' };
       const sup = req.sup ? await getStockSupplier(db, req.sup) : null; if (!sup) return { ok: false, error: 'تأمین‌کننده‌ی امانی را انتخاب کنید.' };
-      const price = i3Int(req.price), day = i3Day(req.day), id = uuid();
+      const price = parseIntOrZero(req.price), day = getDayOrToday(req.day), id = uuid();
       await db.batch([db.prepare(`INSERT INTO inv_moves (id,item,delta,qty,type,at,by,note,ref,refName,sup,inv,price,cost,val,day,consign) SELECT ?, id, ?, COALESCE(qty,0)+?, 'in', ?, ?, ?, '', '', ?, ?, ?, 0, 0, ?, 1 FROM inv_items WHERE id=?`).bind(id, n, n, now, by, 'امانی · ' + (tcut(req.note, 200) || ''), sup.id, tcut(req.inv, 40) || null, price || null, day, it.id),
         db.prepare('UPDATE inv_items SET qty=COALESCE(qty,0)+?, cq=COALESCE(cq,0)+?, csup=?, upd=?, act=1 WHERE id=?').bind(n, n, sup.id, now, it.id), invBump(db)]);
       return { ok: true, id };
     }
     case 'cset': { // settle used consigned units with the supplier (the purchase invoice itself is recorded by accounting)
       const it = await item(req.item); if (!it) return { ok: false, error: 'قلم پیدا نشد.' };
-      const n = i3Int(req.n); if (n <= 0) return { ok: false, error: 'تعداد را درست وارد کنید.' };
+      const n = parseIntOrZero(req.n); if (n <= 0) return { ok: false, error: 'تعداد را درست وارد کنید.' };
       const sup = req.sup ? await getStockSupplier(db, req.sup) : (it.csup ? await getStockSupplier(db, it.csup) : null); if (!sup) return { ok: false, error: 'تأمین‌کننده را انتخاب کنید.' };
-      await db.prepare('INSERT INTO inv_cset (id,item,sup,n,price,day,note,by,at) VALUES (?,?,?,?,?,?,?,?,?)').bind(uuid(), it.id, sup.id, n, i3Int(req.price) || null, i3Day(req.day), tcut(req.note, 200), by, now).run();
+      await db.prepare('INSERT INTO inv_cset (id,item,sup,n,price,day,note,by,at) VALUES (?,?,?,?,?,?,?,?,?)').bind(uuid(), it.id, sup.id, n, parseIntOrZero(req.price) || null, getDayOrToday(req.day), tcut(req.note, 200), by, now).run();
       return { ok: true };
     }
     case 'consign': {
@@ -57,17 +57,17 @@ async function handleConsignmentAssetsKits(db, req, role) {
     /* ---- loans to others (امانت به پزشک / کلینیک دیگر) ---- */
     case 'loan': {
       const it = await item(req.item); if (!it) return { ok: false, error: 'قلم پیدا نشد.' };
-      const n = i3Int(req.n); if (n <= 0) return { ok: false, error: 'تعداد را درست وارد کنید.' }; if (n > (Number(it.qty) || 0)) return { ok: false, error: 'بیش از موجودی است.' };
+      const n = parseIntOrZero(req.n); if (n <= 0) return { ok: false, error: 'تعداد را درست وارد کنید.' }; if (n > (Number(it.qty) || 0)) return { ok: false, error: 'بیش از موجودی است.' };
       const who = tcut(req.who, 120); if (!who) return { ok: false, error: 'گیرنده‌ی امانت را بنویسید.' };
       const id = uuid();
-      await db.batch([...invMoveOps(db, it.id, -n, 'out', by, 'امانت به ' + who + (req.note ? ' · ' + tcut(req.note, 200) : ''), 'loan:' + id, who, {}), db.prepare('INSERT INTO inv_loan (id,item,n,ret,who,day,note,by,at,st) VALUES (?,?,?,0,?,?,?,?,?,?)').bind(id, it.id, n, who, i3Day(req.day), tcut(req.note, 200), by, now, 'open'), invBump(db)]);
+      await db.batch([...invMoveOps(db, it.id, -n, 'out', by, 'امانت به ' + who + (req.note ? ' · ' + tcut(req.note, 200) : ''), 'loan:' + id, who, {}), db.prepare('INSERT INTO inv_loan (id,item,n,ret,who,day,note,by,at,st) VALUES (?,?,?,0,?,?,?,?,?,?)').bind(id, it.id, n, who, getDayOrToday(req.day), tcut(req.note, 200), by, now, 'open'), invBump(db)]);
       return { ok: true, id };
     }
     case 'loanret': {
       const l = await db.prepare('SELECT * FROM inv_loan WHERE id=?').bind(String(req.id || '')).first(); if (!l) return { ok: false, error: 'امانت پیدا نشد.' };
-      const n = i3Int(req.n) || (l.n - l.ret); if (n <= 0 || n > l.n - l.ret) return { ok: false, error: 'تعداد برگشتی درست نیست.' };
+      const n = parseIntOrZero(req.n) || (l.n - l.ret); if (n <= 0 || n > l.n - l.ret) return { ok: false, error: 'تعداد برگشتی درست نیست.' };
       const ret = l.ret + n, st = ret >= l.n ? 'closed' : 'open', id = uuid();
-      await db.batch([db.prepare(`INSERT INTO inv_moves (id,item,delta,qty,type,at,by,note,ref,refName,price,cost,val,day) SELECT ?, id, ?, COALESCE(qty,0)+?, 'in', ?, ?, ?, ?, ?, NULL, avg, CAST(ROUND(?*COALESCE(avg,0)) AS INTEGER), ? FROM inv_items WHERE id=?`).bind(id, n, n, now, by, 'برگشت امانت از ' + l.who, 'loan:' + l.id, l.who, n, i3Day(req.day), l.item),
+      await db.batch([db.prepare(`INSERT INTO inv_moves (id,item,delta,qty,type,at,by,note,ref,refName,price,cost,val,day) SELECT ?, id, ?, COALESCE(qty,0)+?, 'in', ?, ?, ?, ?, ?, NULL, avg, CAST(ROUND(?*COALESCE(avg,0)) AS INTEGER), ? FROM inv_items WHERE id=?`).bind(id, n, n, now, by, 'برگشت امانت از ' + l.who, 'loan:' + l.id, l.who, n, getDayOrToday(req.day), l.item),
         db.prepare('UPDATE inv_items SET qty=COALESCE(qty,0)+?, val=COALESCE(val,0)+COALESCE((SELECT val FROM inv_moves WHERE id=?),0), upd=? WHERE id=?').bind(n, id, now, l.item),
         db.prepare('UPDATE inv_loan SET ret=?, st=? WHERE id=?').bind(ret, st, l.id), invBump(db)]);
       return { ok: true, st };
@@ -82,9 +82,9 @@ async function handleConsignmentAssetsKits(db, req, role) {
       const x = req.a || {}, cls = x.cls === 'g' ? 'g' : 's', name = tcut(x.name, 120); if (!name) return { ok: false, error: 'نام دارایی را بنویسید.' };
       let a = x.id ? await db.prepare('SELECT * FROM inv_asset WHERE id=?').bind(String(x.id)).first() : null;
       let no = tcut(x.no, 30);
-      if (!no) { const k = 'inv3:asset:' + cls; let c = i3Int(await kvGet(db, k)); if (!c) { const m = await db.prepare(`SELECT MAX(CAST(substr(no, 3) AS INTEGER)) m FROM inv_asset WHERE cls=? AND no LIKE ?`).bind(cls, (cls === 'g' ? 'ع-' : 'ت-') + '%').first(); c = (m && m.m) || 0; } c++; await kvSet(db, k, String(c)).run(); no = (cls === 'g' ? 'ع-' : 'ت-') + String(c).padStart(4, '0'); }
+      if (!no) { const k = 'inv3:asset:' + cls; let c = parseIntOrZero(await kvGet(db, k)); if (!c) { const m = await db.prepare(`SELECT MAX(CAST(substr(no, 3) AS INTEGER)) m FROM inv_asset WHERE cls=? AND no LIKE ?`).bind(cls, (cls === 'g' ? 'ع-' : 'ت-') + '%').first(); c = (m && m.m) || 0; } c++; await kvSet(db, k, String(c)).run(); no = (cls === 'g' ? 'ع-' : 'ت-') + String(c).padStart(4, '0'); }
       const dup = await db.prepare('SELECT id FROM inv_asset WHERE no=? AND id<>?').bind(no, a ? a.id : '').first(); if (dup) return { ok: false, error: 'این شماره اموال قبلاً ثبت شده.' };
-      const st = I3_ASSET_ST[x.st] ? x.st : (a ? a.st : 'ok'), vals = [no, cls, name, tcut(x.model, 120), tcut(x.serial, 80), tcut(x.loc, 120), isDay(x.buyDay) ? x.buyDay : (a ? a.buyDay : ''), i3Int(x.price), tcut(x.sup, 120), st, tcut(x.note, 1000), now];
+      const st = I3_ASSET_ST[x.st] ? x.st : (a ? a.st : 'ok'), vals = [no, cls, name, tcut(x.model, 120), tcut(x.serial, 80), tcut(x.loc, 120), isDay(x.buyDay) ? x.buyDay : (a ? a.buyDay : ''), parseIntOrZero(x.price), tcut(x.sup, 120), st, tcut(x.note, 1000), now];
       if (a) { await db.prepare('UPDATE inv_asset SET no=?, cls=?, name=?, model=?, serial=?, loc=?, buyDay=?, price=?, sup=?, st=?, note=?, upd=?, act=? WHERE id=?').bind(...vals, x.act === false ? 0 : 1, a.id).run(); if (st !== a.st) await db.prepare('INSERT INTO inv_asset_log (id,asset,kind,day,note,cost,who,by,at) VALUES (?,?,?,?,?,?,?,?,?)').bind(uuid(), a.id, 'status', tehranDay(), 'وضعیت: ' + I3_ASSET_ST[st], 0, '', by, now).run(); return { ok: true, id: a.id, no }; }
       const id = uuid(); await db.prepare('INSERT INTO inv_asset (id,no,cls,name,model,serial,loc,buyDay,price,sup,st,note,upd,at,by,act) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)').bind(id, ...vals, now, by).run();
       return { ok: true, id, no };
@@ -94,7 +94,7 @@ async function handleConsignmentAssetsKits(db, req, role) {
       const a = await db.prepare('SELECT * FROM inv_asset WHERE id=?').bind(String(req.id || '')).first(); if (!a) return { ok: false, error: 'دارایی پیدا نشد.' };
       const kind = ['repair_out', 'repair_in', 'note', 'move'].includes(req.kind) ? req.kind : 'note', note = tcut(req.note, 1000);
       if (kind === 'note' && !note) return { ok: false, error: 'یادداشت را بنویسید.' };
-      const ops = [db.prepare('INSERT INTO inv_asset_log (id,asset,kind,day,note,cost,who,by,at) VALUES (?,?,?,?,?,?,?,?,?)').bind(uuid(), a.id, kind, i3Day(req.day), note, i3Int(req.cost), tcut(req.who, 120), by, now)];
+      const ops = [db.prepare('INSERT INTO inv_asset_log (id,asset,kind,day,note,cost,who,by,at) VALUES (?,?,?,?,?,?,?,?,?)').bind(uuid(), a.id, kind, getDayOrToday(req.day), note, parseIntOrZero(req.cost), tcut(req.who, 120), by, now)];
       if (kind === 'repair_out') ops.push(db.prepare(`UPDATE inv_asset SET st='repair', upd=? WHERE id=?`).bind(now, a.id));
       if (kind === 'repair_in') ops.push(db.prepare(`UPDATE inv_asset SET st='ok', upd=? WHERE id=?`).bind(now, a.id));
       if (kind === 'move' && tcut(req.who, 120)) ops.push(db.prepare('UPDATE inv_asset SET loc=?, upd=? WHERE id=?').bind(tcut(req.who, 120), now, a.id));
@@ -109,7 +109,7 @@ async function handleConsignmentAssetsKits(db, req, role) {
     }
     case 'kitSave': {
       const x = req.k || {}, name = tcut(x.name, 120); if (!name) return { ok: false, error: 'نام کیت را بنویسید.' };
-      const parts = (Array.isArray(x.parts) ? x.parts : []).map(p => ({ name: tcut(p.name, 120), n: Math.max(1, Math.min(999, i3Int(p.n) || 1)) })).filter(p => p.name).slice(0, 60);
+      const parts = (Array.isArray(x.parts) ? x.parts : []).map(p => ({ name: tcut(p.name, 120), n: Math.max(1, Math.min(999, parseIntOrZero(p.n) || 1)) })).filter(p => p.name).slice(0, 60);
       if (!parts.length) return { ok: false, error: 'اجزای کیت را بنویسید.' };
       if (x.id) { await db.prepare('UPDATE inv_kit SET name=?, parts=?, note=?, act=? WHERE id=?').bind(name, JSON.stringify(parts), tcut(x.note, 500), x.act === false ? 0 : 1, String(x.id)).run(); return { ok: true, id: x.id }; }
       const id = uuid(); await db.prepare('INSERT INTO inv_kit (id,name,parts,note,act,at) VALUES (?,?,?,?,1,?)').bind(id, name, JSON.stringify(parts), tcut(x.note, 500), now).run(); return { ok: true, id };
@@ -118,18 +118,18 @@ async function handleConsignmentAssetsKits(db, req, role) {
       const k = await db.prepare('SELECT * FROM inv_kit WHERE id=? AND act=1').bind(String(req.kit || '')).first(); if (!k) return { ok: false, error: 'کیت پیدا نشد.' };
       const asst = tcut(req.asst, 120); if (!asst) return { ok: false, error: 'نام دستیار تحویل‌گیرنده را بنویسید.' };
       const open = await db.prepare(`SELECT id FROM inv_kitlog WHERE kit=? AND kind='out' AND ref=''`).bind(k.id).first(); if (open) return { ok: false, error: 'این کیت هنوز برنگشته؛ اول «برگشت کیت» را ثبت کنید.' };
-      const parts = parse(k.parts, []), chk = {}; parts.forEach(p => chk[p.name] = req.chk && req.chk[p.name] !== undefined ? Math.max(0, Math.min(p.n, i3Int(req.chk[p.name]))) : p.n);
+      const parts = parse(k.parts, []), chk = {}; parts.forEach(p => chk[p.name] = req.chk && req.chk[p.name] !== undefined ? Math.max(0, Math.min(p.n, parseIntOrZero(req.chk[p.name]))) : p.n);
       const missing = {}; parts.forEach(p => { if (chk[p.name] < p.n) missing[p.name] = p.n - chk[p.name]; });
       let pname = tcut(req.pname, 120); const plan = tcut(req.plan, 60); if (plan && !pname) { const o = await getRow(db, plan); if (o) pname = o.name || ''; }
-      const id = uuid(); await db.prepare('INSERT INTO inv_kitlog (id,kit,kind,plan,pname,asst,day,chk,missing,note,by,at,ref) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, k.id, 'out', plan, pname, asst, i3Day(req.day), JSON.stringify(chk), JSON.stringify(missing), tcut(req.note, 300), by, now, '').run();
+      const id = uuid(); await db.prepare('INSERT INTO inv_kitlog (id,kit,kind,plan,pname,asst,day,chk,missing,note,by,at,ref) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, k.id, 'out', plan, pname, asst, getDayOrToday(req.day), JSON.stringify(chk), JSON.stringify(missing), tcut(req.note, 300), by, now, '').run();
       return { ok: true, id, missing };
     }
     case 'kitIn': { // back from the assistant: checklist; short parts are recorded as missing with the responsible assistant
       const o = await db.prepare(`SELECT * FROM inv_kitlog WHERE id=? AND kind='out' AND ref=''`).bind(String(req.id || '')).first(); if (!o) return { ok: false, error: 'تحویل باز پیدا نشد.' };
       const k = await db.prepare('SELECT * FROM inv_kit WHERE id=?').bind(o.kit).first(); const parts = parse(k.parts, []), out = parse(o.chk, {}), chk = {}, missing = {};
-      parts.forEach(p => { const had = out[p.name] === undefined ? p.n : out[p.name]; const got = req.chk && req.chk[p.name] !== undefined ? Math.max(0, Math.min(999, i3Int(req.chk[p.name]))) : had; chk[p.name] = got; if (got < had) missing[p.name] = had - got; });
+      parts.forEach(p => { const had = out[p.name] === undefined ? p.n : out[p.name]; const got = req.chk && req.chk[p.name] !== undefined ? Math.max(0, Math.min(999, parseIntOrZero(req.chk[p.name]))) : had; chk[p.name] = got; if (got < had) missing[p.name] = had - got; });
       const id = uuid();
-      await db.batch([db.prepare('INSERT INTO inv_kitlog (id,kit,kind,plan,pname,asst,day,chk,missing,note,by,at,ref) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, k.id, 'in', o.plan, o.pname, o.asst, i3Day(req.day), JSON.stringify(chk), JSON.stringify(missing), tcut(req.note, 300), by, now, o.id),
+      await db.batch([db.prepare('INSERT INTO inv_kitlog (id,kit,kind,plan,pname,asst,day,chk,missing,note,by,at,ref) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, k.id, 'in', o.plan, o.pname, o.asst, getDayOrToday(req.day), JSON.stringify(chk), JSON.stringify(missing), tcut(req.note, 300), by, now, o.id),
         db.prepare('UPDATE inv_kitlog SET ref=? WHERE id=?').bind(id, o.id)]);
       return { ok: true, id, missing, lost: Object.keys(missing).length };
     }
@@ -138,13 +138,13 @@ async function handleConsignmentAssetsKits(db, req, role) {
     case 'genNew': {
       const name = tcut(req.name, 120); if (!name) return { ok: false, error: 'نام قلم را بنویسید.' };
       const k = 'gen|' + normN(name); const ex = await db.prepare('SELECT id FROM inv_items WHERE k=?').bind(k).first(); if (ex) return { ok: false, error: 'این قلم قبلاً ثبت شده.' };
-      const id = uuid(); await db.batch([db.prepare('INSERT INTO inv_items (id,k,kind,b,sys,d,l,name,unit,min,qty,upd,act) VALUES (?,?,?,?,?,?,?,?,?,?,0,?,1)').bind(id, k, 'gen', '', '', '', '', name, tcut(req.unit, 20) || 'عدد', Math.max(0, Math.min(9999, i3Int(req.min))), now), invBump(db)]);
+      const id = uuid(); await db.batch([db.prepare('INSERT INTO inv_items (id,k,kind,b,sys,d,l,name,unit,min,qty,upd,act) VALUES (?,?,?,?,?,?,?,?,?,?,0,?,1)').bind(id, k, 'gen', '', '', '', '', name, tcut(req.unit, 20) || 'عدد', Math.max(0, Math.min(9999, parseIntOrZero(req.min))), now), invBump(db)]);
       return { ok: true, id };
     }
     case 'gen': { const { results } = await db.prepare(`SELECT * FROM inv_items WHERE kind='gen' AND (act=1 OR qty<>0) ORDER BY name`).all(); return { ok: true, rows: results.map(x => ({ id: x.id, name: x.name, unit: x.unit, min: x.min, qty: x.qty, avg: x.avg, cq: x.cq })) }; }
     /* ---- brand × size chart: stock, used in the period, need ---- */
     case 'chart': {
-      const days = Math.max(7, Math.min(365, i3Int(req.days) || 90)), cover = Math.max(7, Math.min(365, i3Int(req.cover) || 60)), since = addDays(-days);
+      const days = Math.max(7, Math.min(365, parseIntOrZero(req.days) || 90)), cover = Math.max(7, Math.min(365, parseIntOrZero(req.cover) || 60)), since = addDays(-days);
       const [it, us] = await db.batch([db.prepare(`SELECT id, kind, b, sys, d, l, name, qty, min, cq FROM inv_items WHERE kind='fix' AND (act=1 OR qty<>0)`), db.prepare(`SELECT item, -SUM(delta) n FROM inv_moves WHERE type IN ('use','out') AND day>=? GROUP BY item`).bind(since)]);
       const U = {}; us.results.forEach(x => U[x.item] = x.n);
       const rows = it.results.map(x => { const used = U[x.id] || 0, qty = Math.max(0, Number(x.qty) || 0), target = Math.max(Number(x.min) || 0, Math.ceil(used / days * cover)); return { item: x.id, b: [x.b, x.sys].filter(Boolean).join(' '), size: [x.d, x.l].filter(Boolean).join('×'), d: x.d, l: x.l, qty, cq: Number(x.cq) || 0, used, need: Math.max(0, target - qty), min: Number(x.min) || 0 }; });

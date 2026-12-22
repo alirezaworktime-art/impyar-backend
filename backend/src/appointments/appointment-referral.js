@@ -29,4 +29,4 @@ async function apptRef(db, req, role) {
   return { ok: true };
 }
 /* the doctor's cartable: surgery appointments as before; everything else only when the reception referred it */
-const ap1DocSees = x => AP1_SG.includes(x.kind) || !!x.ref;
+const isApptForSurgeryRole = x => AP1_SG.includes(x.kind) || !!x.ref;

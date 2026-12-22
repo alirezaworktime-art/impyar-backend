@@ -1,14 +1,14 @@
 /* ---- ex1: روند — مانده‌ی حساب هنگام «ادامه نمی‌دهد»، دوره‌ی درمان تازه، تعطیلات رسمی، فیکسچر امانی / فیل اولیه (تصمیم‌های مالک ۱۶ آبان ۱۴۰۵) ---- */
-const ex1Ev = (db, o, req, role, kind, title, detail) => db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, nowIso(), tcut((req._user && req._user.name) || req.by || '', 60), role || req._role || req._r5 || '', kind, 'fin', title, tcut(detail, 500));
+const buildDropoutEventInsert = (db, o, req, role, kind, title, detail) => db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), o.id, nowIso(), tcut((req._user && req._user.name) || req.by || '', 60), role || req._role || req._r5 || '', kind, 'fin', title, tcut(detail, 500));
 /* what the patient still owes for work already done (after the step the request is about to take) */
 async function amountOwedForDoneWork(db, o, after) { try { const o2 = after ? after(o) : o; const b = await getPatientBalance(db, o2); return b.treated && b.rest > 0 ? Math.round(b.rest) : 0; } catch (e) { console.error('ex1 owe', e && e.message); return 0; } }
-const ex1Valid = x => x && typeof x === 'object' && (x.mode === 'waive' || x.mode === 'collect');
+const isValidDropoutChoice = x => x && typeof x === 'object' && (x.mode === 'waive' || x.mode === 'collect');
 async function applyDropoutBalance(db, o, req, ctx) {
   const x = req.ex1 || {}, owe = Number(req._ex1owe) || 0; if (!owe) return;
   const o2 = await getRow(db, o.id); if (!o2) return; const note = tcut(x.note, 300);
   if (x.mode === 'waive') { const sg = parse(o2.surg, null) || { sessions: [] }; sg.waived = (Number(sg.waived) || 0) + owe; sg.waiveNote = tcut((sg.waiveNote ? sg.waiveNote + ' · ' : '') + 'بخشش مانده هنگام ' + ctx + ': ' + note, 300);
-    await db.batch([db.prepare('UPDATE plans SET surg=? WHERE id=?').bind(JSON.stringify(sg), o.id), ex1Ev(db, o, req, null, 'ex1Waive', 'مانده‌ی حساب بخشیده شد', owe + ' تومان · ' + ctx + ' — ' + note), bump(db)]); }
-  else { const due = isDay(x.due) ? x.due : tehranDay(); await db.batch([taskIns(db, o2, 'collect', due, tcut('وصول مانده‌ی ' + owe + ' تومان بعد از ' + ctx + (note ? ' — ' + note : ''), 300)), ex1Ev(db, o, req, null, 'ex1Collect', 'مانده‌ی حساب باید وصول شود', owe + ' تومان · پیگیری ' + due + ' · ' + ctx + (note ? ' — ' + note : '')), bump(db)]); }
+    await db.batch([db.prepare('UPDATE plans SET surg=? WHERE id=?').bind(JSON.stringify(sg), o.id), buildDropoutEventInsert(db, o, req, null, 'ex1Waive', 'مانده‌ی حساب بخشیده شد', owe + ' تومان · ' + ctx + ' — ' + note), bump(db)]); }
+  else { const due = isDay(x.due) ? x.due : tehranDay(); await db.batch([taskIns(db, o2, 'collect', due, tcut('وصول مانده‌ی ' + owe + ' تومان بعد از ' + ctx + (note ? ' — ' + note : ''), 300)), buildDropoutEventInsert(db, o, req, null, 'ex1Collect', 'مانده‌ی حساب باید وصول شود', owe + ' تومان · پیگیری ' + due + ' · ' + ctx + (note ? ' — ' + note : '')), bump(db)]); }
 }
 /* h) official holidays (settings.holidays, ISO days): automatic follow-ups move to the next working day, like Fridays */
 async function loadOfficialHolidays(db) { try { const s = parse(await kvGet(db, 'settings'), {}) || {}; return Array.isArray(s.holidays) ? s.holidays.filter(isDay) : []; } catch (e) { return []; } }

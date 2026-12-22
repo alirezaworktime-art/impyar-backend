@@ -25,14 +25,14 @@ async function fillStockMoveDays(db) {
     await db.batch(r.map(m => db.prepare('UPDATE inv_moves SET day=? WHERE id=?').bind(tehranDay(m.at) || tehranDay(), m.id)));
   }
 }
-const i2Int = (v, max = 1e12) => { if (v === null || v === undefined || v === '') return null; const n = Math.round(Number(toEnD(v).replace(/[,٬،\s]/g, ''))); return Number.isFinite(n) && n >= 0 && n <= max ? n : NaN; };
+const parseOptionalStockNumber = (v, max = 1e12) => { if (v === null || v === undefined || v === '') return null; const n = Math.round(Number(toEnD(v).replace(/[,٬،\s]/g, ''))); return Number.isFinite(n) && n >= 0 && n <= max ? n : NaN; };
 function stockItemGroup(i) {
   if (!i) return 'oth'; if (i.kind === 'fix') return 'fix'; if (i.kind === 'heal' || i.kind === 'cover') return 'hc';
   const n = nrm(i.name);
   if (/ممبران|membrane|تگ|tag|pin/.test(n)) return 'mem'; if (/استخوان|graft|bone|بون|cgf|prf/.test(n)) return 'graft'; if (/بخیه|suture|نخ/.test(n)) return 'sut'; return 'oth';
 }
 async function loadStockItemCosts(db) { const M = {}; try { (await db.prepare('SELECT k, cost FROM fin_cost').all()).results.forEach(r => { M[r.k] = Number(r.cost) || 0; }); } catch (e) { } return M; }
-const inv2Fc = (FC, i) => (i ? (FC[i.kind + ':' + i.b] || FC[i.kind] || 0) : 0);
+const getFallbackUnitCost = (FC, i) => (i ? (FC[i.kind + ':' + i.b] || FC[i.kind] || 0) : 0);
 // issue / adjustment: unit cost = moving average at that moment; the move that empties the item takes the whole remaining value
 function invMoveOps(db, item, delta, type, by, note, ref, refName, x) {
   x = x || {}; const at = nowIso(), id = uuid(), day = x.day || tehranDay();
@@ -47,7 +47,7 @@ function stockReceiptOps(db, S, it, n, price, FC, x) {
     .bind(id, it.id, d, it.id, type, at, tcut(x.by, 60), tcut(note, 300), x.sup || null, x.inv || null, pr, cost, val, day, x.po || null);
   let cost = null, val = null, rv = null;
   if (price !== null) {
-    if (s.a === null) { const fc = inv2Fc(FC, it); if (s.q > 0 && !fc) { s.v = s.q * price; rv = ins(uuid(), 0, 'adj', price, s.v, null, 'ارزش‌گذاری اولیه‌ی موجودی قبلی (بدون قیمت)'); } else s.v = s.q * fc; }
+    if (s.a === null) { const fc = getFallbackUnitCost(FC, it); if (s.q > 0 && !fc) { s.v = s.q * price; rv = ins(uuid(), 0, 'adj', price, s.v, null, 'ارزش‌گذاری اولیه‌ی موجودی قبلی (بدون قیمت)'); } else s.v = s.q * fc; }
     cost = price; val = n * price; s.a = s.q <= 0 ? price : (s.v + val) / (s.q + n);
   } else if (s.a !== null) { cost = s.a; val = Math.round(n * s.a); }
   const q0 = s.q; if (val !== null) s.v += val; s.q += n;

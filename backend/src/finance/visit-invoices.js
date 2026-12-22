@@ -13,7 +13,7 @@ async function buildDayInvoiceLines(db, req) {
     surgeon = payee(ses.by) || surgeon0;
     const BR = { it: 'هزینه جراحی ایتالیایی', ko: 'هزینه جراحی کره ای', sw: 'هزینه جراحی سویسی', rt: 'هزینه جراحی رووت', ir: 'هزینه جراحی ایرانی' }; /* m43c: every brand group on its own row */
     Object.entries(ses.imp || {}).forEach(([k, m]) => { const x = byName(BR[(m && (m.g || m.br)) || ''] || BR[sg.brand || ''] || 'هزینه جراحی کره ای') || byName('هزینه جراحی کره ای'); if (!x) return; const rs = m && XL_RS[m.rs] ? m.rs : 'new';
-      out.push({ svc: x.id, name: x.name, qty: 1, payee: surgeon ? surgeon.id : '', fee0: rs === 'new' ? 0 : 1, why: XL_RS[rs] + ' | ' + [m && m.b, m && m.sys].filter(Boolean).join(' ') + ' | ' + xlSize(m) + ' | دندان ' + k }); });
+      out.push({ svc: x.id, name: x.name, qty: 1, payee: surgeon ? surgeon.id : '', fee0: rs === 'new' ? 0 : 1, why: XL_RS[rs] + ' | ' + [m && m.b, m && m.sys].filter(Boolean).join(' ') + ' | ' + formatImplantSize(m) + ' | دندان ' + k }); });
     const S = ses.s || {}, cnt = k => { /* ord1 */ const x = S[k]; if (!x) return 0; const n = Array.isArray(x.sel) ? x.sel.length : Object.values(x.sel || {}).filter(Boolean).length, jc = x.jc || {}; return n + (parseInt(toEnD(jc.U), 10) || 0) + (parseInt(toEnD(jc.L), 10) || 0) + (parseInt(toEnD(x.cnt), 10) || 0); };
     if (cnt('gbr')) add('GBR 1', cnt('gbr'), surgeon, 'GBR');
     const sin = S.sin && Array.isArray(S.sin.isel) ? S.sin.isel : []; if (sin.some(k => /^o/.test(k))) add('سینوس باز 1', 1, surgeon, 'سینوس'); if (sin.some(k => /^c/.test(k))) add('سینوس بسته', 1, surgeon, 'سینوس');
@@ -78,11 +78,11 @@ async function finInvSave(db, req, role) {
   try { const x = req && req.inv; if (req && req.by === 'خودکار' && x && Array.isArray(x.lines)) x.lines.forEach(l => { const m = /#pk4:amt=(\d+)/.exec(String(l && l.why || '')); if (m) { const a = Number(m[1]), q = Math.max(1, Number(l.qty) || 1); l.price = Math.round(a / q); l.amtFix = a; if (!a) l.fee0 = 1; } }); } catch (e) { console.error('pk4 finInvSave', e && e.message); }
   /* pk2: the automatic invoice drops the price; put the typed re-implant tariff back by tooth */
   try { const x = req && req.inv; if (req && req.by === 'خودکار' && x && x.plan && !String(x.plan).startsWith('x:') && Array.isArray(x.lines) && x.lines.some(l => l && /#pk2:/.test(String(l.why || '')))) {
-    const o = await getRow(db, x.plan); const sg = o ? (parse(o.surg, {}) || {}) : {}, R = pk2Redo(sg, isDay(x.day) ? x.day : tehranDay());
+    const o = await getRow(db, x.plan); const sg = o ? (parse(o.surg, {}) || {}) : {}, R = getDayReimplants(sg, isDay(x.day) ? x.day : tehranDay());
     x.lines.forEach(l => { const m = /#pk2:([A-Z]{2}\d)/.exec(String(l.why || '')); if (m && R[m[1]] && (l.price === '' || l.price === undefined)) { l.price = R[m[1]].rp; l.qty = 1; l.fee0 = 1; } }); } } catch (e) { console.error('pk2 finInvSave', e && e.message); }
   /* pk1: the surgical guide line gets the consultant's price per jaw; the discount: on the automatic invoice(s) of the plan, what is still left of the consultant's amount — clinic share, doctor share (capped by the doctors' fees), or split in proportion */
   try { const x = req && req.inv; if (req && req.by === 'خودکار' && x && x.plan && !String(x.plan).startsWith('x:')) {
-    const o = await getRow(db, x.plan), d = o ? (parse(o.data, {}) || {}) : {}; const g = o ? pk1Gd(d) : null, sg = o ? pk1Sgd(d) : null;
+    const o = await getRow(db, x.plan), d = o ? (parse(o.data, {}) || {}) : {}; const g = o ? getGlobalDiscount(d) : null, sg = o ? getSurgicalGuideCharge(d) : null;
     if (sg && Array.isArray(x.lines)) { const sid = await ensureSurgicalGuideService(db); x.lines.forEach(l => { if (l && l.svc === sid && (l.price === '' || l.price === undefined)) { l.price = sg.a; l.qty = sg.n; } }); }
     if (g) { const c = await finInvCalc(db, Object.assign({}, x, { discC: 0, discD: 0 })); if (!c.err && c.lines && c.lines.length) {
       const others = (await db.prepare(`SELECT id, discC, discD FROM fin_inv WHERE plan=? AND st='ok' AND by='خودکار' AND note LIKE ?`).bind(x.plan, '%' + PK1_TAG + '%').all()).results.filter(v => v.id !== x.id);
@@ -93,9 +93,9 @@ async function finInvSave(db, req, role) {
       x.note = dC + dD > 0 ? (base ? base + ' · ' : '') + PK1_TAG + (g.why ? ' (' + g.why + ')' : '') + ': ' + (dC + dD) : base; } } } } catch (e) { console.error('pk1 finInvSave', e && e.message); }
   /* M5 (fix7d M7): amounts digits only, a closed day refuses payments (not for the accountant), a card needs a card reader or account, payments mapped; after the save the cross-service cache is reset and the plan's transfers fixed */
   await initPaymentFields(db); const x = req.inv || {};
-  const e = fx7AmtList(x.pays, 'دریافت') || amountError(x.discC, 'تخفیف کلینیک') || amountError(x.discD, 'تخفیف پزشک') || amountError(x.parts, 'فروش قطعات'); if (e) return { ok: false, error: e };
+  const e = findAmountListError(x.pays, 'دریافت') || amountError(x.discC, 'تخفیف کلینیک') || amountError(x.discD, 'تخفیف پزشک') || amountError(x.parts, 'فروش قطعات'); if (e) return { ok: false, error: e };
   const P = Array.isArray(x.pays) ? x.pays.filter(p => p && p.amount) : [];
-  if (P.length && role !== 'accountant' && await isCashDayClosed(db, tehranDay())) return { ok: false, error: FX7_CLOSED(tehranDay()) };
+  if (P.length && role !== 'accountant' && await isCashDayClosed(db, tehranDay())) return { ok: false, error: buildCashClosedError(tehranDay()) };
   for (const p of P) if (p.kind === 'card' && !p.pos && !FIN1_ACC.includes(p.acct)) return { ok: false, error: 'کارتخوان (یا حساب کارت‌به‌کارت) را انتخاب کنید.' };
   const pays = []; for (const p of (Array.isArray(x.pays) ? x.pays : [])) pays.push(await mapPaymentAccount(db, p));
   const out = await saveInvoiceAndVoucher(db, Object.assign({}, req, { inv: Object.assign({}, x, { pays }) }), role); FX7_X = null;

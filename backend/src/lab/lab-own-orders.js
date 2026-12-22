@@ -1,6 +1,6 @@
 /* ---------- lab4 (owner, 2026-10-28): lab cartable by stage tabs (رزین پیچ‌شونده، رزین اباتمنت، کار نهایی، اباتمنت); the lab creates work itself; search ---------- */
 const L4_FOR = ['tryin', 'rabt', 'deliv', 'abut'];
-const l4Item = r => { const h = (parse(r.pdata, {}) || {}).h || {}; return { id: r.id, plan: r.plan, name: r.name, st: r.st, due: r.due, created: r.created, upd: r.upd, data: parse(r.data, {}) || {}, log: parse(r.log, []) || [], no: r.no || null, ptype: r.ppros ? pr2Type(parse(r.ppros, {})) : '', age: h.age || '', doc: h.doc || '', phone: '' }; };
+const buildLabOrderItem = r => { const h = (parse(r.pdata, {}) || {}).h || {}; return { id: r.id, plan: r.plan, name: r.name, st: r.st, due: r.due, created: r.created, upd: r.upd, data: parse(r.data, {}) || {}, log: parse(r.log, []) || [], no: r.no || null, ptype: r.ppros ? getProsthesisType(parse(r.ppros, {})) : '', age: h.age || '', doc: h.doc || '', phone: '' }; };
 /* createLabOwnOrder: new work registered by the lab itself */
 async function createLabOwnOrder(db, req) {
   /* m40 (owner, 2026-11-17): not for a plain lab employee when called directly (req._m40in marks a call made from inside an allowed step operation; the dispatcher removes that mark from every incoming request) */
@@ -54,7 +54,7 @@ async function searchLabOrders(db, req) {
   if (!q) return { ok: true, items: [] };
   const n = /^\d+$/.test(q) ? Number(q) : -1;
   const { results } = await db.prepare(`SELECT l.*, p.data AS pdata, p.pros AS ppros FROM labs l LEFT JOIN plans p ON p.id=l.plan WHERE l.no=? OR l.name LIKE ? ORDER BY l.created DESC LIMIT 40`).bind(n, '%' + q + '%').all();
-  return { ok: true, items: results.map(l4Item) };
+  return { ok: true, items: results.map(buildLabOrderItem) };
 }
 /* «رزین پیچ‌شونده» tab: fixed short process (owner): اسکن کیلینیک → طراحی رزین → پرینت رزین → رزین پیچ شونده → QC → ارسال به کلینیک */
 const L4_RS = 990001, L4_RS_STEPS = [29, 5, 6, 21, 7]; /* step 42 removed */

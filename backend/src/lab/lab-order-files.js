@@ -5,12 +5,12 @@ async function labOrder(db, req, role) {
   if (me && !(await isLabOrderReferredTo(db, me, req.lid))) return M40_NOT;
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
   const p = await getRow(db, l.plan), h = p ? (parse(p.data, {}) || {}).h || {} : {}, pr = p ? parse(p.pros, {}) || {} : {};
-  const [steps, files, rets] = await Promise.all([l2Steps(db, l.id), db.prepare('SELECT id, kind, name, size, gz, n, done, by, uid, role, at FROM lab_file WHERE lab=? AND del=0 ORDER BY at').bind(l.id).all(), db.prepare('SELECT * FROM lab_ret WHERE lab=? ORDER BY at DESC').bind(l.id).all()]);
-  const r = { ok: true, order: { id: l.id, no: l.no, plan: l.plan, name: l.name, st: l.st, due: l.due, created: l.created, upd: l.upd, data: parse(l.data, {}) || {}, log: parse(l.log, []) || [], age: h.age || '', doc: h.doc || '', ptype: pr.type ? pr2Type(pr) : '', arcMsg: p ? a10LabMsg(p) : [] },
+  const [steps, files, rets] = await Promise.all([listLabSteps(db, l.id), db.prepare('SELECT id, kind, name, size, gz, n, done, by, uid, role, at FROM lab_file WHERE lab=? AND del=0 ORDER BY at').bind(l.id).all(), db.prepare('SELECT * FROM lab_ret WHERE lab=? ORDER BY at DESC').bind(l.id).all()]);
+  const r = { ok: true, order: { id: l.id, no: l.no, plan: l.plan, name: l.name, st: l.st, due: l.due, created: l.created, upd: l.upd, data: parse(l.data, {}) || {}, log: parse(l.log, []) || [], age: h.age || '', doc: h.doc || '', ptype: pr.type ? getProsthesisType(pr) : '', arcMsg: p ? getPaperFileLabMessages(p) : [] },
     steps, files: files.results, rets: rets.results, me: role === 'lab' ? await getLabActor(db, req) : null };
   /* paused prosthesis → flag on the open order (computed, never stored) */
-  try { m23Mark(await m23Paused(db), r.order); } catch (e) { console.error('m23 labOrder', e && e.message); }
-  if (me) { r.order.data = hideLabMoneyFields(r.order.data); r.order.log = m40Log(r.order.log); r.m40 = 1; }
+  try { markPausedLabOrder(await loadPausedProsthesisMap(db), r.order); } catch (e) { console.error('m23 labOrder', e && e.message); }
+  if (me) { r.order.data = hideLabMoneyFields(r.order.data); r.order.log = hideMoneyLogEntries(r.order.log); r.m40 = 1; }
   return r;
 }
 /* intraoral scans kept in the patient file (lab_file rows with lab='' + plan), listed, attached to a lab order without a new upload */
@@ -25,7 +25,7 @@ async function labFile(db, req, role) {
   if (op === 'begin' && !req.lid && req.pid) {
     if (role === 'manager' || role === 'lab' || role === 'inventory') return { ok: false, error: 'اسکن پرونده را پذیرش، مشاور یا پزشک می‌گذارد.' };
     const o = await getRow(db, String(req.pid)); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
-    const name = (typeof l8FName === 'function' ? l8FName(req.name) : tcut(String(req.name || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_'), 120)), size = Number(req.size) || 0, n = Number(req.n) || 0;
+    const name = (typeof cleanUploadFileName === 'function' ? cleanUploadFileName(req.name) : tcut(String(req.name || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_'), 120)), size = Number(req.size) || 0, n = Number(req.n) || 0;
     if (!UP2_EXT.test(name)) return { ok: false, error: 'اینجا فقط فایل اسکن (STL، PLY، OBJ، ZIP، RAR، 7Z، DCM) گذاشته می‌شود.' };
     if (size <= 0 || size > L2_MAXF) return { ok: false, error: 'حجم فایل بیش از ۱۲۰ مگابایت است.' };
     if (n < 1 || n > 200) return { ok: false, error: 'درخواست نامعتبر' };
@@ -65,7 +65,7 @@ async function labFile(db, req, role) {
     return { ok: true, id };
   }
   /* keep the extension when a long name is cut; file upload / delete go to «نظارت» */
-  if (op === 'begin') req = Object.assign({}, req, { name: l8FName(req.name) });
+  if (op === 'begin') req = Object.assign({}, req, { name: cleanUploadFileName(req.name) });
   const f0 = op === 'del' || op === 'chunk' ? await db.prepare('SELECT * FROM lab_file WHERE id=?').bind(String(req.fid || '')).first() : null;
   const r = await runLabOrderFileOp(db, req, role);
   if (r && r.ok) {

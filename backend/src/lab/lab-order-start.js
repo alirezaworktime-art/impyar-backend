@@ -32,7 +32,7 @@ async function labStart(db, req) {
 async function startWholeLabOrder(db, req) {
   const me = await getLabActor(db, req); if (!me.recep && !me.sup) return { ok: false, error: 'شروع کار با حساب پذیرش یا سرپرست لابراتوار است.' };
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
-  const steps0 = await l2Steps(db, l.id);
+  const steps0 = await listLabSteps(db, l.id);
   if (!['new', 'recv', 'redo'].includes(l.st) && !(l.st === 'making' && !steps0.length)) return { ok: false, error: 'این سفارش در حال ساخت است یا بسته شده.' };
   const defs = await loadLabDefinitions(db), d = parse(l.data, {}) || {};
   const wt = defs.wts.find(w => w.id === Number(req.wt)), from = steps0.length && Number.isInteger(Number(req.from)) && Number(req.from) >= 0 && req.from !== '' && req.from !== null ? Number(req.from) : -1;

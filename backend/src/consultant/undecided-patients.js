@@ -31,7 +31,7 @@ async function bookLost(db, req) {
     const ops = tk.map(x => db.prepare(`UPDATE tasks SET done=1, doneAt=?, note='انصراف؛ نوبت نگرفت' WHERE id=?`).bind(nowIso(), x));
     if (tk.length) lost.f7t = tk.slice(0, 40);
     const pr = parse(o.pros, null);
-    if (pr && fx7aPOnly(o) && !['done', 'pause'].includes(pr.stage)) { lost.f7p = o.pros; const now = nowIso(); pr.prev = pr.stage; pr.pause = { at: now, by: tcut(req.by, 60), stop: now, stopBy: tcut(req.by, 60), note: 'انصراف بیمار «فقط پروتز»' }; pr.stage = 'pause'; pr.at = now; (pr.log = pr.log || []).push({ k: 'pause', at: now, by: tcut(req.by, 60) || 'منشی', note: 'بیمار «فقط پروتز» انصراف داد؛ درمان پروتز ادامه نمی‌یابد' }); ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id)); }
+    if (pr && isProsthesisOnlyPatient(o) && !['done', 'pause'].includes(pr.stage)) { lost.f7p = o.pros; const now = nowIso(); pr.prev = pr.stage; pr.pause = { at: now, by: tcut(req.by, 60), stop: now, stopBy: tcut(req.by, 60), note: 'انصراف بیمار «فقط پروتز»' }; pr.stage = 'pause'; pr.at = now; (pr.log = pr.log || []).push({ k: 'pause', at: now, by: tcut(req.by, 60) || 'منشی', note: 'بیمار «فقط پروتز» انصراف داد؛ درمان پروتز ادامه نمی‌یابد' }); ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id)); }
     ops.push(db.prepare('UPDATE plans SET lost=? WHERE id=?').bind(JSON.stringify(lost), o.id), bump(db));
     await db.batch(ops);
   } catch (e) { console.error('fx7a bookLost', e && e.message); }

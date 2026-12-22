@@ -8,11 +8,11 @@ async function initRecurringExpenseTable(db) { if (DM8_READY) return; await init
   await db.prepare('CREATE TABLE IF NOT EXISTS dm8_rec (id TEXT PRIMARY KEY, title TEXT, amount INTEGER, cat TEXT, payee TEXT, dom INTEGER, act INTEGER DEFAULT 1, last TEXT, by TEXT, at TEXT)').run(); DM8_READY = true; }
 const DM8_MON = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
 /* Gregorian day (YYYY-MM-DD) → Jalali { jy, jm, jd } */
-const dm8J = day => { const p = String(day).split('-').map(Number), gy = p[0] - 1600, gm = p[1], gd = p[2], g = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334], gy2 = gm > 2 ? gy + 1 : gy;
+const toJalaliDateParts = day => { const p = String(day).split('-').map(Number), gy = p[0] - 1600, gm = p[1], gd = p[2], g = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334], gy2 = gm > 2 ? gy + 1 : gy;
   let days = 365 * gy + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) - 80 + gd + g[gm - 1], jy = 979 + 33 * Math.floor(days / 12053); days %= 12053; jy += 4 * Math.floor(days / 1461); days %= 1461;
   if (days > 365) { jy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
   return { jy, jm: days < 186 ? 1 + Math.floor(days / 31) : 7 + Math.floor((days - 186) / 30), jd: 1 + (days < 186 ? days % 31 : (days - 186) % 30) }; };
-const dm8Ym = j => j.jy + '-' + String(j.jm).padStart(2, '0');
+const formatJalaliYearMonth = j => j.jy + '-' + String(j.jm).padStart(2, '0');
 /* debts with no payment for `min` days or more — the debtors are exactly those of the finance reports (listDebtorsAndCreditors) */
 async function listIdleDebts(db, min) { const { debt } = await listDebtorsAndCreditors(db, 'accountant'); if (!debt.length) return [];
   const L = {}; (await db.prepare("SELECT plan, MAX(at) a FROM pays WHERE st IN ('ok','wait') GROUP BY plan").all()).results.forEach(x => { L[x.plan] = x.a; });
@@ -22,7 +22,7 @@ async function listIdleDebts(db, min) { const { debt } = await listDebtorsAndCre
   return out.sort((a, b) => b.days - a.days); }
 async function listLowStockItems(db) { try { return (await db.prepare('SELECT id, name, unit, min, qty FROM inv_items WHERE act=1 AND min>0 AND qty<=min AND EXISTS (SELECT 1 FROM inv_moves m WHERE m.item=inv_items.id) ORDER BY name LIMIT 200').all()).results; } catch (e) { return []; } }
 /* what the automations open by themselves; safe to run any number of times */
-async function runDailyAutomations(db, force) { if (!force && Date.now() - DM8_T < 600000) return; DM8_T = Date.now(); await initRecurringExpenseTable(db); const td = tehranDay(), j = dm8J(td), ym = dm8Ym(j), now = nowIso();
+async function runDailyAutomations(db, force) { if (!force && Date.now() - DM8_T < 600000) return; DM8_T = Date.now(); await initRecurringExpenseTable(db); const td = tehranDay(), j = toJalaliDateParts(td), ym = formatJalaliYearMonth(j), now = nowIso();
   try { for (const r of (await db.prepare('SELECT * FROM dm8_rec WHERE act=1').all()).results) { if (r.last === ym || j.jd < (Number(r.dom) || 1) || !(Number(r.amount) > 0)) continue;
       await db.batch([db.prepare("INSERT OR IGNORE INTO dm6_req (id,day,title,amount,cat,payee,note,by,role,at,st,decBy,decAt,decNote,paidBy,paidAt,pay,expId,upd) VALUES (?,?,?,?,?,?,?,'خودکار','auto',?,'open','','','','','','','',?)")
         .bind('rec-' + r.id + '-' + ym, td, tcut(r.title + ' — ' + DM8_MON[j.jm - 1] + ' ' + j.jy, 120), Number(r.amount), EXP_CAT.includes(r.cat) ? r.cat : 'other', tcut(r.payee, 80), 'هزینه‌ی تکراری ماهانه', now, now),

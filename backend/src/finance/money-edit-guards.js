@@ -4,7 +4,7 @@ async function checkArchiveMoneyEdit(db, req, role) {
   if (!req.id) return null;
   const o = await getRow(db, String(req.id)); if (!o) return null; const d = parse(o.data, {}) || {}; if (!(d.h && d.h.arc)) return null;
   const a = req.arc && typeof req.arc === 'object' ? req.arc : {}, td = tehranDay();
-  const fx2amt = v => Math.max(0, Math.min(1e12, parseInt(fxNum(v).replace(/[^\d]/g, ''), 10) || 0));
+  const fx2amt = v => Math.max(0, Math.min(1e12, parseInt(normalizeDigitsAndTrim(v).replace(/[^\d]/g, ''), 10) || 0));
   const nv = (Array.isArray(a.visits) ? a.visits : []).slice(0, 100).filter(x => x && typeof x === 'object' && isDay(x.day) && x.day <= td).map(x => ({ day: x.day, cost: fx2amt(x.cost), paid: fx2amt(x.paid), method: FX2_M[x.method] ? x.method : 'cash' }));
   const ov = ((d.arc || {}).visits) || [];
   const A = archiveVisitMoneyKeys(ov), B = archiveVisitMoneyKeys(nv), cnt = {}; A.forEach(k => cnt[k] = (cnt[k] || 0) + 1); const ch = [];
@@ -18,7 +18,7 @@ async function checkArchiveMoneyEdit(db, req, role) {
 async function checkUndecidedAllowed(db, req) {
   const id = req.record && req.record.id; if (!id) return null; let o = await getRow(db, String(id));
   /* a treated patient is not «undecided»: that would take the debt out of every list */
-  if (o && fx4Treated(o)) return { ok: false, error: 'این بیمار درمان را شروع کرده است؛ «بیمار مردد است» برای او ممکن نیست. برای درمان تازه طرح جدید بسازید.' };
+  if (o && hasTreatmentStarted(o)) return { ok: false, error: 'این بیمار درمان را شروع کرده است؛ «بیمار مردد است» برای او ممکن نیست. برای درمان تازه طرح جدید بسازید.' };
   /* «فکر می‌کند» only for a plan the patient has not signed, or a changed plan waiting for a new signature (the row is read again) */
   o = await getRow(db, String(id)); if (!o) return null;
   if (o.status === 'confirmed' || (o.status === 'modified' && !(parse(o.data, {}) || {}).fx4chg)) return { ok: false, error: 'طرح این بیمار تأیید و امضا شده است؛ «بیمار مردد است» برای او ممکن نیست. اگر منصرف شده، از صف نوبت‌دهی «انصراف داد» را بزنید.' };

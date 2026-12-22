@@ -4,7 +4,7 @@ async function surgStop(db, req) {
   const o = await getRow(db, req.id);
   let r = null;
   if (o && o.queue === 'surgpart') { const owe = await amountOwedForDoneWork(db, o, r => { const sg = parse(r.surg, null) || {}; const ac = Number(sg.actual), pl = Number(sg.planned); sg.diff = (Number.isFinite(ac) ? ac : 0) - (Number.isFinite(pl) ? pl : 0); return Object.assign({}, r, { surg: JSON.stringify(sg), queue: 'surgdone' }); });
-    if (owe > 0) { if (!ex1Valid(req.ex1)) r = { ok: false, error: 'EX1|' + owe + '|' + (o.name || '') }; else req._ex1owe = owe; } }
+    if (owe > 0) { if (!isValidDropoutChoice(req.ex1)) r = { ok: false, error: 'EX1|' + owe + '|' + (o.name || '') }; else req._ex1owe = owe; } }
   if (!r) {
     /* a prosthesis record without a stage does not stop the prosthesis start */
     const id = String(req.id || ''), o7 = await getRow(db, id), stash = o7 && o7.queue === 'surgpart' ? await stashUnstagedProsthesis(db, o7) : null;

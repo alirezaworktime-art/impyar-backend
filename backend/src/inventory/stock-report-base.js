@@ -2,8 +2,8 @@ function invLabel(i) { if (!i) return ''; if (i.kind === 'other' || i.kind === '
 /* ---------------- reports ---------------- */
 const INV2_KINDS = ['stock', 'asof', 'kardex', 'flow', 'buy', 'bysup', 'bypat', 'bybrand', 'bydoc', 'monthly', 'suggest', 'stale', 'low', 'count', 'waste', 'value', 'recon', 'users', 'daily', 'abc',
   'fail', 'margin', 'fore', 'pva', 'kpi', 'age', 'price', 'so', 'pers', 'bud', 'po', 'po3', 'lead'];
-const i2Days = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
-const i2Num = (v, d, lo, hi) => { const n = parseInt(toEnD(v), 10); return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+const countDaysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+const parseClampedInt = (v, d, lo, hi) => { const n = parseInt(toEnD(v), 10); return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 async function loadStockReportContext(db) {
   const [it, sp] = await db.batch([db.prepare('SELECT * FROM inv_items'), db.prepare('SELECT * FROM inv_sup')]);
   const I = {}; it.results.forEach(x => { I[x.id] = x; });
@@ -19,24 +19,24 @@ function makeStockReportFilter(f) {
   F.moveOk = m => (!F.type || m.type === F.type) && (!F.sup || m.sup === F.sup) && (!F.by || m.by === F.by) && (!F.doc || (m.type === 'use' && m.by === F.doc));
   return F;
 }
-const i2V = (C, m) => (m.val !== null && m.val !== undefined ? Number(m.val) : (Number(m.delta) || 0) * inv2Fc(C.FC, C.I[m.item]));
-const i2Est = m => (m.val === null || m.val === undefined) && Number(m.delta) !== 0;
+const getStockMovementValue = (C, m) => (m.val !== null && m.val !== undefined ? Number(m.val) : (Number(m.delta) || 0) * getFallbackUnitCost(C.FC, C.I[m.item]));
+const isEstimatedMovementValue = m => (m.val === null || m.val === undefined) && Number(m.delta) !== 0;
 async function stockBalancesBefore(db, C, before) {
   const r = (await db.prepare(`SELECT item, SUM(delta) q, SUM(COALESCE(val,0)) v, SUM(CASE WHEN val IS NULL THEN delta ELSE 0 END) nq FROM inv_moves WHERE day<? GROUP BY item`).bind(before).all()).results, O = {};
-  r.forEach(x => { O[x.item] = { q: Number(x.q) || 0, v: (Number(x.v) || 0) + (Number(x.nq) || 0) * inv2Fc(C.FC, C.I[x.item]), est: !!Number(x.nq) }; });
+  r.forEach(x => { O[x.item] = { q: Number(x.q) || 0, v: (Number(x.v) || 0) + (Number(x.nq) || 0) * getFallbackUnitCost(C.FC, C.I[x.item]), est: !!Number(x.nq) }; });
   return O;
 }
 async function loadStockReportMoves(db, C, from, to, F, types) {
   const r = (await db.prepare(`SELECT * FROM inv_moves WHERE day>=? AND day<=?${types ? ` AND type IN (${types.map(t => `'${t}'`).join(',')})` : ''} ORDER BY day, at LIMIT 30001`).bind(from, to).all()).results;
   const out = r.slice(0, 30000).filter(m => F.itemOk(C.I[m.item]) && F.moveOk(m)); out.trunc = r.length > 30000; return out;
 }
-const i2Cons = m => m.type === 'use' || m.type === 'out';
-const i2ItemOut = (C, ids) => { const o = {}; ids.forEach(id => { const i = C.I[id]; if (i && !o[id]) o[id] = { id, kind: i.kind, b: i.b, sys: i.sys, d: i.d, l: i.l, name: i.name, unit: i.unit, g: C.G[nrm(i.b)] || '' }; }); return o; };
-const i2Teeth = s => (Array.isArray(s) ? s : Object.keys(s || {}).filter(k => s[k]));
+const isStockConsumption = m => m.type === 'use' || m.type === 'out';
+const buildStockItemMap = (C, ids) => { const o = {}; ids.forEach(id => { const i = C.I[id]; if (i && !o[id]) o[id] = { id, kind: i.kind, b: i.b, sys: i.sys, d: i.d, l: i.l, name: i.name, unit: i.unit, g: C.G[nrm(i.b)] || '' }; }); return o; };
+const listSelectedTeeth = s => (Array.isArray(s) ? s : Object.keys(s || {}).filter(k => s[k]));
 function plannedImplantsOfPlan(d) {
-  const s = (d && d.s) || {}, imp = s.imp || {}, teeth = i2Teeth(imp.sel).filter(k => I2_TOOTH.test(k)), sp = {};
+  const s = (d && d.s) || {}, imp = s.imp || {}, teeth = listSelectedTeeth(imp.sel).filter(k => I2_TOOTH.test(k)), sp = {};
   (Array.isArray(imp.sp) ? imp.sp : []).forEach(r => { if (r && r.k) sp[r.k] = r; });
-  let n = teeth.length; ['aox', 'ovd'].forEach(id => { i2Teeth((s[id] || {}).sel).filter(k => !I2_TOOTH.test(k) && k.includes(':')).forEach(k => { n += parseInt(k.split(':')[1], 10) || 0; }); });
+  let n = teeth.length; ['aox', 'ovd'].forEach(id => { listSelectedTeeth((s[id] || {}).sel).filter(k => !I2_TOOTH.test(k) && k.includes(':')).forEach(k => { n += parseInt(k.split(':')[1], 10) || 0; }); });
   return { n, teeth, sp, g: ['ir', 'ko', 'it', 'sw', 'rt'].includes(d && d.brand) ? d.brand : '' };
 }
 async function loadStockReportPlans(db, ids, cols) {
@@ -50,4 +50,4 @@ async function loadStockReportSessions(db, from, to) {
   r.forEach(o => { const sg = parse(o.surg, null); if (!sg) return; (sg.sessions || []).forEach((s, k) => { const day = tehranDay(s.savedAt || s.at); if (day >= from && day <= to) out.push({ plan: o, sg, s, k, day }); }); });
   return { rows: out, plans: r };
 }
-const i2RecvSup = (rc, id, day) => { const L = rc[id] || []; let s = ''; for (const x of L) { if (x.day > day) break; if (x.sup) s = x.sup; } return s; };
+const findSupplierOnDay = (rc, id, day) => { const L = rc[id] || []; let s = ''; for (const x of L) { if (x.day > day) break; if (x.sup) s = x.sup; } return s; };

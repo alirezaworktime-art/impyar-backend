@@ -8,20 +8,20 @@ async function prosSess(db, req) {
     if (ord) { ord.m47 = 1; if (!isDay(req.due)) delete req.due;
       const o = await getRow(db, String(req.id || '')), pr = o ? parse(o.pros, null) : null;
       if (pr && pr.stage && !['pause', 'fail'].includes(pr.stage)) {
-        const asImpr = req.work === 'impr' || req.work === 'crimpr', t = pr2Type(pr);
+        const asImpr = req.work === 'impr' || req.work === 'crimpr', t = getProsthesisType(pr);
         const P = f => asImpr && ['heal', 'tmpd'].includes(pr.stage) && f !== 'tmp' ? Object.assign({}, pr, { stage: 'impr' }) : pr;
         const cur = String(ord.for || '');
         if (!cur || checkLabOrderPurpose(P(cur), cur)) { const c = ['tmp'].concat(F7C_FOR[t] || F7C_FOR.fix).find(f => !checkLabOrderPurpose(P(f), f)); if (c) ord.for = c; }
         const TK = v => /^([UL][RL][1-8]|[1-4][1-8])$/.test(String(v));
-        if (!(Array.isArray(ord.teeth) ? ord.teeth : []).some(TK)) { const pt = pk4Pt(req.pt), K = Object.keys(pt); if (K.length) { ord.teeth = K; ord.pon = K.filter(k => pt[k] === 'p'); } else if (pr.map && typeof pr.map === 'object') { const M = pk4Pt(pr.map); ord.teeth = Object.keys(M); ord.pon = Object.keys(M).filter(k => M[k] === 'p'); } }
+        if (!(Array.isArray(ord.teeth) ? ord.teeth : []).some(TK)) { const pt = cleanToothRoleMap(req.pt), K = Object.keys(pt); if (K.length) { ord.teeth = K; ord.pon = K.filter(k => pt[k] === 'p'); } else if (pr.map && typeof pr.map === 'object') { const M = cleanToothRoleMap(pr.map); ord.teeth = Object.keys(M); ord.pon = Object.keys(M).filter(k => M[k] === 'p'); } }
       }
     }
   } catch (e) { console.error('m47a prosSess', e && e.message); }
   /* an impression on the surgery day, or a delivery date in the past, only with a confirmation */
   try { if (req && req.work === 'impr' && !req.sameDay) { const o = await getRow(db, String(req.id || '')); if (o) { const pr = parse(o.pros, null) || {}, sg = parse(o.surg, null) || {}, td = tehranDay();
       const days = (Array.isArray(sg.sessions) ? sg.sessions : []).map(s => s && s.at ? tehranDay(s.at) : '').concat([sg.finishedAt ? tehranDay(sg.finishedAt) : '', sg.lastDay || '']);
-      if (days.includes(td) && !['aox', 'tmp1'].includes(pr2Type(pr))) return { ok: false, sameDay: 1, error: 'SAMEDAY||جراحی این بیمار همین امروز ثبت شده است. قالب‌گیری در روز جراحی فقط برای بارگذاری فوری معمول است. اگر واقعاً امروز قالب گرفته شده تأیید کنید.' }; } }
-    if (req && req.order && typeof req.order === 'object') { const e = m23DuePast(req);
+      if (days.includes(td) && !['aox', 'tmp1'].includes(getProsthesisType(pr))) return { ok: false, sameDay: 1, error: 'SAMEDAY||جراحی این بیمار همین امروز ثبت شده است. قالب‌گیری در روز جراحی فقط برای بارگذاری فوری معمول است. اگر واقعاً امروز قالب گرفته شده تأیید کنید.' }; } }
+    if (req && req.order && typeof req.order === 'object') { const e = checkPastDueDate(req);
       if (e) { const joins = req.work !== 'impr' && req.result === 'redo' && await db.prepare("SELECT id FROM labs WHERE plan=? AND st='redo' LIMIT 1").bind(String(req.id || '')).first(); if (!joins) return e; } }
   } catch (e) { console.error('m23 prosSess', e && e.message); }
   let r;
@@ -33,13 +33,13 @@ async function prosSess(db, req) {
     const had = pr.stage === 'done' || (Array.isArray(pr.sess) && pr.sess.some(s => (s.ty || s.work) === 'deliv'));
     if (!had) return { ok: false, error: '«تحویل مجدد» بعد از اولین تحویل روکش ثبت می‌شود؛ برای بار اول «تحویل روکش» را بزنید.' };
     if (pr.stage === 'pause' || pr.stage === 'fail') return { ok: false, error: pr.stage === 'pause' ? 'درمان پروتز متوقف است؛ اول «ادامه‌ی درمان» را بزنید.' : 'شکست ایمپلنت ثبت شده است.' };
-    let pt = pk4Pt(req.pt); if (!Object.keys(pt).length && pr.map) pt = pk4Pt(pr.map);
+    let pt = cleanToothRoleMap(req.pt); if (!Object.keys(pt).length && pr.map) pt = cleanToothRoleMap(pr.map);
     if (!Object.keys(pt).length) return { ok: false, error: 'دندان‌های پایه / پونتیک این جلسه را بزنید.' };
-    const now = nowIso(), by = tcut(req.by, 60) || 'پزشک', amt = pk4Num(req.amt), note = tcut(req.note, 500);
+    const now = nowIso(), by = tcut(req.by, 60) || 'پزشک', amt = parseSessionAmount(req.amt), note = tcut(req.note, 500);
     const n = (Array.isArray(pr.sess) ? pr.sess : []).filter(s => s.ty === 'deliv2').length + 1;
     const s = { at: now, by, work: 'deliv2', ty: 'deliv2', result: '', note, pt, redo: 1, re2: 1, cem: '', amt, aid: tcut(req.aid, 60) };
     pr.sess = (Array.isArray(pr.sess) ? pr.sess : []).concat([s]).slice(-60); pr.lastSess = s;
-    pr.log = (pr.log || []).concat([{ k: pr.stage, at: now, by, note: 'جلسه‌ی پروتز: تحویل مجدد روکش نهایی (بار ' + pr2N(n + 1) + ') · ' + pk4Roles(pt) + (amt ? ' · مبلغ ' + amt : '') + (note ? ' · ' + note : '') }]).slice(-80);
+    pr.log = (pr.log || []).concat([{ k: pr.stage, at: now, by, note: 'جلسه‌ی پروتز: تحویل مجدد روکش نهایی (بار ' + toPersianDigits(n + 1) + ') · ' + describeToothRoles(pt) + (amt ? ' · مبلغ ' + amt : '') + (note ? ' · ' + note : '') }]).slice(-80);
     const ops = [db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id), bump(db)];
     if (s.aid) ops.push(db.prepare("UPDATE appts SET st='done' WHERE id=? AND plan=? AND st='set'").bind(s.aid, o.id));
     await db.batch(ops);
@@ -49,8 +49,8 @@ async function prosSess(db, req) {
     const ty = PK4_TY[req && req.work] ? req.work : '';
     if (!ty) r = await prosSessLab(db, req);
     else {
-      const x = { ty, pt: PK4_TEETH[ty] ? pk4Pt(req.pt) : {}, redo: !!PK4_TEETH[ty] && !!req.redo, cem: ty === 'cem' ? (PK4_CEM[req.cem] ? req.cem : '') : '', amt: pk4Num(req.amt) };
-      if (PK4_TEETH[ty] && !Object.keys(x.pt).length) { try { const o0 = await getRow(db, req.id); const pr0 = parse(o0 && o0.pros, null); if (pr0 && pr0.map) x.pt = pk4Pt(pr0.map); } catch (e) { } if (!Object.keys(x.pt).length) return { ok: false, error: 'دندان‌های پایه / پونتیک این جلسه را بزنید.' }; }
+      const x = { ty, pt: PK4_TEETH[ty] ? cleanToothRoleMap(req.pt) : {}, redo: !!PK4_TEETH[ty] && !!req.redo, cem: ty === 'cem' ? (PK4_CEM[req.cem] ? req.cem : '') : '', amt: parseSessionAmount(req.amt) };
+      if (PK4_TEETH[ty] && !Object.keys(x.pt).length) { try { const o0 = await getRow(db, req.id); const pr0 = parse(o0 && o0.pros, null); if (pr0 && pr0.map) x.pt = cleanToothRoleMap(pr0.map); } catch (e) { } if (!Object.keys(x.pt).length) return { ok: false, error: 'دندان‌های پایه / پونتیک این جلسه را بزنید.' }; }
       if (ty === 'cem' && !x.cem) return { ok: false, error: 'نوع چسب را انتخاب کنید (Kerr / GC / PC).' };
       if (x.redo) x.amt = 0;
       if (Object.keys(x.pt).length) { try { const o0 = await getRow(db, req.id); const pr0 = parse(o0 && o0.pros, null); if (pr0 && pr0.stage && !(pr0.map && Object.keys(pr0.map).length)) await saveProsthesisToothMap(db, { id: o0.id, map: Object.assign({}, x.pt), by: tcut(req.by, 60) || 'پزشک' }); } catch (e) { console.error('pk4 map', e && e.message); } }
@@ -59,7 +59,7 @@ async function prosSess(db, req) {
         try { const o = await getRow(db, req.id); const pr = parse(o && o.pros, null); if (pr && Array.isArray(pr.sess) && pr.sess.length) {
           const last = pr.sess[pr.sess.length - 1]; Object.assign(last, { work: ty, ty, pt: x.pt, redo: x.redo ? 1 : 0, cem: x.cem, amt: x.amt }); pr.lastSess = last;
           if (Object.keys(x.pt).length && !(pr.map && Object.keys(pr.map).length)) pr.map = Object.assign({}, x.pt);
-          const ex = [Object.keys(x.pt).length ? pk4Roles(x.pt) : '', x.redo ? 'مجدد (رایگان)' : '', x.cem ? 'چسب ' + PK4_CEM[x.cem] : '', x.amt ? 'مبلغ ' + x.amt : ''].filter(Boolean).join(' · ');
+          const ex = [Object.keys(x.pt).length ? describeToothRoles(x.pt) : '', x.redo ? 'مجدد (رایگان)' : '', x.cem ? 'چسب ' + PK4_CEM[x.cem] : '', x.amt ? 'مبلغ ' + x.amt : ''].filter(Boolean).join(' · ');
           const lg = pr.log && pr.log[pr.log.length - 1]; if (lg && /^جلسه‌ی پروتز: /.test(String(lg.note || ''))) lg.note = 'جلسه‌ی پروتز: ' + PK4_TY[ty] + String(lg.note).slice(('جلسه‌ی پروتز: ' + L5_W[ty === 'crimpr' ? 'impr' : ty]).length) + (ex ? ' · ' + ex : '');
           await db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id).run();
         } } catch (e) { console.error('pk4 prosSess', e && e.message); }
@@ -112,7 +112,7 @@ async function recordProsthesisSession(db, req) {
     const im = req.imp || {};
     if (im.meth || im.shade || im.abut || im.ret) { const r = await runProsthesisAction(db, { id: o.id, op: 'impr', meth: im.meth, shade: im.shade, abut: im.abut, ret: im.ret, by }); if (r && r.ok === false && !/مشخص کنید/.test(r.error || '')) return r; }
     if (req.order && typeof req.order === 'object') { const r = await labNew(db, { id: o.id, lid: tcut(req.lid, 60) || uuid(), order: Object.assign({}, req.order, { by }), due: req.due }); if (!r.ok) return r; lid = r.id; }
-    else { o = await getRow(db, o.id); pr = parse(o.pros, {}) || {}; if (['heal', 'tmpd', 'impr'].includes(pr.stage)) { const n = nextProsthesisStep(pr2Type(pr), 'impr'); if (n && n.st) await prosSet(db, { id: o.id, stage: n.st, by, note: 'قالب گرفته شد؛ سفارش لابراتوار هنوز ثبت نشده' + (note ? ' — ' + note : ''), _auto: 1 }); } }
+    else { o = await getRow(db, o.id); pr = parse(o.pros, {}) || {}; if (['heal', 'tmpd', 'impr'].includes(pr.stage)) { const n = nextProsthesisStep(getProsthesisType(pr), 'impr'); if (n && n.st) await prosSet(db, { id: o.id, stage: n.st, by, note: 'قالب گرفته شد؛ سفارش لابراتوار هنوز ثبت نشده' + (note ? ' — ' + note : ''), _auto: 1 }); } }
   } else if (work === 'rscr' || work === 'rabt') {
     if (PR2_TEST.includes(pr.stage)) { const r = await runProsthesisAction(db, { id: o.id, op: res, note, by }); if (r && r.ok === false) return r; }
     else msg = 'مرحله‌ی فعلی پروتز «تست» نیست؛ جلسه فقط در پرونده ثبت شد.';

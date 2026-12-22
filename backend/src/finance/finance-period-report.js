@@ -8,7 +8,7 @@ function archiveLineServices(l) { // → [[service name, qty], …]
   /* m22, owner 2026-11-13: (2) «تحویل مجدد روکش نهایی» (deliv2) counts as a delivery «مجدد» */
   if (l && l.k === 'pros' && l.ty === 'deliv2') l = Object.assign({}, l, { ty: 'deliv', redo: 1 });
   const n = Math.max(1, Number(l.n) || (Array.isArray(l.teeth) ? l.teeth.length : 0) || 1);
-  if (l.k === 'imp') { if (+l.ri > 0) return [['کاشت مجدد', n]]; const g = {}; (Array.isArray(l.teeth) ? l.teeth : []).forEach(t => { const m = (l.imp || {})[t] || {}; const k = M1_BR[a6G(m.b)] || M1_BR.ko; g[k] = (g[k] || 0) + 1; }); return Object.keys(g).length ? Object.entries(g) : [[M1_BR.ko, n]]; }
+  if (l.k === 'imp') { if (+l.ri > 0) return [['کاشت مجدد', n]]; const g = {}; (Array.isArray(l.teeth) ? l.teeth : []).forEach(t => { const m = (l.imp || {})[t] || {}; const k = M1_BR[getImplantBrandGroup(m.b)] || M1_BR.ko; g[k] = (g[k] || 0) + 1; }); return Object.keys(g).length ? Object.entries(g) : [[M1_BR.ko, n]]; }
   if (l.k === 'reimp') return [['کاشت مجدد', n]];
   if (l.k === 'pros') { const pt = l.pt || {}, T = Array.isArray(l.teeth) ? l.teeth : [], a = T.filter(t => pt[t] !== 'p').length, p = T.filter(t => pt[t] === 'p').length, re = l.redo ? 'مجدد ' : '';
     if (l.ty === 'impr') return [['قالبگیری ' + re + 'پایه', a || 1], ['قالبگیری ' + re + 'پوینتیک', p]].filter(x => x[1] > 0);

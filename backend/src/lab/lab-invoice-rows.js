@@ -8,11 +8,11 @@ async function initLabInvoiceTables(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS lab_inv_fac ON lab_inv (fac)'), db.prepare('CREATE INDEX IF NOT EXISTS lab_fac_acct ON lab_fac (acct)')]);
   L6_OK = true;
 }
-const l6Arr = (x, n) => (Array.isArray(x) ? x : (x === undefined || x === null || x === '' ? [] : [x])).map(v => tcut(String(v), 80)).filter(Boolean).slice(0, n || 60);
-const l6Q = s => tcut(String(s || '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/^#/, '').trim(), 60);
-const l6TB = x => { const o = {}; if (x && typeof x === 'object') for (const k of Object.keys(x).slice(0, 32)) { if (/^([UL][RL][1-8])$/.test(k) && tcut(x[k], 60)) o[k] = tcut(x[k], 60); } return o; };
-const l6TK = v => /^([UL][RL][1-8])$/.test(v);
-const l6Log = (l, e) => { const g = parse(l.log, []) || []; g.push(Object.assign({ st: '', at: nowIso(), lab: 1 }, e)); return JSON.stringify(g.slice(-80)); };
+const toShortTextList = (x, n) => (Array.isArray(x) ? x : (x === undefined || x === null || x === '' ? [] : [x])).map(v => tcut(String(v), 80)).filter(Boolean).slice(0, n || 60);
+const normalizeLabQuery = s => tcut(String(s || '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/^#/, '').trim(), 60);
+const cleanToothTextMap = x => { const o = {}; if (x && typeof x === 'object') for (const k of Object.keys(x).slice(0, 32)) { if (/^([UL][RL][1-8])$/.test(k) && tcut(x[k], 60)) o[k] = tcut(x[k], 60); } return o; };
+const isToothCode = v => /^([UL][RL][1-8])$/.test(v);
+const appendLabLogEntry = (l, e) => { const g = parse(l.log, []) || []; g.push(Object.assign({ st: '', at: nowIso(), lab: 1 }, e)); return JSON.stringify(g.slice(-80)); };
 /* moein rows (lab_inv): one per order, or one per part */
 /* M1 / O2 / A1 / M3: moein rows follow the order's shape; a shape change never bills the same teeth twice; 'keep' re-price keeps the agreed unit price */
 async function makeLabInvoiceRows(db, l, d, by, force) {

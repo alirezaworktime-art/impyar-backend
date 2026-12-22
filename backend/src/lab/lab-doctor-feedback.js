@@ -19,7 +19,7 @@ const LF_ACT = {
   ok: { role: 'lfdoc', from: ['closed'], to: 'closed', label: 'تأیید نهایی پزشک (رضایت)' },
   nok: { role: 'lfdoc', from: ['closed'], to: 'lab', label: 'نارضایتی پزشک — بازگشت به لابراتوار' } };
 const LF_TEETH = new Set([11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 38, 41, 42, 43, 44, 45, 46, 47, 48]);
-const lfS = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n);
+const cleanFeedbackText = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n);
 let LF_READY = false;
 async function initLabFeedbackTables(db) {
   if (LF_READY) return;
@@ -29,8 +29,8 @@ async function initLabFeedbackTables(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS lf_img_cs ON lf_img (cs)')]);
   LF_READY = true;
 }
-const lfRow = r => { const d = parse(r.data, {}) || {}; return Object.assign(d, { id: r.id, no: r.no, st: r.st, at: r.at, upd: r.upd }); };
-async function getLabFeedbackCase(db, id) { const r = await db.prepare('SELECT * FROM lf_case WHERE id=?').bind(lfS(id, 60)).first(); return r ? lfRow(r) : null; }
+const parseFeedbackRow = r => { const d = parse(r.data, {}) || {}; return Object.assign(d, { id: r.id, no: r.no, st: r.st, at: r.at, upd: r.upd }); };
+async function getLabFeedbackCase(db, id) { const r = await db.prepare('SELECT * FROM lf_case WHERE id=?').bind(cleanFeedbackText(id, 60)).first(); return r ? parseFeedbackRow(r) : null; }
 async function saveLabFeedbackCase(db, c) { const { id, no, st, at, upd, ...d } = c; await db.prepare('UPDATE lf_case SET st=?, upd=?, data=? WHERE id=?').bind(st, upd, JSON.stringify(d), id).run(); }
 /* photos: data URLs (jpeg/png/webp), up to 6 per message, ~800 KB each after the phone shrinks them */
 function checkLabFeedbackImages(a) {
@@ -52,7 +52,7 @@ async function runLabFeedbackOp(db, req, role) {
   /* m20 (owner, 2026-11-12): the observer «ناظر» (lfnazer) only reads; the lab can also open a case (data.from = 'lab', starts at «منتظر پاسخ پزشک», issue kinds LF_L.labIssues) */
   if (role === 'lfnazer' && op !== 'list' && op !== 'img') return { ok: false, error: 'ناظر این بخش را فقط می‌بیند.' };
   if (op === 'new' && role === 'lflab') { await initLabFeedbackTables(db); const now = nowIso();
-    const clinic = lfS(req.clinic, 60), patient = lfS(req.patient, 120), part = lfS(req.part, 60), issue = lfS(req.issue, 60), desc = lfS(req.desc, 4000);
+    const clinic = cleanFeedbackText(req.clinic, 60), patient = cleanFeedbackText(req.patient, 120), part = cleanFeedbackText(req.part, 60), issue = cleanFeedbackText(req.issue, 60), desc = cleanFeedbackText(req.desc, 4000);
     const teeth = [...new Set((Array.isArray(req.teeth) ? req.teeth : []).map(Number).filter(n => LF_TEETH.has(n)))].sort((a, b) => a - b);
     if (!LF_L.clinics.includes(clinic)) return { ok: false, error: 'کلینیک را انتخاب کنید.' };
     if (!patient) return { ok: false, error: 'نام بیمار را بنویسید.' };
@@ -69,7 +69,7 @@ async function runLabFeedbackOp(db, req, role) {
       catch (e) { if (!/UNIQUE/i.test(String(e && e.message)) || i === 4) throw e; } } }
   /* lf2 (owner, 2026-11-09): each tooth of a new case is an abutment or a pontic (data.pt {tooth: 'a'|'p'}); the lab's root cause «سایر» needs the cause typed (entry.causeTxt, case.causeTxt) */
   let ctx = '';
-  if (op === 'act' && role === 'lflab' && String(req.cause || '').trim() === 'سایر') { ctx = lfS(req.causeTxt, 200); if (!ctx) return { ok: false, error: 'علت «سایر» را بنویسید.' }; }
+  if (op === 'act' && role === 'lflab' && String(req.cause || '').trim() === 'سایر') { ctx = cleanFeedbackText(req.causeTxt, 200); if (!ctx) return { ok: false, error: 'علت «سایر» را بنویسید.' }; }
   const r = await runLabFeedbackCaseOp(db, req, role);
   if (!r || !r.ok) return r;
   if (op === 'new' && r.id) { const c = await getLabFeedbackCase(db, r.id); if (c) { const P = req.pt && typeof req.pt === 'object' ? req.pt : {}; c.pt = Object.fromEntries((c.teeth || []).map(t => [t, P[t] === 'p' || P[String(t)] === 'p' ? 'p' : 'a'])); await saveLabFeedbackCase(db, c); } }
@@ -80,11 +80,11 @@ async function runLabFeedbackOp(db, req, role) {
 async function runLabFeedbackCaseOp(db, req, role) {
   await initLabFeedbackTables(db); const op = String(req.op || 'list'), now = nowIso();
   if (role === 'manager' && op !== 'list' && op !== 'img') return { ok: false, error: 'مدیر این بخش را فقط می‌بیند.' };
-  if (op === 'list') { const { results } = await db.prepare('SELECT * FROM lf_case ORDER BY upd DESC LIMIT 3000').all(); return { ok: true, cases: results.map(lfRow), lists: LF_L, me: role }; }
-  if (op === 'img') { const r = await db.prepare('SELECT d FROM lf_img WHERE id=?').bind(lfS(req.id, 60)).first(); return r ? { ok: true, d: r.d } : { ok: false, error: 'عکس پیدا نشد.' }; }
+  if (op === 'list') { const { results } = await db.prepare('SELECT * FROM lf_case ORDER BY upd DESC LIMIT 3000').all(); return { ok: true, cases: results.map(parseFeedbackRow), lists: LF_L, me: role }; }
+  if (op === 'img') { const r = await db.prepare('SELECT d FROM lf_img WHERE id=?').bind(cleanFeedbackText(req.id, 60)).first(); return r ? { ok: true, d: r.d } : { ok: false, error: 'عکس پیدا نشد.' }; }
   if (op === 'new') {
     if (role !== 'lfdoc') return { ok: false, error: 'فقط پزشک پرونده‌ی تازه ثبت می‌کند.' };
-    const clinic = lfS(req.clinic, 60), patient = lfS(req.patient, 120), part = lfS(req.part, 60), issue = lfS(req.issue, 60), desc = lfS(req.desc, 4000);
+    const clinic = cleanFeedbackText(req.clinic, 60), patient = cleanFeedbackText(req.patient, 120), part = cleanFeedbackText(req.part, 60), issue = cleanFeedbackText(req.issue, 60), desc = cleanFeedbackText(req.desc, 4000);
     const teeth = [...new Set((Array.isArray(req.teeth) ? req.teeth : []).map(Number).filter(n => LF_TEETH.has(n)))].sort((a, b) => a - b);
     if (!LF_L.clinics.includes(clinic)) return { ok: false, error: 'کلینیک را انتخاب کنید.' };
     if (!patient) return { ok: false, error: 'نام بیمار را بنویسید.' };
@@ -118,7 +118,7 @@ async function runLabFeedbackCaseOp(db, req, role) {
     const k = String(req.k || ''), a = LF_ACT[k]; if (!a) return { ok: false, error: 'درخواست نامعتبر' };
     if (a.role !== role) return { ok: false, error: 'این کار با این ورود ممکن نیست.' };
     if (!a.from.includes(c.st) || ((k === 'ok' || k === 'nok') && c.verdict)) return { ok: false, error: 'پرونده در این مرحله نیست؛ صفحه را تازه کنید.' };
-    const text = lfS(req.text, 4000), cause = lfS(req.cause, 60), outcome = lfS(req.outcome, 60);
+    const text = cleanFeedbackText(req.text, 4000), cause = cleanFeedbackText(req.cause, 60), outcome = cleanFeedbackText(req.outcome, 60);
     if (role === 'lflab' && !LF_L.causes.includes(cause)) return { ok: false, error: 'علت اصلی ایراد را انتخاب کنید.' };
     if (k === 'close' && !LF_L.outcomes.includes(outcome)) return { ok: false, error: 'نتیجه‌ی خاتمه را انتخاب کنید.' };
     if (!text && k !== 'close' && k !== 'ok') return { ok: false, error: k === 'nok' ? 'دلیل نارضایتی را بنویسید.' : 'متن پاسخ را بنویسید.' };

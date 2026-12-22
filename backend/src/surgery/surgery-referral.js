@@ -15,7 +15,7 @@ async function toSurgery(db, id) {
 async function sendPatientToSurgery(db, id) {
   /* a prosthesis-only patient is never referred to surgery */
   const o7 = await getRow(db, id);
-  if (o7 && fx7aPOnly(o7) && o7.queue !== 'surgery') return { ok: false, error: 'این بیمار «فقط پروتز» است (ایمپلنت جای دیگر کاشته شده)؛ ارجاع به جراحی ندارد. برای کار پروتز از «ارجاع به پزشک…» قالب‌گیری یا مرحله‌ی پروتز را بزنید.' };
+  if (o7 && isProsthesisOnlyPatient(o7) && o7.queue !== 'surgery') return { ok: false, error: 'این بیمار «فقط پروتز» است (ایمپلنت جای دیگر کاشته شده)؛ ارجاع به جراحی ندارد. برای کار پروتز از «ارجاع به پزشک…» قالب‌گیری یا مرحله‌ی پروتز را بزنید.' };
   const o = await getRow(db, id);
   if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
   if (o.queue === 'lost') return { ok: false, error: 'بیمار انصراف داده است' };

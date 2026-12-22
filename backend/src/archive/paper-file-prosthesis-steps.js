@@ -2,7 +2,7 @@
    cem = cement brand for «چسب مجدد»; one amount per session typed by hand) and «پایه ایمپلنت» per session: new / re-implant 1 / re-implant 2 (ri; free) ---- */
 const A13_TY = { impr: 1, rscr: 1, rabt: 1, deliv: 1, cem: 1, fix: 1, ng: 1, essix: 1, pmma: 1, sgd: 1, pmmail: 1, crimpr: 1 /* arc14 */, deliv2: 1 /* m22 */ };
 const A13_TEETH = { impr: 1, rscr: 1, rabt: 1, deliv: 1, crimpr: 1 /* arc14 */, deliv2: 1 /* m22 */, pmma: 1, pmmail: 1 /* m43d */ }, A13_CEM = { kerr: 1, gc: 1, pc: 1 };
-const a13Free = x => (x.k === 'pros' && !!x.redo && !!A13_TEETH[x.ty]); /* arc16: re-implant keeps its typed tariff */
+const isFreeProsthesisRedo = x => (x.k === 'pros' && !!x.redo && !!A13_TEETH[x.ty]); /* arc16: re-implant keeps its typed tariff */
 function paperProsthesisStepError(x) {
   /* m43d: a PMMA step saved before m43d has no teeth; it can still be saved again */
   if (x && x.k === 'pros' && (x.ty === 'pmma' || x.ty === 'pmmail') && !(Array.isArray(x.teeth) && x.teeth.length)) return '';

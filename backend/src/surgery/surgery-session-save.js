@@ -1,13 +1,13 @@
 /* ---------- pa5: assistant per tooth in surgery sessions; implant failure per abutment at uncovering or any prosthesis stage, with a future re-implant appointment ---------- */
 const P5_SOLO = ['imp', 'ovd', 'aox', 'sub', 'pon']; /* pon: m11, pontics on the surgery day are the surgeon's */
 /* units of a section = the selected keys (teeth, items, quadrants); ses.st[sec][key] = the assistant who did that unit */
-const p5Units = s => { if (!s || typeof s !== 'object') return []; const on = v => Array.isArray(v) ? v : Object.keys(v || {}).filter(k => v[k]); return [...on(s.sel), ...on(s.isel)]; };
-const p5CleanSt = st => { const out = {}; if (!st || typeof st !== 'object') return out; Object.keys(st).slice(0, 30).forEach(id => { const m = st[id]; if (!m || typeof m !== 'object' || P5_SOLO.includes(id)) return; const o = {}; Object.keys(m).slice(0, 64).forEach(k => { const v = tcut(m[k], 60); if (v) o[tcut(k, 12)] = v; }); if (Object.keys(o).length) out[id] = o; }); return out; };
+const listSessionUnits = s => { if (!s || typeof s !== 'object') return []; const on = v => Array.isArray(v) ? v : Object.keys(v || {}).filter(k => v[k]); return [...on(s.sel), ...on(s.isel)]; };
+const cleanSessionStageData = st => { const out = {}; if (!st || typeof st !== 'object') return out; Object.keys(st).slice(0, 30).forEach(id => { const m = st[id]; if (!m || typeof m !== 'object' || P5_SOLO.includes(id)) return; const o = {}; Object.keys(m).slice(0, 64).forEach(k => { const v = tcut(m[k], 60); if (v) o[tcut(k, 12)] = v; }); if (Object.keys(o).length) out[id] = o; }); return out; };
 /* who did each unit of a section: {name: [keys]} */
 function groupSurgeryUnitsByAssistant(ses, id) {
   const S = (ses && ses.s) || {}, s = S[id]; if (!s || P5_SOLO.includes(id)) return null;
   const a1 = (ses.sa || {})[id] || ses.asst || ses.by || '', a2 = (ses.sa2 || {})[id] || '', st = (ses.st || {})[id] || {}, out = {};
-  p5Units(s).forEach(k => { const w = st[k] || a1; if (!w) return; (out[w] = out[w] || []).push(k); });
+  listSessionUnits(s).forEach(k => { const w = st[k] || a1; if (!w) return; (out[w] = out[w] || []).push(k); });
   if (a2 && !out[a2] && !Object.keys(st).length) { /* second assistant named but no split recorded: both names, no per-tooth data */ out[a2] = []; }
   return out;
 }
@@ -25,11 +25,11 @@ async function surgSave(db, req) {
     if (Array.isArray(ses.oth)) { let price = null;
       for (const o of ses.oth.slice(0, 20)) { if (!o || typeof o.t !== 'string' || !o.t.trim().startsWith(M45_GD)) continue;
         const a = Number(toEnD(String(o.amt == null ? '' : o.amt)).replace(/[^\d.]/g, '')) || 0; if (a > 0) continue;
-        if (price === null) { const s = await settings(db); price = m14N(((((s || {}).prices) || {}).arc_sgd || {}).price) || 0; } if (!price) continue;
+        if (price === null) { const s = await settings(db); price = parseTariffDigits(((((s || {}).prices) || {}).arc_sgd || {}).price) || 0; } if (!price) continue;
         const n = /هر دو/.test(o.t) ? 2 : 1; o.amt = price * n; if (req.actual !== undefined && req.actual !== null && Number.isFinite(Number(req.actual))) req.actual = Number(req.actual) + price * n; } } } } catch (e) { console.error('m45a pre', e && e.message); }
   /* a session time from a wrong tablet clock (future > 10 min or older than 7 days) is replaced by the server time; the tablet's value is kept in «clk» */
   try { const ses = req && req.session; if (ses && typeof ses === 'object') { const t = Date.parse(ses.at), now = Date.now();
-    if (!Number.isFinite(t) || t > now + 10 * 60000 || t < now - 7 * 864e5) { ses.clk = tcut(String(ses.at == null ? '' : ses.at), 40); ses.at = nowIso(); ses.jalali = pr2J(tehranDay()); } } }
+    if (!Number.isFinite(t) || t > now + 10 * 60000 || t < now - 7 * 864e5) { ses.clk = tcut(String(ses.at == null ? '' : ses.at), 40); ses.at = nowIso(); ses.jalali = formatJalaliDay(tehranDay()); } } }
   catch (e) { console.error('m42e clock', e && e.message); }
   /* «سایر درمان‌ها» of a surgery session (session.oth = [{ t, amt }], max 20 rows) */
   try { const ses = req && req.session; if (ses && typeof ses === 'object' && ses.oth !== undefined) {
@@ -44,7 +44,7 @@ async function surgSave(db, req) {
   const before = o ? (await db.prepare("SELECT id, kind, due, info, created FROM tasks WHERE plan=? AND done=0 AND kind IN ('uncover','impr')").bind(id).all()).results : [];
   let r; try {
     /* assistant per tooth (ses.st) */
-    if (req.session && typeof req.session === 'object') { req.session.st = p5CleanSt(req.session.st); if (!Object.keys(req.session.st).length) delete req.session.st; }
+    if (req.session && typeof req.session === 'object') { req.session.st = cleanSessionStageData(req.session.st); if (!Object.keys(req.session.st).length) delete req.session.st; }
     r = await storeSurgerySession(db, req);
     if (r && r.ok !== false) await closeReimplantedFailures(db, req).catch(e => console.error('p5AfterSurg', e && e.message));
   } catch (e) { if (stash) await restoreStashedProsthesis(db, id, stash, false); throw e; }
@@ -58,7 +58,7 @@ async function surgSave(db, req) {
   /* a finished surgery whose cost is far from the plan leaves a line in the patient's history */
   try { if (r && r.ok && req && req.finish) { const o = await getRow(db, req.id), sg = o && parse(o.surg, null);
     if (sg && sg.finished) { const p = Number(sg.planned) || 0, a = Number(sg.actual) || 0;
-      if (p > 0 && Math.abs(a - p) > Math.max(0.3 * p, 5e6)) await fx7Ev(db, o.id, 'surgAmt', 'اختلاف زیاد هزینه‌ی جراحی با طرح', 'طرح ' + p + ' تومان · انجام‌شده ' + a + ' تومان · اختلاف ' + (a - p), tcut(req.by || (req.session || {}).by, 60), req._role || 'surgery').run(); } } } catch (e) { console.error('m45a post', e && e.message); }
+      if (p > 0 && Math.abs(a - p) > Math.max(0.3 * p, 5e6)) await buildFinanceEventInsert(db, o.id, 'surgAmt', 'اختلاف زیاد هزینه‌ی جراحی با طرح', 'طرح ' + p + ' تومان · انجام‌شده ' + a + ' تومان · اختلاف ' + (a - p), tcut(req.by || (req.session || {}).by, 60), req._role || 'surgery').run(); } } } catch (e) { console.error('m45a post', e && e.message); }
   /* the impression task waits while the surgery is not finished, and comes back when it is */
   try { if (r && r.ok && req && req.id) { if (r.finished === false) await holdImpressionTask(db, String(req.id)); else if (r.finished === true) await releaseImpressionTask(db, String(req.id)); } } catch (e) { console.error('m53a impr', e && e.message); }
   return r;

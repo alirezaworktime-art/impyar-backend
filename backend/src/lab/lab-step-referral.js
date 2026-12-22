@@ -2,8 +2,8 @@
    hands it to the next person, or sends it back to reception with a reason. «QC» and «مجوز خروج» leave every process; «ارسال کار نهایی» has no acceptance:
    the order goes straight to «آماده‌ی خروج». New-work form for another clinic: nothing required. Photo kinds for the work order. ---------- */
 const M36_FIN = /ارسال\s*کار\s*نهایی/, M36_DROP = /^\s*qc\s*$|مجوز\s*خروج/i;
-const m36Fin = s => M36_FIN.test(String((s && (s.dname || s.name)) || ''));
-const m36Real = id => !!id && id !== 'shared' && id !== 'system';
+const isFinalDeliveryStep = s => M36_FIN.test(String((s && (s.dname || s.name)) || ''));
+const isPersonalUserId = id => !!id && id !== 'shared' && id !== 'system';
 let M36_MIG = false;
 /* after any change of the steps of one order: «ارسال کار نهایی» closes itself, a waiting step with exactly one person in its department goes to that person */
 async function advanceLabReferral(db, lid, o) {
@@ -12,8 +12,8 @@ async function advanceLabReferral(db, lid, o) {
   const d = parse(l.data, {}) || {}, defs = await loadLabDefinitions(db), now = nowIso(), noauto = Array.isArray(d.noauto) ? d.noauto : [];
   let nextUsed = false, finDone = false;
   for (let k = 0; k < 12; k++) {
-    const steps = await l2Steps(db, l.id), av = steps.filter(s => s.st === 'pend' && isLabStepAvailable(steps, s, 'making'));
-    const fin = av.filter(m36Fin);
+    const steps = await listLabSteps(db, l.id), av = steps.filter(s => s.st === 'pend' && isLabStepAvailable(steps, s, 'making'));
+    const fin = av.filter(isFinalDeliveryStep);
     if (fin.length) { await db.batch(fin.map(s => db.prepare(`UPDATE lab_step SET st='done', done_by='system', done_name='سامانه', done_at=?, note=COALESCE(note,'بدون پذیرش') WHERE id=? AND st='pend'`).bind(now, s.id))); finDone = true; continue; }
     const ops = [], act = defs.staff.filter(x => x.active), inDept = (u, s) => (u.depts || []).map(Number).includes(Number(s.dept)), put = (s, u) => { ops.push(db.prepare(`UPDATE lab_step SET asg=?, asg_name=? WHERE id=? AND (asg IS NULL OR asg='')`).bind(u.id, u.name, s.id)); s.asg = u.id; };
     /* a waiting step whose person is no longer an active employee goes back to «منتظر ارجاع» */
@@ -57,7 +57,7 @@ async function returnLabStepToReception(db, req, s) {
   if (!me.id) return { ok: false, error: 'برای کار روی مراحل با حساب شخصی خودتان وارد شوید.' };
   const text = tcut(req.text, 500); if (String(text).trim().length < 2) return { ok: false, error: 'دلیل برگشت را بنویسید.' };
   if (!(me.sup || s.asg === me.id || s.acc_by === me.id)) return { ok: false, error: 'این مرحله به شما ارجاع نشده است.' };
-  const steps = await l2Steps(db, l.id); if (!(s.st === 'acc' || (s.st === 'pend' && isLabStepAvailable(steps, s, l.st)))) return { ok: false, error: 'فقط مرحله‌ای که در نوبت یا در حال انجام است برمی‌گردد.' };
+  const steps = await listLabSteps(db, l.id); if (!(s.st === 'acc' || (s.st === 'pend' && isLabStepAvailable(steps, s, l.st)))) return { ok: false, error: 'فقط مرحله‌ای که در نوبت یا در حال انجام است برمی‌گردد.' };
   const d = parse(l.data, {}) || {}, now = nowIso(), from = s.asg_name || s.acc_name || me.name;
   await db.prepare(`UPDATE lab_step SET st='pend', acc_by=NULL, acc_name=NULL, acc_at=NULL, asg=NULL, asg_name=NULL WHERE id=?`).bind(s.id).run();
   d.noauto = [...new Set((Array.isArray(d.noauto) ? d.noauto : []).concat([s.id]))].slice(-20);
@@ -74,7 +74,7 @@ async function assignLabStep(db, req, s) {
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(s.lab)).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
   if (['done', 'cancel'].includes(l.st)) return { ok: false, error: 'این سفارش بسته شده است.' };
   if (s.st === 'done' || s.st === 'skip') return { ok: false, error: 'این مرحله بسته است.' };
-  if (m36Fin(s)) return { ok: false, error: 'مرحله‌ی «' + s.dname + '» ارجاع ندارد؛ سفارش خودکار به «آماده‌ی خروج» می‌رود.' };
+  if (isFinalDeliveryStep(s)) return { ok: false, error: 'مرحله‌ی «' + s.dname + '» ارجاع ندارد؛ سفارش خودکار به «آماده‌ی خروج» می‌رود.' };
   const defs = await loadLabDefinitions(db), id = String(req.uid || ''); let name = '';
   if (id) { const u = defs.staff.find(x => x.id === id && x.active); if (!u) return { ok: false, error: 'کارمند پیدا نشد.' }; name = u.name; }
   const d = parse(l.data, {}) || {}, now = nowIso();

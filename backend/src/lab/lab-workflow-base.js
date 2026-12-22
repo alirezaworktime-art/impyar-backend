@@ -33,7 +33,7 @@ async function initLabWorkflowTables(db) {
     if (r.results.length) { let n = Number((await db.prepare('SELECT MAX(no) m FROM labs').first() || {}).m) || 1000; await db.batch(r.results.map(x => db.prepare('UPDATE labs SET no=? WHERE id=?').bind(++n, x.id))); } }
   L2_READY = true;
 }
-const l2bump = db => kvSet(db, 'l2ver', String(Date.now()));
+const bumpLabDefinitionsVersion = db => kvSet(db, 'l2ver', String(Date.now()));
 async function loadLabDefinitions(db) {
   const v = (await kvGet(db, 'l2ver')) || '0';
   if (L2_DC && L2_DC.v === v) return L2_DC.d;
@@ -54,29 +54,29 @@ async function getLabActor(db, req) {
   const r = await db.prepare('SELECT name, lab FROM users WHERE id=?').bind(u.id).first(); const L = parse(r && r.lab, {}) || {};
   return { id: u.id, name: (r && r.name) || u.name, depts: (Array.isArray(L.depts) ? L.depts : []).map(Number), sup: L.sup ? 1 : 0, recep: (L.recep || L.sup) ? 1 : 0, designer: L.designer ? 1 : 0, free: await listUnstaffedLabDepartments(db) };
 }
-const l2Done = s => s.st === 'done' || s.st === 'skip';
+const isLabStepFinished = s => s.st === 'done' || s.st === 'skip';
 function isLabStepAvailable(steps, s, lst) {
   /* lab6: availability is per part */
   if (s && s.part) steps = steps.filter(t => (t.part || '') === s.part);
   if (s.st !== 'pend' || lst !== 'making') return false;
-  for (const t of steps) { if (t.idx >= s.idx) continue; if (t.grp > 0 && t.grp === s.grp) continue; if (!l2Done(t)) return false; }
+  for (const t of steps) { if (t.idx >= s.idx) continue; if (t.grp > 0 && t.grp === s.grp) continue; if (!isLabStepFinished(t)) return false; }
   return true;
 }
-const l2CanWork = (me, s) => !!me.id && (me.sup || (s.asg ? s.asg === me.id : (me.depts.includes(Number(s.dept)) || (me.free || []).includes(Number(s.dept)))));
+const canWorkOnLabStep = (me, s) => !!me.id && (me.sup || (s.asg ? s.asg === me.id : (me.depts.includes(Number(s.dept)) || (me.free || []).includes(Number(s.dept)))));
 function currentLabStep(steps) {
   /* lab6: with parts, the current step is per part */
   if (steps.some(s => s.part)) {
-    const t = steps.length, n = steps.filter(l2Done).length, cur = [], by = [];
+    const t = steps.length, n = steps.filter(isLabStepFinished).length, cur = [], by = [];
     for (const p of [...new Set(steps.map(s => s.part || ''))]) { const ss = steps.filter(s => (s.part || '') === p), acc = ss.filter(s => s.st === 'acc'); cur.push(...(acc.length ? acc : ss.filter(s => s.st === 'pend' && isLabStepAvailable(steps, s, 'making')))); by.push(...acc.map(s => s.acc_name)); }
     return { t, n, d: [...new Set(cur.map(s => s.dname))].join('، '), all: t > 0 && n === t ? 1 : 0, by: [...new Set(by.filter(Boolean))].join('، ') };
   }
-  const t = steps.length, n = steps.filter(l2Done).length, acc = steps.filter(s => s.st === 'acc'), pend = steps.filter(s => s.st === 'pend');
+  const t = steps.length, n = steps.filter(isLabStepFinished).length, acc = steps.filter(s => s.st === 'acc'), pend = steps.filter(s => s.st === 'pend');
   const cur = acc.length ? acc : pend.filter(s => isLabStepAvailable(steps, s, 'making'));
   return { t, n, d: cur.map(s => s.dname).join('، '), all: t > 0 && n === t ? 1 : 0, by: acc.map(s => s.acc_name).filter(Boolean).join('، ') };
 }
-const l2Steps = async (db, lid) => (await db.prepare('SELECT * FROM lab_step WHERE lab=? ORDER BY idx').bind(lid).all()).results;
+const listLabSteps = async (db, lid) => (await db.prepare('SELECT * FROM lab_step WHERE lab=? ORDER BY idx').bind(lid).all()).results;
 async function saveCurrentLabStep(db, l, data, ops, extraLog) {
-  const steps = await l2Steps(db, l.id); data.cur = currentLabStep(steps);
+  const steps = await listLabSteps(db, l.id); data.cur = currentLabStep(steps);
   const log = parse(l.log, []) || []; if (extraLog) log.push(extraLog);
   ops.push(db.prepare('UPDATE labs SET data=?, log=?, upd=? WHERE id=?').bind(JSON.stringify(data), JSON.stringify(log.slice(-80)), nowIso(), l.id), lbump(db));
   return data.cur;
@@ -92,7 +92,7 @@ async function recordLabReturn(db, l, kind, steps, step, reason, by) {
     .bind(uuid(), l.id, l.plan, nowIso(), tehranDay(), kind, step ? step.dept : null, step ? step.dname : '', step ? who(step) : '', des, tcut(reason, 1000), tcut(by, 60), tcut(d.wt, 120), l.no || null, l.name || '');
 }
 async function buildLabSteps(db, l, proc, defs, fromIdx, designer) {
-  const ops = []; let steps = await l2Steps(db, l.id);
+  const ops = []; let steps = await listLabSteps(db, l.id);
   if (fromIdx >= 0 && steps.length) {
     steps.filter(s => s.idx >= fromIdx && (s.part || '') === ((steps.find(z => z.idx === fromIdx) || {}).part || '')).forEach(s => ops.push(db.prepare(`UPDATE lab_step SET st='pend', acc_by=NULL, acc_name=NULL, acc_at=NULL, done_by=NULL, done_name=NULL, done_at=NULL WHERE id=?`).bind(s.id)));
   } else {

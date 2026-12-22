@@ -3,7 +3,7 @@
    (list, change the date, «رسید» = the work came back, which does what the lab's «ready» used to do). Stock: only fixtures are taken out
    automatically; healing / cover screws and every other item move by hand. ---- */
 const LB_OPEN = "('new','recv','making','redo')";
-function nextLabOrderPurpose(pr) { try { if (pr.after && PR2_FOR.includes(pr.after)) return pr.after; const t = pr2Type(pr), L = pr.log || []; let seen = 0;
+function nextLabOrderPurpose(pr) { try { if (pr.after && PR2_FOR.includes(pr.after)) return pr.after; const t = getProsthesisType(pr), L = pr.log || []; let seen = 0;
     for (let i = L.length - 1; i >= 0 && seen < 12; i--) { const k = L[i] && L[i].k; if (!k || k === 'lab') continue; seen++; const n = nextProsthesisStep(t, k); if (n && n.st === 'lab' && PR2_FOR.includes(n.for)) return n.for; } } catch (e) { } return 'tryin'; }
 async function ensureLabFollowUp(db, id, by, redo) {
   const o = await getRow(db, String(id || '')); if (!o) return ''; const pr = parse(o.pros, null); if (!pr || pr.stage !== 'lab') return '';

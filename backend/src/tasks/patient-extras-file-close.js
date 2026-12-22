@@ -9,10 +9,10 @@ const M54_PK = ['g', 'bd', 'ph2', 'emn', 'addr', 'job', 'ins', 'sms', 'smoke', '
 const M54_LONG = { addr: 1, warNote: 1, satC: 1, compT: 1 };
 const M54_WHY = { done: 'درمان تمام شد', dead: 'فوت بیمار', moved: 'مهاجرت / جابه‌جایی', else: 'ادامه‌ی درمان در جای دیگر', other: 'سایر' };
 const M54_ACT = ['waiting', 'reviewing', 'consult', 'consulting', 'surgery'];
-const m54Clean = (x, keys, long) => { const o = {}; if (!x || typeof x !== 'object') return o; keys.forEach(k => { const v = x[k]; if (v === undefined || v === null || v === '' || v === false || v === 0) return; o[k] = (v === true || v === 1) ? 1 : tcut(String(v), long && long[k] ? 400 : 120); }); return o; };
-const m54Who = (req, role) => tcut((req._user && req._user.name) || req.by || ({ staff: 'منشی', consultant: 'مشاور', surgery: 'اتاق جراحی', doctor: 'پزشک' })[role] || '', 60);
-const m54Ev = (db, id, who, role, kind, title, detail) => db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), id, nowIso(), who, role, kind, 'file', title, tcut(detail || '', 300));
-const m54Closed = async db => { const a = parse(await kvGet(db, 'm54closed'), null); return Array.isArray(a) ? a : []; };
+const cleanFormFields = (x, keys, long) => { const o = {}; if (!x || typeof x !== 'object') return o; keys.forEach(k => { const v = x[k]; if (v === undefined || v === null || v === '' || v === false || v === 0) return; o[k] = (v === true || v === 1) ? 1 : tcut(String(v), long && long[k] ? 400 : 120); }); return o; };
+const getActorName = (req, role) => tcut((req._user && req._user.name) || req.by || ({ staff: 'منشی', consultant: 'مشاور', surgery: 'اتاق جراحی', doctor: 'پزشک' })[role] || '', 60);
+const buildFileEventInsert = (db, id, who, role, kind, title, detail) => db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), id, nowIso(), who, role, kind, 'file', title, tcut(detail || '', 300));
+const loadClosedFileList = async db => { const a = parse(await kvGet(db, 'm54closed'), null); return Array.isArray(a) ? a : []; };
 async function handlePatientExtraFields(db, req, role) {
   const id = String(req.id || ''), op = String(req.op || 'get'); if (!id) return { ok: false, error: 'بیمار مشخص نیست.' };
   if (op === 'get') { let p = parse(await kvGet(db, 'm54p:' + id), null) || {}; const s = parse(await kvGet(db, 'm54s:' + id), null) || {}, c = parse(await kvGet(db, 'm54c:' + id), null);
@@ -22,27 +22,27 @@ async function handlePatientExtraFields(db, req, role) {
   if (op !== 'set') return { ok: false, error: 'درخواست درست نیست.' };
   if (!['staff', 'consultant'].includes(role)) return { ok: false, error: 'این کار با منشی یا مشاور است.' };
   if (!(await getRow(db, id))) return { ok: false, error: 'این بیمار پیدا نشد.' };
-  const p = m54Clean(req.x, M54_PK, M54_LONG);
-  await db.batch([kvSet(db, 'm54p:' + id, JSON.stringify(p)), m54Ev(db, id, m54Who(req, role), role, 'm54Pat', 'مشخصات تکمیلی بیمار ثبت شد', Object.keys(p).length + ' مورد')]);
+  const p = cleanFormFields(req.x, M54_PK, M54_LONG);
+  await db.batch([kvSet(db, 'm54p:' + id, JSON.stringify(p)), buildFileEventInsert(db, id, getActorName(req, role), role, 'm54Pat', 'مشخصات تکمیلی بیمار ثبت شد', Object.keys(p).length + ' مورد')]);
   return { ok: true, p };
 }
 async function saveSurgeryExtraFields(db, req, role) {
   if (!['surgery', 'staff', 'consultant', 'doctor'].includes(role)) return { ok: false, error: 'این کار با این ورود ممکن نیست.' };
   const id = String(req.id || ''), n = Math.round(Number(req.n)); if (!id || !(n >= 1 && n <= 60)) return { ok: false, error: 'جلسه‌ی جراحی مشخص نیست.' };
   if (!(await getRow(db, id))) return { ok: false, error: 'این بیمار پیدا نشد.' };
-  const x0 = req.x && typeof req.x === 'object' ? req.x : {}, x = m54Clean(x0, ['an', 'anN', 'comp', 'graft', 'graftLot', 'mem', 'memLot', 'dur', 'bp', 'bs'], { comp: 1 });
-  const imp = {}; Object.keys(x0.imp && typeof x0.imp === 'object' ? x0.imp : {}).slice(0, 40).forEach(k => { const v = m54Clean(x0.imp[k], ['lot', 'exp', 'tq', 'isq', 'bone']); if (Object.keys(v).length) imp[tcut(k, 12)] = v; });
+  const x0 = req.x && typeof req.x === 'object' ? req.x : {}, x = cleanFormFields(x0, ['an', 'anN', 'comp', 'graft', 'graftLot', 'mem', 'memLot', 'dur', 'bp', 'bs'], { comp: 1 });
+  const imp = {}; Object.keys(x0.imp && typeof x0.imp === 'object' ? x0.imp : {}).slice(0, 40).forEach(k => { const v = cleanFormFields(x0.imp[k], ['lot', 'exp', 'tq', 'isq', 'bone']); if (Object.keys(v).length) imp[tcut(k, 12)] = v; });
   if (Object.keys(imp).length) x.imp = imp;
-  const s = parse(await kvGet(db, 'm54s:' + id), null) || {}; if (Object.keys(x).length) { x.by = m54Who(req, role); x.at = nowIso(); s[n] = x; } else delete s[n];
-  await db.batch([kvSet(db, 'm54s:' + id, JSON.stringify(s)), m54Ev(db, id, m54Who(req, role), role, 'm54Surg', 'ثبت تکمیلی جراحی · جلسه‌ی ' + n, '')]);
+  const s = parse(await kvGet(db, 'm54s:' + id), null) || {}; if (Object.keys(x).length) { x.by = getActorName(req, role); x.at = nowIso(); s[n] = x; } else delete s[n];
+  await db.batch([kvSet(db, 'm54s:' + id, JSON.stringify(s)), buildFileEventInsert(db, id, getActorName(req, role), role, 'm54Surg', 'ثبت تکمیلی جراحی · جلسه‌ی ' + n, '')]);
   return { ok: true, s };
 }
 async function closeOrReopenPatientFile(db, req, role) {
   if (!['staff', 'consultant'].includes(role)) return { ok: false, error: 'این کار با منشی یا مشاور است.' };
   const id = String(req.id || ''), op = String(req.op || ''), o = await getRow(db, id); if (!o) return { ok: false, error: 'این بیمار پیدا نشد.' };
-  const L = await m54Closed(db), who = m54Who(req, role), now = nowIso(), cur = parse(await kvGet(db, 'm54c:' + id), null);
+  const L = await loadClosedFileList(db), who = getActorName(req, role), now = nowIso(), cur = parse(await kvGet(db, 'm54c:' + id), null);
   if (op === 'open') { if (!cur) return { ok: true, same: 1 };
-    await db.batch([db.prepare('DELETE FROM kv WHERE k=?').bind('m54c:' + id), kvSet(db, 'm54closed', JSON.stringify(L.filter(x => x !== id))), m54Ev(db, id, who, role, 'm54Close', 'پرونده دوباره باز شد', ''), bump(db)]); return { ok: true, c: null }; }
+    await db.batch([db.prepare('DELETE FROM kv WHERE k=?').bind('m54c:' + id), kvSet(db, 'm54closed', JSON.stringify(L.filter(x => x !== id))), buildFileEventInsert(db, id, who, role, 'm54Close', 'پرونده دوباره باز شد', ''), bump(db)]); return { ok: true, c: null }; }
   if (op !== 'close') return { ok: false, error: 'درخواست درست نیست.' };
   if (M54_ACT.includes(o.queue || '')) return { ok: false, error: 'این بیمار همین الان در صف پزشک، مشاور یا اتاق جراحی است؛ اول کار او را تمام کنید.' };
   const reason = Object.prototype.hasOwnProperty.call(M54_WHY, req.reason) ? req.reason : ''; if (!reason) return { ok: false, error: 'دلیل بستن پرونده را انتخاب کنید.' };
@@ -50,7 +50,7 @@ async function closeOrReopenPatientFile(db, req, role) {
   const c = { at: now, by: who, reason, why: M54_WHY[reason], note }, txt = 'پرونده بسته شد: ' + M54_WHY[reason];
   await db.batch([kvSet(db, 'm54c:' + id, JSON.stringify(c)), kvSet(db, 'm54closed', JSON.stringify(L.filter(x => x !== id).concat([id]).slice(-5000))),
     db.prepare('UPDATE tasks SET done=1, doneAt=?, note=? WHERE plan=? AND done=0').bind(now, txt, id), db.prepare("UPDATE appts SET st='cancel' WHERE plan=? AND st='set' AND day>=?").bind(id, tehranDay()),
-    m54Ev(db, id, who, role, 'm54Close', txt, note), bump(db)]);
+    buildFileEventInsert(db, id, who, role, 'm54Close', txt, note), bump(db)]);
   return { ok: true, c };
 }
 /* tick */

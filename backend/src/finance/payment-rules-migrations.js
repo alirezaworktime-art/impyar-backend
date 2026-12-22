@@ -10,10 +10,10 @@ function amountError(v, label) {
   if (s === '' || /^\d+$/.test(s)) return '';
   return 'مبلغ «' + tcut(String(v), 30) + '»' + (label ? ' (' + label + ')' : '') + ' درست نیست؛ ' + FX7_AMT_MSG;
 }
-const fx7AmtList = (L, label) => { for (const x of (Array.isArray(L) ? L : [])) { const e = x && typeof x === 'object' ? amountError(x.amount, label) : ''; if (e) return e; } return ''; };
-const FX7_CLOSED = d => 'صندوق ' + (d && d !== tehranDay() ? 'روز ' + ux2J(d) : 'امروز') + ' بسته شده است؛ ثبت دریافت یا استرداد برای این روز فقط با حسابدار ممکن است (حسابدار بعد از ثبت، صندوق را دوباره می‌بندد).';
+const findAmountListError = (L, label) => { for (const x of (Array.isArray(L) ? L : [])) { const e = x && typeof x === 'object' ? amountError(x.amount, label) : ''; if (e) return e; } return ''; };
+const buildCashClosedError = d => 'صندوق ' + (d && d !== tehranDay() ? 'روز ' + formatJalaliDayOrText(d) : 'امروز') + ' بسته شده است؛ ثبت دریافت یا استرداد برای این روز فقط با حسابدار ممکن است (حسابدار بعد از ثبت، صندوق را دوباره می‌بندد).';
 async function isCashDayClosed(db, day) { try { return !!(await db.prepare('SELECT day FROM cash WHERE day=?').bind(day).first()); } catch (e) { return false; } }
-const fx7Ev = (db, plan, kind, title, detail, by, role) => db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), plan, nowIso(), tcut(by, 60), role || '', kind, 'fin', title, tcut(detail, 500));
+const buildFinanceEventInsert = (db, plan, kind, title, detail, by, role) => db.prepare("INSERT INTO events (id,plan,at,user,role,kind,cat,title,detail,undo,undone) VALUES (?,?,?,?,?,?,?,?,?,'',0)").bind(uuid(), plan, nowIso(), tcut(by, 60), role || '', kind, 'fin', title, tcut(detail, 500));
 
 /* one-time columns + migrations (kv flags) */
 let FX7_INIT = null;
@@ -50,7 +50,7 @@ async function mapPaymentAccount(db, p) {
     if (b) { q.pos = b.id; q._xfer = q.acct; q.note = tcut('کارت‌به‌کارت به حساب ' + q.acct + (q.note ? ' · ' + q.note : ''), 300); } }
   return q;
 }
-const fx7PayCols = (db, id, q) => db.prepare(`UPDATE pays SET meth=CASE WHEN ?<>'' THEN ? ELSE meth END, acct=CASE WHEN ?<>'' THEN ? ELSE acct END, payee=CASE WHEN ?<>'' THEN ? ELSE payee END, ctype=CASE WHEN ?<>'' THEN ? ELSE ctype END WHERE id=?`)
+const buildPaymentFieldsUpdate = (db, id, q) => db.prepare(`UPDATE pays SET meth=CASE WHEN ?<>'' THEN ? ELSE meth END, acct=CASE WHEN ?<>'' THEN ? ELSE acct END, payee=CASE WHEN ?<>'' THEN ? ELSE payee END, ctype=CASE WHEN ?<>'' THEN ? ELSE ctype END WHERE id=?`)
   .bind(...[q._xfer ? 'xfer' : '', q._xfer || '', q.kind === 'chq' && FIN1_PAYEE.includes(q.payee) ? q.payee : '', q.kind === 'chq' && FIN1_CT[q.ctype] ? q.ctype : ''].flatMap(v => [v, v]), id);
 /* card-to-card rows written by settleDone / invoices (ids not returned): fields from the note */
 async function fixCardTransferRows(db, plan) {

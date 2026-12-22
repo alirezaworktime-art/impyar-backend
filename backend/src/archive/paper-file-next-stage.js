@@ -1,14 +1,14 @@
 /* ---- arc8 (owner, 2026-11-05): paper files — per-treatment discount stored on each line (ds), extraction 1/2/3, and the
    «بیمار در انتظار چه مرحله‌ای است» box editable on edit: a changed stage updates plans.pros and the follow-up task. ---- */
 function cleanPaperLineDiscount(x) {
-  if (!x || typeof x !== 'object') return undefined; const one = p => { p = p && typeof p === 'object' ? p : {}; const v = Math.max(0, Number(fxNum(String(p.v == null ? '' : p.v))) || 0); return { m: p.m === 'p' ? 'p' : 'a', v: p.m === 'p' ? Math.min(100, v) : Math.round(v) }; };
+  if (!x || typeof x !== 'object') return undefined; const one = p => { p = p && typeof p === 'object' ? p : {}; const v = Math.max(0, Number(normalizeDigitsAndTrim(String(p.v == null ? '' : p.v))) || 0); return { m: p.m === 'p' ? 'p' : 'a', v: p.m === 'p' ? Math.min(100, v) : Math.round(v) }; };
   const o = { c: one(x.c), d: one(x.d), t: one(x.t) }; return o.c.v || o.d.v || o.t.v ? o : undefined;
 }
 /* edit: a changed open / stage → pros + follow-up task, the same rules as a new paper file */
 async function changePaperFileNextStage(db, o, a0, a, lines, h, who, now, td) {
   const keep = { open: a0.open, type: a0.type, stage: a0.stage };
   if (a.open === undefined) return keep;
-  const open = !!a.open, type = PR2_TYPES.includes(a.type) ? a.type : 'fix', P = pr2Path(type);
+  const open = !!a.open, type = PR2_TYPES.includes(a.type) ? a.type : 'fix', P = getProsthesisPath(type);
   const want = open ? String(a.stage || '') : '';
   if (!!a0.open === open && String(a0.stage || '') === want && (a0.type || 'fix') === type) return keep;
   let st = want, task = '', mo = 0;

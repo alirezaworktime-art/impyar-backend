@@ -20,7 +20,7 @@ async function handleIssuedCheque(db, req) {
   const x = req.c || {}, set = await loadFinanceSettings(db), accs = await loadFinanceAccountMap(db), op = String(req.op || '');
   if (op === 'new') { const amt = pAmt(x.amount); if (!amt || !isDay(x.due) || !isDay(x.day) || !x.bank || !x.acc) return { ok: false, error: 'بانک، شماره، مبلغ، تاریخ صدور، سررسید و طرف حساب را کامل کنید.' };
     const id = uuid(), pname = tcut(x.pname, 120), party = tcut(x.party, 80);
-    const r = buildVoucherOps(db, { day: x.day, desc: 'صدور چک ' + tcut(x.no, 30) + ' در وجه ' + pname + ' سررسید ' + ux2J(x.due), src: 'chqo', ref: id, by: req.by, lines: [{ acc: String(x.acc), dr: amt, party, pname }, { acc: '2102', cr: amt, party: 'c:' + id, pname }] }, set, accs);
+    const r = buildVoucherOps(db, { day: x.day, desc: 'صدور چک ' + tcut(x.no, 30) + ' در وجه ' + pname + ' سررسید ' + formatJalaliDayOrText(x.due), src: 'chqo', ref: id, by: req.by, lines: [{ acc: String(x.acc), dr: amt, party, pname }, { acc: '2102', cr: amt, party: 'c:' + id, pname }] }, set, accs);
     if (r.error) return { ok: false, error: r.error };
     await db.batch([...r.ops, db.prepare('INSERT INTO fin_chqo (id,no,bank,payee,party,acc,amount,day,due,st,note,by,at,doc,pdoc) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, tcut(x.no, 30), tcut(x.bank, 40), pname, party, String(x.acc), amt, x.day, x.due, 'wait', tcut(x.note, 200), tcut(req.by, 60), nowIso(), r.id, '')]);
     return { ok: true, id }; }

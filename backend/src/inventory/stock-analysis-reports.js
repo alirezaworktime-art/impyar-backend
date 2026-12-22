@@ -10,14 +10,14 @@ R2.fail = async (db, C, q) => {
     const spec = { kind: 'fix', b: m.b, sys: m.sys || '', d: m.d, l: m.l }, id = K[invSpec(spec).k] || '', at = s.savedAt || s.at || '';
     const nextAt = ((sg.sessions || []).slice(k + 1).find(x => (x.imp || {})[t]) || {}).savedAt || '9999';
     const fa = (FL[plan.id + '|' + t] || []).filter(x => x > at && x < nextAt).sort()[0] || '';
-    const r = { day, ref: plan.id, name: plan.name, tooth: t, item: id, b: m.b, sys: m.sys || '', d: m.d, l: m.l, g: m.g || C.G[nrm(m.b)] || '', doc: s.by || '', sup: id ? i2RecvSup(rc, id, day) : '', failed: fa ? 1 : 0, fday: fa ? tehranDay(fa) : '', ttf: fa ? i2Days(day, tehranDay(fa)) : null };
+    const r = { day, ref: plan.id, name: plan.name, tooth: t, item: id, b: m.b, sys: m.sys || '', d: m.d, l: m.l, g: m.g || C.G[nrm(m.b)] || '', doc: s.by || '', sup: id ? findSupplierOnDay(rc, id, day) : '', failed: fa ? 1 : 0, fday: fa ? tehranDay(fa) : '', ttf: fa ? countDaysBetween(day, tehranDay(fa)) : null };
     r.supName = C.S[r.sup] || ''; if (q.F.doc && r.doc !== q.F.doc) return; if (q.F.b && nrm(r.b) !== q.F.b) return; if (q.F.sup && r.sup !== q.F.sup) return; rows.push(r); }));
   const n = rows.length, f = rows.filter(r => r.failed).length;
   return { rows, placed: n, failed: f, rate: n ? Math.round(f / n * 1000) / 10 : 0 };
 };
 R2.margin = async (db, C, q) => {
   const M = await loadStockReportMoves(db, C, q.from, q.to, q.F, ['use']), A = {};
-  M.forEach(m => { if (!m.ref) return; const x = A[m.ref] || (A[m.ref] = { ref: m.ref, name: m.refName || '', day: m.day, doc: m.by || '', cost: 0, n: 0, fix: 0, est: false }); x.cost += -Math.round(i2V(C, m)); x.n += -(Number(m.delta) || 0); if ((C.I[m.item] || {}).kind === 'fix') x.fix += -(Number(m.delta) || 0); if (i2Est(m)) x.est = true; });
+  M.forEach(m => { if (!m.ref) return; const x = A[m.ref] || (A[m.ref] = { ref: m.ref, name: m.refName || '', day: m.day, doc: m.by || '', cost: 0, n: 0, fix: 0, est: false }); x.cost += -Math.round(getStockMovementValue(C, m)); x.n += -(Number(m.delta) || 0); if ((C.I[m.item] || {}).kind === 'fix') x.fix += -(Number(m.delta) || 0); if (isEstimatedMovementValue(m)) x.est = true; });
   const P = await loadStockReportPlans(db, Object.keys(A), 'id, data, surg, total'), rev = !!INV2_REV[q.role];
   const rows = Object.values(A).map(x => { const o = P[x.ref] || {}, d = parse(o.data, {}) || {}, sg = parse(o.surg, {}) || {};
     x.bg = ['ir', 'ko', 'it', 'sw', 'rt'].includes(sg.brand) ? sg.brand : (['ir', 'ko', 'it', 'sw', 'rt'].includes(d.brand) ? d.brand : '');
@@ -26,7 +26,7 @@ R2.margin = async (db, C, q) => {
   return { rows, rev };
 };
 R2.fore = async (db, C, q) => {
-  const N = i2Num(q.p.n, 30, 1, 180), td = tehranDay(), to = addDays(N, td);
+  const N = parseClampedInt(q.p.n, 30, 1, 180), td = tehranDay(), to = addDays(N, td);
   const AP = (await db.prepare(`SELECT id, plan, name, day, time, kind, doc FROM appts WHERE st='set' AND kind IN ('surg','tooth','soft') AND day>=? AND day<=? ORDER BY day, time`).bind(td, to).all()).results;
   const P = await loadStockReportPlans(db, AP.map(a => a.plan), 'id, name, data, surg'), seen = new Set(), need = {}, list = [];
   // a size recorded in the plan (brand + diameter + length; system only when written) → those items; otherwise the plan's brand group
@@ -62,10 +62,10 @@ R2.pva = async (db, C, q) => {
   return { rows };
 };
 async function computeStockKpi(db, C, from, to, F) {
-  const O = await stockBalancesBefore(db, C, from), E = await stockBalancesBefore(db, C, addDays(1, to)), M = await loadStockReportMoves(db, C, from, to, F), days = i2Days(from, to) + 1;
+  const O = await stockBalancesBefore(db, C, from), E = await stockBalancesBefore(db, C, addDays(1, to)), M = await loadStockReportMoves(db, C, from, to, F), days = countDaysBetween(from, to) + 1;
   const ok = id => F.itemOk(C.I[id]), sum = (X, f) => Object.keys(X).filter(ok).reduce((a, id) => a + f(X[id]), 0);
   const ov = sum(O, x => x.v), cv = sum(E, x => x.v); let cogs = 0; const cons = new Set();
-  M.forEach(m => { if (['use', 'out', 'waste'].includes(m.type)) cogs += -i2V(C, m); if (i2Cons(m)) cons.add(m.item); });
+  M.forEach(m => { if (['use', 'out', 'waste'].includes(m.type)) cogs += -getStockMovementValue(C, m); if (isStockConsumption(m)) cons.add(m.item); });
   const avgInv = (ov + cv) / 2, turn = avgInv > 0 ? Math.round(cogs / avgInv * 100) / 100 : null, doh = cogs > 0 ? Math.round(avgInv / (cogs / days) * 10) / 10 : null;
   // stock-out: running end-of-day balance per tracked item (min set or ever received)
   const D = {}; (await db.prepare(`SELECT item, day, SUM(delta) d FROM inv_moves WHERE day>=? AND day<=? GROUP BY item, day`).bind(from, to).all()).results.forEach(x => { (D[x.item] = D[x.item] || {})[x.day] = Number(x.d) || 0; });
@@ -81,13 +81,13 @@ async function computeStockKpi(db, C, from, to, F) {
   const slow = Object.keys(E).filter(id => ok(id) && E[id].q > 0 && !cons.has(id)).reduce((a, id) => a + E[id].v, 0);
   return { from, to, open: Math.round(ov), close: Math.round(cv), cogs: Math.round(cogs), turn, doh, events: ev, soDays: sd, counted: cl, exact: cz, acc: cl ? Math.round(cz / cl * 1000) / 10 : null, tied: Math.round(cv), slow: Math.round(slow), per };
 }
-R2.kpi = async (db, C, q) => { const len = i2Days(q.from, q.to) + 1; const cur = await computeStockKpi(db, C, q.from, q.to, q.F), prev = await computeStockKpi(db, C, addDays(-len, q.from), addDays(-1, q.from), q.F); return { cur, prev, rows: cur.per }; };
+R2.kpi = async (db, C, q) => { const len = countDaysBetween(q.from, q.to) + 1; const cur = await computeStockKpi(db, C, q.from, q.to, q.F), prev = await computeStockKpi(db, C, addDays(-len, q.from), addDays(-1, q.from), q.F); return { cur, prev, rows: cur.per }; };
 R2.age = async (db, C, q) => {
   const td = tehranDay(), R = {};
   (await db.prepare(`SELECT item, day, delta, price, cost FROM inv_moves WHERE type='in' AND delta>0 ORDER BY day DESC, at DESC`).all()).results.forEach(m => { (R[m.item] = R[m.item] || []).push(m); });
   const B = [['b1', 30], ['b2', 90], ['b3', 180], ['b4', 1e9]];
-  const rows = Object.values(C.I).filter(i => Number(i.qty) > 0 && q.F.itemOk(i)).map(i => { let left = Number(i.qty); const x = { item: i.id, qty: left, b1: 0, b2: 0, b3: 0, b4: 0, nd: 0, v1: 0, v2: 0, v3: 0, v4: 0, vnd: 0, oldest: '' }, avg = i.avg !== null && i.avg !== undefined ? i.avg : inv2Fc(C.FC, i);
-    for (const m of R[i.id] || []) { if (left <= 0) break; const n = Math.min(left, Number(m.delta)), age = i2Days(m.day, td), b = B.find(z => age <= z[1])[0], up = m.price !== null && m.price !== undefined ? Number(m.price) : (m.cost !== null && m.cost !== undefined ? m.cost : avg);
+  const rows = Object.values(C.I).filter(i => Number(i.qty) > 0 && q.F.itemOk(i)).map(i => { let left = Number(i.qty); const x = { item: i.id, qty: left, b1: 0, b2: 0, b3: 0, b4: 0, nd: 0, v1: 0, v2: 0, v3: 0, v4: 0, vnd: 0, oldest: '' }, avg = i.avg !== null && i.avg !== undefined ? i.avg : getFallbackUnitCost(C.FC, i);
+    for (const m of R[i.id] || []) { if (left <= 0) break; const n = Math.min(left, Number(m.delta)), age = countDaysBetween(m.day, td), b = B.find(z => age <= z[1])[0], up = m.price !== null && m.price !== undefined ? Number(m.price) : (m.cost !== null && m.cost !== undefined ? m.cost : avg);
       x[b] += n; x['v' + b.slice(1)] += n * up; left -= n; x.oldest = m.day; }
     if (left > 0) { x.nd = left; x.vnd = left * avg; }
     ['v1', 'v2', 'v3', 'v4', 'vnd'].forEach(k => { x[k] = Math.round(x[k]); }); x.val = x.v1 + x.v2 + x.v3 + x.v4 + x.vnd; return x; });
@@ -119,7 +119,7 @@ R2.bud = async (db, C, q) => {
   if (!months.length) return { ok: false, error: 'ماه‌ها مشخص نیست.' };
   const B = {}; (await db.prepare(`SELECT * FROM inv_budget WHERE month IN (${months.map(() => '?').join(',')})`).bind(...months.map(m => m.k)).all()).results.forEach(b => { B[b.month + '|' + b.grp] = Number(b.amount) || 0; });
   const rows = [];
-  for (const m of months) { const M = await loadStockReportMoves(db, C, m.from, m.to, q.F, ['in']), A = {}; M.forEach(x => { const g = stockItemGroup(C.I[x.item]); A[g] = (A[g] || 0) + Math.round(i2V(C, x)); });
+  for (const m of months) { const M = await loadStockReportMoves(db, C, m.from, m.to, q.F, ['in']), A = {}; M.forEach(x => { const g = stockItemGroup(C.I[x.item]); A[g] = (A[g] || 0) + Math.round(getStockMovementValue(C, x)); });
     INV2_GRP.forEach(g => { const b = B[m.k + '|' + g] || 0, a = A[g] || 0; if (b || a) rows.push({ month: m.k, grp: g, bud: b, act: a, var: a - b, pct: b ? Math.round(a / b * 1000) / 10 : null }); }); }
   return { rows };
 };

@@ -17,9 +17,9 @@ async function handle(req, env) {
   /* fix7c: a lost / reopened plan keeps its tasks and appointments in step */
   try { if (r && r.ok !== false && req && ['bookLost', 'undecidedSet', 'undecided', 'bookUndo', 'queueReopen', 'confirm'].includes(req.action)) { const id = String(req.id || (req.record && req.record.id) || (r && r.id) || ''); if (id) await syncLostProsthesisPatient(env.DB, id); } } catch (e) { console.error('fix7c lost', e && e.message); }
   /* m40: work list of a plain lab employee: only his own open orders, without money */
-  try { if (req && req.action === 'labList' && r && r.ok && Array.isArray(r.items) && m40Plain(r.me)) { const id = r.me.id;
-    r.items = r.items.filter(x => !['done', 'cancel'].includes(x.st) && (x.steps || []).some(s => (s.st === 'pend' || s.st === 'acc') && (s.asg === id || s.acc_by === id))).map(x => Object.assign({}, x, { data: hideLabMoneyFields(x.data), log: m40Log(x.log) })); r.m40 = 1; } }
-  catch (e) { console.error('m40 list', e && e.message); if (req && req.action === 'labList' && r && m40Plain(r.me)) r = { ok: false, error: 'فهرست کارها آماده نشد. دوباره تلاش کنید.' }; /* never the unfiltered list */ }
+  try { if (req && req.action === 'labList' && r && r.ok && Array.isArray(r.items) && isPlainLabMember(r.me)) { const id = r.me.id;
+    r.items = r.items.filter(x => !['done', 'cancel'].includes(x.st) && (x.steps || []).some(s => (s.st === 'pend' || s.st === 'acc') && (s.asg === id || s.acc_by === id))).map(x => Object.assign({}, x, { data: hideLabMoneyFields(x.data), log: hideMoneyLogEntries(x.log) })); r.m40 = 1; } }
+  catch (e) { console.error('m40 list', e && e.message); if (req && req.action === 'labList' && r && isPlainLabMember(r.me)) r = { ok: false, error: 'فهرست کارها آماده نشد. دوباره تلاش کنید.' }; /* never the unfiltered list */ }
   /* m42: ping tells the page which roles this person holds */
   try { if (req && req.action === 'ping' && r && r.ok && req._user && Array.isArray(req._user.roles)) { r.roles = req._user.roles; r.uid = req._user.id; } } catch (e) { }
   /* m42d: the picture after the save */

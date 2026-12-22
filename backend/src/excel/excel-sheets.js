@@ -5,7 +5,7 @@ async function buildExcelSheet(db, req) {
   if (kind === 'bank') {
     const { results } = await db.prepare('SELECT id, name, nid, data, createdAt FROM plans ORDER BY createdAt').all();
     const rows = results.map(r => { const d = parse(r.data, {}) || {}, h = d.h || {}; return { plan: r.id, name: r.name || h.name || '', file: h.file || '', nid: r.nid || h.nid || '', graphy: h.graphy || '', phone: h.phone || '', since: r.createdAt }; });
-    rows.sort((a, b) => (xlNum(a.file) || 1e12) - (xlNum(b.file) || 1e12));
+    rows.sort((a, b) => (parseDigitsOrZero(a.file) || 1e12) - (parseDigitsOrZero(b.file) || 1e12));
     return { ok: true, rows };
   }
   if (kind === 'info') { const s = await settings(db); return { ok: true, catalog: s.catalog || [] }; }

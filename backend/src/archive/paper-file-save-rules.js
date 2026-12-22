@@ -2,7 +2,7 @@
 const M2_AX = { aox: 1, ovd: 1 };
 const M2_NO_I = { pros: 1, crw: 1, tmp: 1, esx: 1, dnt: 1 /* m43d */ };
 const M2_NO_P = { ext: 1, ext2: 1, ext3: 1, imp: 1, gbr1: 1, gbr2: 1, gbr3: 1, gbr4: 1, sino1: 1, sino2: 1, sinc1: 1, sinc2: 1, alv1: 1, alv2: 1, alv3: 1, hard1: 1, hard2: 1, hard3: 1, tn1: 1, tn2: 1, tn3: 1, sgd: 1, sub: 1, vip: 1, ram: 1, unc: 1, fgg: 1, reimp: 1 };
-const m29Tooth = t => (({ UR: '1', UL: '2', LL: '3', LR: '4' })[String(t).slice(0, 2)] || '') + String(t).slice(2);
+const formatFdiToothNumber = t => (({ UR: '1', UL: '2', LL: '3', LR: '4' })[String(t).slice(0, 2)] || '') + String(t).slice(2);
 const M29_SUB = { exam: ['aexam', 'معاینه'], fup: ['afup', 'پیگیری'] };
 /* the kind of a paper file: only = 'i' (implant only), 'p' (prosthesis only) or '' (complete) */
 async function storePaperFileKind(db, id, only) {
@@ -25,7 +25,7 @@ async function savePaperFile(db, req, role) {
   let form = a;
   if (sub) { form = Object.assign({}, a); if (o0) { delete form.open; delete form.type; delete form.stage; delete form.due; } else { form.open = false; form.stage = ''; form.due = ''; } }
   /* amounts are digits only */
-  { const e = fx7AmtList(a.pays, 'پرداخت') || amountError(a.rem, 'مانده‌ی بدهی') || (Array.isArray(a.lines) ? a.lines.map(l => l && amountError(l.price, 'تعرفه')).find(Boolean) : '') || '';
+  { const e = findAmountListError(a.pays, 'پرداخت') || amountError(a.rem, 'مانده‌ی بدهی') || (Array.isArray(a.lines) ? a.lines.map(l => l && amountError(l.price, 'تعرفه')).find(Boolean) : '') || '';
   if (e) return { ok: false, error: e }; }
   const only = ['i', 'p'].includes(a.only) ? a.only : '';
   if (only && Array.isArray(a.lines)) { const N = only === 'i' ? M2_NO_I : M2_NO_P; const bad = a.lines.find(l => l && N[l.k]); /* «فقط پروتز»: the page sends no implant line for All on X / overdenture */
@@ -40,7 +40,7 @@ async function savePaperFile(db, req, role) {
       if (ol && Number(ol.rm || 0) === Number(l.rm || 0) && ol.day === l.day && (ol.teeth || []).join() === (l.teeth || []).join()) { if (ol.rmT) { l.rmT = ol.rmT; l.rmDue = ol.rmDue; ch = true; } return; }
       if (ol && ol.rmT) ops.push(shut(ol.rmT, 'جایگزین با ویرایش پرونده‌ی جا مانده'));
       if (l.rm) { let due = addMonths(l.rm, l.day); if (due < td) due = td; const tid = uuid();
-        ops.push(db.prepare('INSERT INTO tasks (id,plan,name,phone,kind,due,done,doneAt,note,by,created,info) VALUES (?,?,?,?,?,?,0,\'\',?,?,?,?)').bind(tid, o.id, o.name || '', tcut(h.phone, 30), 'book', due, 'کاشت دوباره — دندان ' + (l.teeth || []).map(m29Tooth).join('، ') + ' · ' + pr2N(l.rm) + ' ماه بعد از فیلد شدن (پرونده‌ی جا مانده)', who, now, 'reimp'));
+        ops.push(db.prepare('INSERT INTO tasks (id,plan,name,phone,kind,due,done,doneAt,note,by,created,info) VALUES (?,?,?,?,?,?,0,\'\',?,?,?,?)').bind(tid, o.id, o.name || '', tcut(h.phone, 30), 'book', due, 'کاشت دوباره — دندان ' + (l.teeth || []).map(formatFdiToothNumber).join('، ') + ' · ' + toPersianDigits(l.rm) + ' ماه بعد از فیلد شدن (پرونده‌ی جا مانده)', who, now, 'reimp'));
         l.rmT = tid; l.rmDue = due; ch = true; } });
     Object.values(oldL).forEach(ol => { if (!seen[ol.id] && ol.rmT) ops.push(shut(ol.rmT, 'ردیف «فیلد شدن ایمپلنت» از پرونده حذف شد')); });
     if (sub) { const same = sub0 && sub0.k === sub && sub0.due === sdue;

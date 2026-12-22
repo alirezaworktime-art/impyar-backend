@@ -23,7 +23,7 @@ async function getLabReport(db, req) {
   const byWt = {}, byAc = {}, bySt = {};
   const inv = (await db.prepare(`SELECT lab, total, acct FROM lab_inv WHERE st<>'void' AND day>=? AND day<=?`).bind(from, to).all()).results, invBy = inv.reduce((m, i) => { if (i.lab) m[i.lab] = (m[i.lab] || 0) + (i.total || 0); return m; }, {});
   for (const l of labs) {
-    const d = l.d, ac = await resolveLabAccount(db, l, d, S, A), late = l.due && ((['ready', 'done'].includes(l.st) ? l5Day(l.upd) : tehranDay()) > l.due) ? 1 : 0, redo = Number(d.redo) || 0, units = (d.teeth || []).length, amt = invBy[l.id] || 0;
+    const d = l.d, ac = await resolveLabAccount(db, l, d, S, A), late = l.due && ((['ready', 'done'].includes(l.st) ? getTehranDayOfTime(l.upd) : tehranDay()) > l.due) ? 1 : 0, redo = Number(d.redo) || 0, units = (d.teeth || []).length, amt = invBy[l.id] || 0;
     inc(byWt, d.wt || (d.for === 'tryin' ? 'رزین پیچ‌شونده' : '—'), m => { m.n++; m.units += units; m.late += late; m.redo += redo ? 1 : 0; m.amt += amt; });
     inc(byAc, an[ac] || (d.clinic ? 'کلینیک ' + d.clinic : '— بدون طرف حساب'), m => { m.n++; m.units += units; m.late += late; m.redo += redo ? 1 : 0; m.amt += amt; });
     bySt[l.st] = (bySt[l.st] || 0) + 1;

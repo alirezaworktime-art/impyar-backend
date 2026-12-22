@@ -4,15 +4,15 @@ const P7_ITER = 100000;
 const P7_KV = ['surgery', 'inventory', 'lab', 'manager', 'staff', 'doctor', 'consultant', 'oclin', 'lfdoc', 'lflab', 'lfnazer']; /* oclin: oc1; lfdoc, lflab: lf1; lfnazer: m20 observer */
 const P7_SHARED = { staff: 1, doctor: 1, consultant: 1 };
 const P7_FIELDS = [['surgPw', 'surgery', 'دستیار جراحی'], ['invPw', 'inventory', 'انباردار'], ['labPw', 'lab', 'لابراتوار'], ['mgrPw', 'manager', 'مدیر'], ['staffPw', 'staff', 'منشی'], ['docPw', 'doctor', 'پزشک'], ['consPw', 'consultant', 'مشاور'], ['ocPw', 'oclin', 'سایر کلینیک‌ها']]; /* ocPw: oc1 */
-const p7hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const bytesToHex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 async function derivePasswordKey(pw, saltHex, iter) {
   const salt = new Uint8Array(saltHex.match(/../g).map(x => parseInt(x, 16)));
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pw)), 'PBKDF2', false, ['deriveBits']);
-  return p7hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, key, 256));
+  return bytesToHex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, key, 256));
 }
-async function hashPassword(pw) { const s = p7hex(crypto.getRandomValues(new Uint8Array(16))); return 'p2$' + P7_ITER + '$' + s + '$' + await derivePasswordKey(pw, s, P7_ITER); }
+async function hashPassword(pw) { const s = bytesToHex(crypto.getRandomValues(new Uint8Array(16))); return 'p2$' + P7_ITER + '$' + s + '$' + await derivePasswordKey(pw, s, P7_ITER); }
 /* short non-unique tag so a personal account can be found without an unsalted hash */
-const p7Tag = async pw => (await sha('ipk-tag|' + String(pw))).slice(0, 6);
+const getPasswordTag = async pw => (await sha('ipk-tag|' + String(pw))).slice(0, 6);
 function isSameHashSafe(a, b) { a = String(a); b = String(b); if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 /* 'p2' | 'sha' (legacy, caller upgrades) | '' */
 async function checkPasswordHash(pw, stored, shaH) {
@@ -36,7 +36,7 @@ async function loginWithPassword(db, pw) {
   if (!(r && r.role)) { try { const s = String(pw || ''); if (s.startsWith('lf|nazer|')) { const K = await loadRolePasswords(db); if (!K.lfnazer) { const alt = 'lf|doctor|' + s.slice(9); if (await checkPasswordHash(alt, LF_DEF.lfdoc, await sha('ipk|' + alt))) r = { role: 'lfnazer', user: null }; } } } catch (e) { } }
   /* m42: a shared password that is switched off no longer opens its cartable; a personal account carries all its roles */
   if (r && r.role && !r.user) { if (M42_SHARED.includes(r.role) && (await loadDisabledSharedPasswords(db))[r.role]) return { role: '', user: null }; return r; }
-  if (r && r.user) { const u = await db.prepare('SELECT role, roles FROM users WHERE id=?').bind(r.user.id).first(); const R = u ? m42Roles(u) : [r.role]; r.user.roles = R.length ? R : [r.role]; if (!r.user.roles.includes(r.role)) r.role = r.user.roles[0]; }
+  if (r && r.user) { const u = await db.prepare('SELECT role, roles FROM users WHERE id=?').bind(r.user.id).first(); const R = u ? listUserRoles(u) : [r.role]; r.user.roles = R.length ? R : [r.role]; if (!r.user.roles.includes(r.role)) r.role = r.user.roles[0]; }
   return r;
 }
 /* whose password is this: { role, user } — a built-in role password (only while the manager has not set that role's password), a role password set by the manager, or a personal account; an old-format hash is stored again in the p2 format */
@@ -46,7 +46,7 @@ async function findPasswordOwner(db, pw) {
   if (role && K[role]) role = '';
   if (role) return { role, user: null };
   for (const r of P7_KV) { const c = K[r] ? await checkPasswordHash(pw, K[r], h) : ''; if (c) { if (c === 'sha') await kvSet(db, 'pw:' + r, await hashPassword(pw)).run(); return { role: r, user: null }; } }
-  const tag = await p7Tag(pw);
+  const tag = await getPasswordTag(pw);
   const { results } = await db.prepare('SELECT id, name, role, ph FROM users WHERE active=1 AND (pk=? OR ph=?) LIMIT 20').bind(tag, h).all();
   for (const u of results) { const c = await checkPasswordHash(pw, u.ph, h); if (c) { if (c === 'sha') await db.prepare('UPDATE users SET ph=?, pk=? WHERE id=?').bind(await hashPassword(pw), tag, u.id).run(); return { role: u.role, user: { id: u.id, name: u.name } }; } }
   return { role: '', user: null };
@@ -57,7 +57,7 @@ async function findPasswordClash(db, pw, exceptKv, exceptUser, activeOnly) {
   if (PW_HASH[h]) return 'role';
   const K = await loadRolePasswords(db);
   for (const r of P7_KV) if (r !== exceptKv && K[r] && await checkPasswordHash(pw, K[r], h)) return 'role';
-  const tag = await p7Tag(pw);
+  const tag = await getPasswordTag(pw);
   const { results } = await db.prepare(`SELECT id, ph FROM users WHERE (pk=? OR ph=?) AND id<>?${activeOnly ? ' AND active=1' : ''} LIMIT 50`).bind(tag, h, exceptUser || '').all();
   for (const u of results) if (await checkPasswordHash(pw, u.ph, h)) return 'user';
   return '';

@@ -6,15 +6,15 @@ async function initExcelTables(db) {
   await db.batch([db.prepare(`CREATE TABLE IF NOT EXISTS xl_work (id TEXT PRIMARY KEY, plan TEXT, day TEXT, svc TEXT, qty REAL, doc TEXT, init TEXT, note TEXT, by TEXT, at TEXT, del INTEGER DEFAULT 0)`),
     db.prepare('CREATE INDEX IF NOT EXISTS xl_work_pd ON xl_work (plan, day)')]);
 }
-const xlNum = v => { const n = Number(String(v || '').replace(/[^\d]/g, '')); return Number.isFinite(n) ? n : 0; };
+const parseDigitsOrZero = v => { const n = Number(String(v || '').replace(/[^\d]/g, '')); return Number.isFinite(n) ? n : 0; };
 /* the Excel's «شماره پرونده»: kept in data.h.file; new files get the next number after the biggest one in use */
 async function assignExcelFileNumber(db, o) {
   if (!o) return '';
   const d = parse(o.data, {}) || {}; d.h = d.h || {};
   if (d.h.file) return String(d.h.file);
   if (!o.fxMake) return ''; /* fx1 */
-  let n = xlNum(await kvGet(db, 'xl:fileno'));
-  if (!n) { const { results } = await db.prepare('SELECT data FROM plans').all(); results.forEach(r => { const x = parse(r.data, {}) || {}; const f = xlNum(x.h && x.h.file); if (f > n && f < 10000000) n = f; }); if (n < 1000) n = 1000; }
+  let n = parseDigitsOrZero(await kvGet(db, 'xl:fileno'));
+  if (!n) { const { results } = await db.prepare('SELECT data FROM plans').all(); results.forEach(r => { const x = parse(r.data, {}) || {}; const f = parseDigitsOrZero(x.h && x.h.file); if (f > n && f < 10000000) n = f; }); if (n < 1000) n = 1000; }
   n++; d.h.file = String(n);
   await db.batch([kvSet(db, 'xl:fileno', String(n)), db.prepare('UPDATE plans SET data=? WHERE id=?').bind(JSON.stringify(d), o.id)]);
   return d.h.file;

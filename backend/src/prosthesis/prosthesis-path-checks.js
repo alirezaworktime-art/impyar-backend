@@ -9,7 +9,7 @@ const F6_LABOPEN = "st IN ('new','recv','making','redo')";
 /* «سفارش لاب ثبت نشده»: prosthesis at «لابراتوار» with no order the lab is working on */
 async function listProsthesisWithoutLabOrder(db) {
   const r = await db.prepare(`SELECT id, name, data, pros FROM plans WHERE pros IS NOT NULL AND json_valid(pros) AND json_extract(pros,'$.stage')='lab' AND COALESCE(queue,'') NOT IN ('lost') AND id NOT IN (SELECT plan FROM labs WHERE ${F6_LABOPEN} AND plan IS NOT NULL)`).all();
-  return r.results.map(o => { const pr = parse(o.pros, {}) || {}; return { id: o.id, name: o.name, phone: (((parse(o.data, {}) || {}).h) || {}).phone || '', days: pr.at ? Math.floor((Date.now() - Date.parse(pr.at)) / 864e5) : 0, after: pr.after || '', redo: pr.after && pr.redo ? (pr.redo[pr.after] || 0) : 0, repair: pr.repair ? 1 : 0, type: pr2Type(pr) }; });
+  return r.results.map(o => { const pr = parse(o.pros, {}) || {}; return { id: o.id, name: o.name, phone: (((parse(o.data, {}) || {}).h) || {}).phone || '', days: pr.at ? Math.floor((Date.now() - Date.parse(pr.at)) / 864e5) : 0, after: pr.after || '', redo: pr.after && pr.redo ? (pr.redo[pr.after] || 0) : 0, repair: pr.repair ? 1 : 0, type: getProsthesisType(pr) }; });
 }
 /* history: only the newest change of a patient can be undone */
 async function getNewestPatientEvent(db, plan) { return db.prepare(`SELECT id FROM events WHERE plan=? AND undone=0 AND kind<>'evUndo' ORDER BY at DESC, rowid DESC LIMIT 1`).bind(plan).first(); }

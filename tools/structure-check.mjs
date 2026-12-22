@@ -14,4 +14,6 @@ const layers = files.flatMap(f => [...fs.readFileSync(path.join(SRC, f), 'utf8')
 ok(!layers.length, 'no layer chains (name__0, name__1, ...)', layers);
 const names = files.filter(f => !/^[a-z-]+\/[a-z][a-z0-9]*(-[a-z0-9]+)*\.js$/.test(f) || /\/\d|\/(?:fix|arc|fx|xl|sec|dm|pa|pl|pk|ux|ex|oc|lb|lf|[a-z])\d+[a-z]?\.js$/.test(f));
 ok(!names.length, 'file names say what the file does (section/kebab-case)', names);
+const coded = files.flatMap(f => [...fs.readFileSync(path.join(SRC, f), 'utf8').matchAll(/^(?:(?:async )?function\s*\*?\s*([\w$]+)|(?:const|let)\s+([\w$]+)\s*=\s*(?:async\s*)?(?:function\b|\([^()]*\)\s*=>|[\w$]+\s*=>))/gm)].map(m => m[1] || m[2])).filter(n => /^_?[a-zA-Z]{1,5}\d+[a-z]*([A-Z_]|$)/.test(n));
+ok(!coded.length, 'function names say what they do (no ticket codes)', coded);
 console.log(bad ? `\n${bad} check(s) FAILED` : '\nSTRUCTURE ALL OK'); process.exit(bad ? 1 : 0);

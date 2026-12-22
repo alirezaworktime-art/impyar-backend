@@ -13,7 +13,7 @@ async function invMove(db, req) {
   const sup = req.sup ? await getStockSupplier(db, req.sup) : null; if (req.sup && !sup) return { ok: false, error: 'تأمین‌کننده پیدا نشد.' };
   if (type === 'waste' && !tcut(req.note, 300)) return { ok: false, error: 'دلیل ضایعات را بنویسید (مثلاً شکسته، آلوده، تاریخ گذشته).' };
   if (type === 'in') {
-    const price = i2Int(req.price); if (Number.isNaN(price)) return { ok: false, error: 'قیمت واحد را درست وارد کنید.' };
+    const price = parseOptionalStockNumber(req.price); if (Number.isNaN(price)) return { ok: false, error: 'قیمت واحد را درست وارد کنید.' };
     const day = checkStockReceiptDay(req.day); if (!day) return { ok: false, error: 'تاریخ رسید باید امروز یا حداکثر ۳۰ روز قبل باشد.' };
     const ops = stockReceiptOps(db, {}, it, n, price, await loadStockItemCosts(db), { by: req.by, note: req.note, sup: sup ? sup.id : null, inv: tcut(req.inv, 40) || null, day });
     await db.batch([...ops, invBump(db)]);
@@ -36,7 +36,7 @@ async function invRecv(db, req) {
   if (invNo && sup && !r.again && await db.prepare(`SELECT id FROM inv_moves WHERE type='in' AND sup=? AND inv=? LIMIT 1`).bind(sup.id, invNo).first()) return { ok: false, dup: 1, error: 'این شماره فاکتور برای این تأمین‌کننده قبلاً ثبت شده است.' };
   const P = [];
   for (const [k, x] of L.entries()) {
-    const n = parseInt(toEnD(x && x.n), 10), price = i2Int(x && x.price), row = 'ردیف ' + (k + 1) + ': ';
+    const n = parseInt(toEnD(x && x.n), 10), price = parseOptionalStockNumber(x && x.price), row = 'ردیف ' + (k + 1) + ': ';
     if (!isFinite(n) || n <= 0 || n > 100000) return { ok: false, error: row + 'تعداد را درست وارد کنید.' };
     if (Number.isNaN(price)) return { ok: false, error: row + 'قیمت واحد را درست وارد کنید.' };
     if (x.item) { const it = await db.prepare('SELECT * FROM inv_items WHERE id=?').bind(tcut(x.item, 60)).first(); if (!it) return { ok: false, error: row + 'قلم پیدا نشد.' }; P.push({ it, n, price }); }
@@ -80,7 +80,7 @@ async function invSup(db, req) {
 async function invBudget(db, req) {
   const R = (Array.isArray(req.rows) ? req.rows : []).slice(0, 600), ops = [];
   for (const r of R) { const m = String(r && r.month || ''), g = String(r && r.grp || ''); if (!/^\d{4}-\d{2}$/.test(m) || !INV2_GRP.includes(g)) return { ok: false, error: 'ماه یا گروه نامعتبر است.' };
-    const a = i2Int(r.amount); if (Number.isNaN(a)) return { ok: false, error: 'مبلغ بودجه نامعتبر است.' };
+    const a = parseOptionalStockNumber(r.amount); if (Number.isNaN(a)) return { ok: false, error: 'مبلغ بودجه نامعتبر است.' };
     ops.push(a ? db.prepare('INSERT OR REPLACE INTO inv_budget (month,grp,amount) VALUES (?,?,?)').bind(m, g, a) : db.prepare('DELETE FROM inv_budget WHERE month=? AND grp=?').bind(m, g)); }
   if (!ops.length) return { ok: false, error: 'چیزی برای ذخیره نیست.' };
   await db.batch(ops); return { ok: true, n: ops.length };

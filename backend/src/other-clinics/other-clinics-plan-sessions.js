@@ -4,7 +4,7 @@
    nothing here touches appointments, tasks or inventory (owner). ---- */
 const OC3_SECS = ['ext', 'imp', 'gbr', 'sin', 'alv', 'pon', 'surg', 'sub', 'aox', 'vip', 'crw', 'ram', 'ovd', 'fgg', 'tmp', 'cbct', 'anes', 'cons']; /* cons: m19, «رضایت‌نامه» card */
 const OC3_PROS = ['crw', 'pon', 'tmp', 'ovd', 'aox'];
-const OC3_SEC = v => { v = String(v || ''); return OC3_SECS.includes(v) ? v : ''; };
+const getValidSessionSection = v => { v = String(v || ''); return OC3_SECS.includes(v) ? v : ''; };
 let OC3_OK = false;
 async function initOtherClinicPlanTable(db) {
   if (OC3_OK) return; await initOtherClinicPatientTables(db);
@@ -26,15 +26,15 @@ function cleanOtherClinicSections(s) {
 async function saveOtherClinicSectionSession(db, req, by, now) {
   const s = req.s || {}, L = await listOtherClinics(db), c = L.find(x => x.id === String(s.clinic || '')); if (!c) return { ok: false, error: 'کلینیک را انتخاب کنید.' };
   const kind = s.kind === 'pros' ? 'pros' : 'work';
-  const day = ocDay(s.day); if (!day) return { ok: false, error: 'تاریخ درست نیست.' }; if (day > tehranDay(Date.now() + 864e5)) return { ok: false, error: 'تاریخ جلسه نمی‌تواند در آینده باشد.' };
+  const day = getValidDayOrEmpty(s.day); if (!day) return { ok: false, error: 'تاریخ درست نیست.' }; if (day > tehranDay(Date.now() + 864e5)) return { ok: false, error: 'تاریخ جلسه نمی‌تواند در آینده باشد.' };
   let p; try { p = await findOrAddOtherClinicPatient(db, c.id, s.pat, s.name, by, now); } catch (e) { return { ok: false, error: e.message }; }
   const secs = cleanOtherClinicSections(s.s), items = [];
   for (const x of (Array.isArray(s.items) ? s.items : []).slice(0, 40)) { const q = Math.round(Number(toEnD(String(x && x.q || 0)))); if (!Number.isFinite(q) || q < 0 || q > 999) return { ok: false, error: 'تعداد درست نیست.' }; if (!q) continue;
     const v = c.svc.find(z => z.k === String(x.k || '') && !/^ps_/.test(z.k)); if (!v) return { ok: false, error: 'خدمت در تعرفه‌ی این کلینیک نیست.' };
-    const pr = ocAmt(x.p === '' || x.p == null ? v.p : x.p); if (!Number.isFinite(pr) || pr < 0) return { ok: false, error: `تعرفه‌ی «${v.n}» درست نیست.` };
+    const pr = parseOtherClinicAmount(x.p === '' || x.p == null ? v.p : x.p); if (!Number.isFinite(pr) || pr < 0) return { ok: false, error: `تعرفه‌ی «${v.n}» درست نیست.` };
     items.push({ k: v.k, n: v.n, q, p: pr, sec: v.sec || '' }); }
   if (!items.length && !Object.keys(secs).length) return { ok: false, error: 'دست‌کم یک کار علامت بزنید.' };
-  const id = ocId(s.id, 's'), old = await db.prepare('SELECT * FROM oc_ses WHERE id=?').bind(id).first(); if (old && old.st !== 'ok') return { ok: false, error: 'این جلسه حذف شده است.' };
+  const id = getValidIdOrNew(s.id, 's'), old = await db.prepare('SELECT * FROM oc_ses WHERE id=?').bind(id).first(); if (old && old.st !== 'ok') return { ok: false, error: 'این جلسه حذف شده است.' };
   if (old && old.pat !== p.id) return { ok: false, error: 'جلسه مال بیمار دیگری است.' };
   const n = old ? old.n : ((await db.prepare('SELECT COUNT(*) n FROM oc_ses WHERE pat=? AND st=\'ok\'').bind(p.id).first()).n + 1);
   const amount = items.reduce((a, it) => a + it.q * it.p, 0), last = s.last ? 1 : 0, note = tcut(String(s.note || '').trim(), 400);

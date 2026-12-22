@@ -4,8 +4,8 @@ async function labSet(db, req, role) {
   if (req && !req._m40in && await getPlainLabEmployee(db, req)) return M40_NO;
   /* m23 (owner, 2026-11-13): «اصلاح» on an order the lab has not started is an edit of the order, not a return; a delivery date in the past only with a confirmation */
   if (req && role !== 'lab') { let l0 = null; try { l0 = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); } catch (e) { }
-    if (l0 && isDay(req.due) && req.due !== l0.due) { const e = m23DuePast(req); if (e) return e; }
-    if (l0 && req.st === 'redo' && (l0.st === 'new' || l0.st === 'recv') && !(await l2Steps(db, l0.id)).length) { /* the lab has not touched it: edit, not a return */
+    if (l0 && isDay(req.due) && req.due !== l0.due) { const e = checkPastDueDate(req); if (e) return e; }
+    if (l0 && req.st === 'redo' && (l0.st === 'new' || l0.st === 'recv') && !(await listLabSteps(db, l0.id)).length) { /* the lab has not touched it: edit, not a return */
       const note = tcut(req.note, 500), now = nowIso(), by = tcut(req.by, 60) || '', d = parse(l0.data, {}) || {}, log = parse(l0.log, []) || [];
       if (!note) return { ok: false, error: 'بنویسید چه اصلاحی لازم است.' };
       d.note = tcut((d.note ? d.note + '\n' : '') + 'اصلاح: ' + note, 1000);
@@ -27,9 +27,9 @@ async function labSet(db, req, role) {
       if (req.st === 'new' && l22.st === 'ready') { /* the work went back to the lab: the patient is not waiting for a try-in any more */
         const lf = (parse(l22.data, {}) || {}).for, to = lf === 'abut' ? 'rabt' : PR2_FOR.includes(lf) ? lf : 'tryin';
         if (pr.stage === to) { pr.after = to; pr.stage = 'lab'; pr.at = now; delete pr.wait; pr.log = (pr.log || []).concat([{ k: 'lab', at: now, by, note: 'سفارش آماده به لابراتوار برگشت؛ نوبت تست لازم نیست' }]).slice(-80); ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id)); }
-        if (!(await m22OpenLabs(db, o.id)).some(x => x.st === 'ready')) ops.push(closeTasks(db, o.id, ['labready'], 'سفارش به لابراتوار برگشت'));
+        if (!(await listOpenLabOrders(db, o.id)).some(x => x.st === 'ready')) ops.push(closeTasks(db, o.id, ['labready'], 'سفارش به لابراتوار برگشت'));
       }
-      if (req.st === 'cancel' && pr.stage === 'lab' && !(await m22OpenLabs(db, o.id)).length) { /* nothing is being made: the doctor has to order again */
+      if (req.st === 'cancel' && pr.stage === 'lab' && !(await listOpenLabOrders(db, o.id)).length) { /* nothing is being made: the doctor has to order again */
         pr.log = (pr.log || []).concat([{ k: 'lab', at: now, by, note: 'سفارش لابراتوار لغو شد؛ سفارش تازه لازم است' }]).slice(-80); ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(pr), o.id));
       }
       if (ops.length) { ops.push(bump(db)); await db.batch(ops); } } } } catch (e) { console.error('m22 labSet', e && e.message); }
@@ -58,8 +58,8 @@ async function labSetPros(db, req, role) {
       ops.push(closeTasks(db, l.plan, ['labready'], st === 'redo' ? 'برگشت به لابراتوار برای اصلاح' : 'سفارش لابراتوار لغو شد'));
     if (p1 && st === 'ready') {
       let ch = false;
-      if (p0 && p0.wait && PR2_TEST.includes(p0.stage) && p1.stage !== p0.stage) { p1.pend = { lid: l.id, to: p1.stage }; p1.stage = p0.stage; p1.at = p0.at; p1.wait = p0.wait; p1.log = (p1.log || []).concat([{ k: p0.stage, at: nowIso(), by: 'لابراتوار', note: 'کار بعدی (' + pr2L(p1.pend.to) + ') آماده شد؛ بعد از ثبت نتیجه‌ی تست' }]).slice(-80); ch = true; }
-      if (PR2_TEST.includes(p1.stage) && !pr2Path(pr2Type(p1)).includes(p1.stage)) { const was = p1.stage; p1.stage = 'tryin'; p1.log = (p1.log || []).concat([{ k: 'tryin', at: nowIso(), by: 'لابراتوار', note: 'مرحله‌ی «' + pr2L(was) + '» در مسیر «' + PR2_TL[pr2Type(p1)] + '» نیست؛ تست رزین' }]).slice(-80); ch = true; }
+      if (p0 && p0.wait && PR2_TEST.includes(p0.stage) && p1.stage !== p0.stage) { p1.pend = { lid: l.id, to: p1.stage }; p1.stage = p0.stage; p1.at = p0.at; p1.wait = p0.wait; p1.log = (p1.log || []).concat([{ k: p0.stage, at: nowIso(), by: 'لابراتوار', note: 'کار بعدی (' + getProsthesisStageLabel(p1.pend.to) + ') آماده شد؛ بعد از ثبت نتیجه‌ی تست' }]).slice(-80); ch = true; }
+      if (PR2_TEST.includes(p1.stage) && !getProsthesisPath(getProsthesisType(p1)).includes(p1.stage)) { const was = p1.stage; p1.stage = 'tryin'; p1.log = (p1.log || []).concat([{ k: 'tryin', at: nowIso(), by: 'لابراتوار', note: 'مرحله‌ی «' + getProsthesisStageLabel(was) + '» در مسیر «' + PR2_TL[getProsthesisType(p1)] + '» نیست؛ تست رزین' }]).slice(-80); ch = true; }
       if (ch) ops.push(db.prepare('UPDATE plans SET pros=? WHERE id=?').bind(JSON.stringify(p1), l.plan));
     }
   }
@@ -79,8 +79,8 @@ async function changeLabOrderState(db, req, role) {
   if (!st && !note) return { ok: true };
   if (role === 'lab' && (st === 'recv' || st === 'making')) return { ok: false, error: 'برای شروع کار از «دریافت و شروع کار» استفاده کنید.' };
   if (role === 'lab' && st === 'ready' && l.st !== 'making') return { ok: false, error: 'این کار در حال ساخت نیست؛ برای کار برگشتی اول «دریافت و شروع کار» را بزنید.' };
-  if (role === 'lab' && st === 'ready') { const S = await l2Steps(db, l.id), me = await getLabActor(db, req); if (!S.length) return { ok: false, error: 'اول «دریافت و شروع کار» را بزنید.' }; if (!me.recep && !me.sup) return { ok: false, error: 'ارسال با حساب پذیرش یا سرپرست لابراتوار است.' }; if (!S.every(l2Done) && !me.sup) return { ok: false, error: 'همه‌ی مراحل ساخت هنوز انجام نشده است.' }; }
-  if (st === 'redo' && role !== 'lab' && changed) { await (await recordLabReturn(db, l, 'client_return', await l2Steps(db, l.id), null, note, req.by)).run(); }
+  if (role === 'lab' && st === 'ready') { const S = await listLabSteps(db, l.id), me = await getLabActor(db, req); if (!S.length) return { ok: false, error: 'اول «دریافت و شروع کار» را بزنید.' }; if (!me.recep && !me.sup) return { ok: false, error: 'ارسال با حساب پذیرش یا سرپرست لابراتوار است.' }; if (!S.every(isLabStepFinished) && !me.sup) return { ok: false, error: 'همه‌ی مراحل ساخت هنوز انجام نشده است.' }; }
+  if (st === 'redo' && role !== 'lab' && changed) { await (await recordLabReturn(db, l, 'client_return', await listLabSteps(db, l.id), null, note, req.by)).run(); }
   const now = nowIso(), log = parse(l.log, []);
   log.push({ st: st || '', at: now, by: tcut(req.by, 60) || (role === 'lab' ? 'لابراتوار' : ''), note, lab: role === 'lab' ? 1 : 0 });
   const ops = [db.prepare('UPDATE labs SET st=?, upd=?, log=?, due=? WHERE id=?').bind(st || l.st, now, JSON.stringify(log.slice(-80)), (role !== 'lab' && isDay(req.due)) ? req.due : l.due, l.id), lbump(db), bump(db)];

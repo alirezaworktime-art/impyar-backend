@@ -2,10 +2,10 @@
 const FX4_ACK = { staff: 1, consultant: 1, manager: 1 };
 const FX4_MONEYR = { staff: 1, consultant: 1, manager: 1, accountant: 1 };
 const FX4_TREATQ = ['surgdone', 'surgpart'];
-const fx4Treated = o => Number(o.surgN) > 0 || !!(o.pros && o.pros !== '' && !fx5PonlyNew(o.pros)) || FX4_TREATQ.includes(o.queue || '');
+const hasTreatmentStarted = o => Number(o.surgN) > 0 || !!(o.pros && o.pros !== '' && !isUntouchedProsthesisOnly(o.pros)) || FX4_TREATQ.includes(o.queue || '');
 /* the patient's balance from the plan row, its payments and its refunds */
 function calcPatientBalance(o, pays, rfs) {
-  const d = typeof o.data === 'string' ? (parse(o.data, {}) || {}) : (o.data || {}), sg = parse(o.surg, {}) || {}, tr = fx4Treated(o);
+  const d = typeof o.data === 'string' ? (parse(o.data, {}) || {}) : (o.data || {}), sg = parse(o.surg, {}) || {}, tr = hasTreatmentStarted(o);
   let T = d.fx4chg && d.ctot != null ? Number(d.ctot) || 0 : Number(o.total) || 0; /* fx5: a change not yet accepted is not owed */
   if (d.arc && d.fx4c && d.arc.vt != null) T += Number(d.arc.vt) || 0; /* a new plan confirmed on a paper file: the paper visits stay owed too */
   const diff = Number(sg.diff) || 0, waived = Number(sg.waived) || 0;
@@ -30,7 +30,7 @@ async function getPatientBalance(db, o) {
 /* what has to be paid (or promised by cheque) before this step */
 async function paymentShortageForStep(db, o, step) {
   /* payment option 3: before surgery / discharge only the agreed % of the whole plan is asked for */
-  try { if (o && step !== 'deliv') { const d = parse(o.data, {}) || {}; if (pl10Opt3(d)) { const b = await getPatientBalance(db, o), T = Math.max(0, Number(o.total) || 0), got = b.paid + b.wait, need = Math.min(T, Math.round(T * pl10Pct(d) / 100)); return Math.max(0, (step === 'dis' ? need + Math.max(0, (b.diff || 0) - (b.waived || 0)) : need) - got); } } } catch (e) { console.error('pl10 short', e && e.message); }
+  try { if (o && step !== 'deliv') { const d = parse(o.data, {}) || {}; if (isThirdPaymentOption(d)) { const b = await getPatientBalance(db, o), T = Math.max(0, Number(o.total) || 0), got = b.paid + b.wait, need = Math.min(T, Math.round(T * getThirdOptionPercent(d) / 100)); return Math.max(0, (step === 'dis' ? need + Math.max(0, (b.diff || 0) - (b.waived || 0)) : need) - got); } } } catch (e) { console.error('pl10 short', e && e.message); }
   /* the plan's payment gate sees the step (calcPatientBalance leaves out money paid for other services) */
   const o2 = o ? Object.assign({}, o, { _fx7gate: step }) : o;
   const b = await getPatientBalance(db, o2), d = parse(o2.data, {}) || {}, pt = d.parts && typeof d.parts === 'object' ? d.parts : null, T = Math.max(0, Number(o2.total) || 0);

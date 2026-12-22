@@ -21,7 +21,7 @@ async function queue(db, ver, role, qh) {
   /* fix6a: «سفارش لاب ثبت نشده» list (staff f6no, surgery labNeed) */
   if (r && r.ok !== false && !r.same && (role === 'staff' || role === 'surgery')) { try { const L = await listProsthesisWithoutLabOrder(db); if (role === 'surgery') r.labNeed = L.map(x => { const y = Object.assign({}, x); delete y.phone; return y; }); else r.f6no = L; } catch (e) { console.error('fix6a noOrd', e && e.message); } }
   /* fix6b A4: every plan the client opens carries its version */
-  try { if (r && Array.isArray(r.items)) r.items.forEach(it => fx6bTag(it.data)); } catch (e) { }
+  try { if (r && Array.isArray(r.items)) r.items.forEach(it => tagPlanDataVersion(it.data)); } catch (e) { }
   try { /* R8: the consultant's note when the plan came back to the plan doctor */
     if (r && Array.isArray(r.items) && ['doctor', 'staff', 'manager'].includes(role)) { const ids = r.items.filter(x => x.queue === 'waiting' || x.queue === 'reviewing').map(x => x.id);
       if (ids.length) { const b = await db.prepare(`SELECT id, json_extract(data,'$.fx7back.note') n, json_extract(data,'$.fx7back.by') w FROM plans WHERE id IN (${ids.map(() => '?').join(',')}) AND json_valid(data) AND json_extract(data,'$.fx7back.at')=queuedAt`).bind(...ids).all();
@@ -64,7 +64,7 @@ async function buildRoleQueue(db, v, sv, role, td) {
   if (role === 'staff' || role === 'surgery' || role === 'manager') {
     const a = await db.prepare(`SELECT * FROM appts WHERE day>=? AND day<=? AND st<>'cancel' ORDER BY day, time`).bind(td, addDays(1)).all();
     if (role === 'manager') a.results.forEach(x => { x.phone = ''; });
-    extra.appts = role === 'surgery' ? a.results.filter(x => x.day === td && x.kind !== 'visit' && x.kind !== 'other' && ap1DocSees(x)) : a.results;
+    extra.appts = role === 'surgery' ? a.results.filter(x => x.day === td && x.kind !== 'visit' && x.kind !== 'other' && isApptForSurgeryRole(x)) : a.results;
   }
   if (role === 'consultant') {
     const c = await db.prepare(`SELECT id, plan, name, kind, part, amount, due, no, bank, st FROM pays WHERE kind='chq' AND st IN ('wait','bounce') AND due<=? ORDER BY due`).bind(addDays(7)).all();
@@ -80,7 +80,7 @@ async function buildRoleQueue(db, v, sv, role, td) {
   if (role === 'surgery') {
     const ln = await db.prepare(`SELECT id, name, pros FROM plans WHERE pros IS NOT NULL AND json_valid(pros) AND json_extract(pros,'$.stage')='lab' AND COALESCE(queue,'') NOT IN ('lost')`).all();
     const ol = new Set((await db.prepare(`SELECT DISTINCT plan FROM labs WHERE st NOT IN ('done','cancel')`).all()).results.map(x => x.plan));
-    extra.labNeed = ln.results.filter(o => !ol.has(o.id)).map(o => { const pr = parse(o.pros, {}) || {}; return { id: o.id, name: o.name, days: pr.at ? Math.floor((Date.now() - Date.parse(pr.at)) / 864e5) : 0, after: pr.after || '', redo: pr.after && pr.redo ? (pr.redo[pr.after] || 0) : 0, repair: pr.repair ? 1 : 0, type: pr2Type(pr) }; });
+    extra.labNeed = ln.results.filter(o => !ol.has(o.id)).map(o => { const pr = parse(o.pros, {}) || {}; return { id: o.id, name: o.name, days: pr.at ? Math.floor((Date.now() - Date.parse(pr.at)) / 864e5) : 0, after: pr.after || '', redo: pr.after && pr.redo ? (pr.redo[pr.after] || 0) : 0, repair: pr.repair ? 1 : 0, type: getProsthesisType(pr) }; });
     extra.prosDec = await listProsthesisDecisions(db, td);
   }
   if (role === 'staff') {
@@ -110,7 +110,7 @@ async function buildRoleQueue(db, v, sv, role, td) {
   /* pl10: reception: the remaining 30 % (opt 3) shows on the impression appointment */
   if (role === 'staff' && r && r.ok) { try {
     const A = (Array.isArray(r.appts) ? r.appts : []).filter(a => a && a.plan && a.kind === 'impr' && a.st === 'set' && a.day >= td);
-    const M = {}; for (const id of [...new Set(A.map(a => a.plan))].slice(0, 100)) { const o = await getRow(db, id); if (!o || !['confirmed', 'modified'].includes(o.status)) continue; const d = parse(o.data, {}) || {}; if (!pl10Opt3(d)) continue; const s = await paymentShortageForStep(db, o, 'deliv'); if (s > 0) M[id] = s; }
+    const M = {}; for (const id of [...new Set(A.map(a => a.plan))].slice(0, 100)) { const o = await getRow(db, id); if (!o || !['confirmed', 'modified'].includes(o.status)) continue; const d = parse(o.data, {}) || {}; if (!isThirdPaymentOption(d)) continue; const s = await paymentShortageForStep(db, o, 'deliv'); if (s > 0) M[id] = s; }
     A.forEach(a => { if (M[a.plan]) a.owe = M[a.plan]; });
   } catch (e) { console.error('pl10 owe', e && e.message); } }
   /* ---- m10 (owner, 2026-11-11): reception sees what is left of the prosthesis part on try-in / delivery appointments ---- */
@@ -133,7 +133,7 @@ async function buildRoleQueue(db, v, sv, role, td) {
     for (const it of L) { const o = await getRow(db, it.id); if (!o) continue; const s = await paymentShortageForStep(db, o, 'dis'); if (s > 0) it.owe = s; }
   } catch (e) { console.error('m50a owe', e && e.message); } }
   /* m54a: closed files leave the lists (cards of patients who are in a queue again stay) */
-  try { if (r && r.ok) { const CL = await m54Closed(db); if (CL.length) { const S = new Set(CL);
+  try { if (r && r.ok) { const CL = await loadClosedFileList(db); if (CL.length) { const S = new Set(CL);
     for (const k of Object.keys(r)) { const L = r[k]; if (!Array.isArray(L) || !L.length || typeof L[0] !== 'object' || !L[0]) continue;
       r[k] = L.filter(x => !x || !(k === 'items' ? (S.has(x.id) && !M54_ACT.includes(x.queue || '')) : (S.has(x.plan) || (x.plan === undefined && S.has(x.id))))); } } } } catch (e) { console.error('m54a closed', e && e.message); }
   /* ---------- m54b (owner, 2026-11-18): patients whose surgery cost difference waits for settlement belong to reception's cartable, not the consultant's:

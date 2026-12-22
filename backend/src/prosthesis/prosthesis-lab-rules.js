@@ -16,7 +16,7 @@ function canStartProsthesis(o) {
 }
 /* A2 / A6 / W9: which lab work an order may be for, at this stage of this path */
 function checkLabOrderPurpose(pr, f) {
-  const t = pr2Type(pr), st = pr.stage || '';
+  const t = getProsthesisType(pr), st = pr.stage || '';
   if (f === 'tmp') return F7C_EARLY.includes(st) ? '' : '«پروتز موقت» فقط قبل از تحویل موقت (بعد از جراحی با بارگذاری فوری) سفارش داده می‌شود.';
   if (st === 'tmpx') return 'برای All-on-X اول پروتز موقت تحویل می‌شود؛ الان فقط سفارش «پروتز موقت» ممکن است.';
   if (!(F7C_FOR[t] || F7C_FOR.fix).includes(f)) return 'سفارش «' + (F7C_FL[f] || f) + '» در مسیر «' + (PR2_TL[t] || t) + '» نیست؛ یکی از این‌ها را انتخاب کنید: ' + (F7C_FOR[t] || F7C_FOR.fix).filter(k => k !== 'frame' && k !== 'jig' || t === 'aox').map(k => F7C_FL[k]).join('، ') + '.';

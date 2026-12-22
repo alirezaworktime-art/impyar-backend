@@ -23,9 +23,9 @@ async function initLabAccountTables(db) {
   L5_OK = true;
 }
 async function loadLabSettings(db) { return Object.assign({}, L5_SET0, parse(await kvGet(db, 'l5set'), {}) || {}); }
-const l5Num = v => Math.max(0, Math.round(Number(String(v ?? '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[,،٬\s]/g, '')) || 0));
-const l5Day = iso => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); } catch (e) { return String(iso || '').slice(0, 10); } };
-const l5Units = (d, u) => { const t = Array.isArray(d.teeth) ? d.teeth : []; if (u === 'item') return 1; if (u === 'jaw') return Math.max(1, new Set(t.map(k => /^[UL]/.test(k) ? k[0] : (Number(String(k)[0]) <= 2 ? 'U' : 'L'))).size); return Math.max(1, t.length); };
+const parseLabAmount = v => Math.max(0, Math.round(Number(String(v ?? '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[,،٬\s]/g, '')) || 0));
+const getTehranDayOfTime = iso => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); } catch (e) { return String(iso || '').slice(0, 10); } };
+const countLabBillingUnits = (d, u) => { const t = Array.isArray(d.teeth) ? d.teeth : []; if (u === 'item') return 1; if (u === 'jaw') return Math.max(1, new Set(t.map(k => /^[UL]/.test(k) ? k[0] : (Number(String(k)[0]) <= 2 ? 'U' : 'L'))).size); return Math.max(1, t.length); };
 /* the account named by the order itself, its doctor, its clinic or the default account of the settings */
 async function matchLabAccount(db, l, d, S, A) {
   if (d.acct && A.some(a => a.id === d.acct)) return d.acct;
@@ -48,7 +48,7 @@ async function priceLabOrder(db, l, d, acct, A) {
   const items = parse(pl.items, []) || [], wt = Number(d.wtid) || 0;
   const it = items.find(i => wt && (i.w || []).includes(wt));
   if (!it) return { lines: [], note: 'در لیست «' + pl.name + '» قیمتی برای این نوع کار نیست', plist: pl.name };
-  const q = l5Units(d, it.u), amt = Math.round(Number(it.p) * q + Number(it.b || 0));
+  const q = countLabBillingUnits(d, it.u), amt = Math.round(Number(it.p) * q + Number(it.b || 0));
   return { lines: [{ t: it.n + (it.v ? ' (' + it.v + ')' : ''), q, u: it.u, p: Number(it.p), b: Number(it.b || 0), amt }], plist: pl.name };
 }
 /* lab6, owner 2026-11-03: the invoice rows of the moein are made by makeLabInvoiceRows, one per order or per part; a deleted order gets none */

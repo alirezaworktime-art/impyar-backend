@@ -1,6 +1,6 @@
 /* ---- fix7b: surgery day → discharge → follow-ups → uncovering (journey review 2026-11-04) ---- */
 const FX7B_SK = ['surg', 'tooth', 'soft'];
-const fx7bFri = d => (isDay(d) && new Date(d + 'T12:00:00Z').getUTCDay() === 5) ? addDays(1, d) : d;
+const moveFridayToSaturday = d => (isDay(d) && new Date(d + 'T12:00:00Z').getUTCDay() === 5) ? addDays(1, d) : d;
 /* A3: a prosthesis record without a stage (uncovering recorded before the last session) does not stop the prosthesis start */
 async function stashUnstagedProsthesis(db, o) { const p = o && o.pros ? parse(o.pros, null) : null; if (!o || !o.pros || (p && p.stage)) return null; await db.prepare('UPDATE plans SET pros=NULL WHERE id=?').bind(o.id).run(); return p || {}; }
 async function restoreStashedProsthesis(db, id, stash, ok) {
@@ -22,8 +22,8 @@ async function updateSurgeryFollowUps(db, o, req, before) {
     if (gap > 30 && age > 30) { /* B1 (sessions more than a month apart only): keep the earlier implants on their own date, the new ones get their own task */
       const old = new Set(String(b.info || '').split(',').filter(Boolean)), add = String(cur.info || '').split(',').filter(k => k && !old.has(k));
       ops.push(db.prepare('UPDATE tasks SET due=?, info=? WHERE id=?').bind(b.due, b.info || '', b.id), db.prepare("UPDATE appts SET day=? WHERE task=? AND st='set'").bind(b.due, b.id));
-      if (add.length) newTask(b.kind, fx7bFri(cur.due), add.join(','), '', FX7B_AK[b.kind]);
-    } else if (fx7bFri(cur.due) !== cur.due) { const d = fx7bFri(cur.due); ops.push(db.prepare('UPDATE tasks SET due=? WHERE id=?').bind(d, b.id), db.prepare("UPDATE appts SET day=? WHERE task=? AND st='set'").bind(d, b.id)); }
+      if (add.length) newTask(b.kind, moveFridayToSaturday(cur.due), add.join(','), '', FX7B_AK[b.kind]);
+    } else if (moveFridayToSaturday(cur.due) !== cur.due) { const d = moveFridayToSaturday(cur.due); ops.push(db.prepare('UPDATE tasks SET due=? WHERE id=?').bind(d, b.id), db.prepare("UPDATE appts SET day=? WHERE task=? AND st='set'").bind(d, b.id)); }
   }
   /* W4: two sessions the same day → one call of each kind per day */
   const calls = (await db.prepare("SELECT id, kind, due FROM tasks WHERE plan=? AND done=0 AND kind IN ('numb','week') ORDER BY created, id").bind(id).all()).results, seen = new Set();
@@ -31,7 +31,7 @@ async function updateSurgeryFollowUps(db, o, req, before) {
   /* R9: cover screws without the uncovering tick → reception decides the uncovering 3 months later */
   const imp = ses.imp && typeof ses.imp === 'object' ? ses.imp : {}, cov = Object.keys(imp).filter(k => (imp[k] || {}).ht === 'cover');
   if (cov.length && ses.unc !== undefined && ses.unc !== null && ses.unc !== '' && Number(ses.unc) === 0 && !(await db.prepare("SELECT id FROM tasks WHERE plan=? AND kind='uncover' AND done=0").bind(id).first()))
-    newTask('uncover', fx7bFri(addMonths(3)), cov.join(','), 'تعیین انکاوری', null);
+    newTask('uncover', moveFridayToSaturday(addMonths(3)), cov.join(','), 'تعیین انکاوری', null);
   if (ops.length) { ops.push(bump(db)); await db.batch(ops); }
 }
 /* A8: the prescription must be printed after the last surgery session (not earlier the same day) */

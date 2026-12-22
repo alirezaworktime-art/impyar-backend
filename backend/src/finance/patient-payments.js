@@ -8,16 +8,16 @@ function cleanPaymentFields(p) {
 /* takes a payment of a patient: checks, saving, then closing the collection task when nothing is left */
 async function payAdd(db, req) {
   /* q10 (owner, 2026-11-10): cheque payee check (a typed payee is accepted; «*» alone is refused) */
-  { const e = q10Payee(req); if (e) return { ok: false, error: e }; }
+  { const e = registerCustomChequePayee(req); if (e) return { ok: false, error: e }; }
   /* amount check, closed cash day, card-to-card / cheque fields */
   await initPaymentFields(db);
   { const e = amountError(req.pay && req.pay.amount); if (e) return { ok: false, error: e }; }
   const role = req._r5 || req._role || '';
   const ex = req.pid ? await db.prepare('SELECT st FROM pays WHERE id=?').bind(tcut(req.pid, 60)).first() : null;
-  if (role !== 'accountant' && !(ex && ex.st !== 'del') && await isCashDayClosed(db, tehranDay())) return { ok: false, error: FX7_CLOSED(tehranDay()) };
+  if (role !== 'accountant' && !(ex && ex.st !== 'del') && await isCashDayClosed(db, tehranDay())) return { ok: false, error: buildCashClosedError(tehranDay()) };
   const q = await mapPaymentAccount(db, req.pay);
   const r = await savePatientPayment(db, Object.assign({}, req, { pay: q }));
-  if (r && r.ok && !r.dup && r.id) { try { await fx7PayCols(db, r.id, q).run(); } catch (x) { } }
+  if (r && r.ok && !r.dup && r.id) { try { await buildPaymentFieldsUpdate(db, r.id, q).run(); } catch (x) { } }
   /* «وصول مانده» closes when nothing is left to collect (cheques in hand count as paid, as everywhere) */
   try { if (r && r.ok && req && req.id) { const tk = await db.prepare("SELECT id FROM tasks WHERE plan=? AND kind='collect' AND done=0").bind(String(req.id)).all();
     if (tk.results.length) { const o = await getRow(db, req.id), b = o ? await getPatientBalance(db, o) : null;
@@ -30,7 +30,7 @@ async function savePatientPayment(db, req) {
   const p = cleanPay(req.pay);
   if (!p.kind) return { ok: false, error: 'نوع پرداخت را انتخاب کنید.' };
   if (!p.amount) return { ok: false, error: 'مبلغ را وارد کنید.' };
-  if (p.kind === 'chq' && !p.due) return { ok: false, error: 'تاریخ سررسید چک را درست وارد کنید.' }; { const e1 = id1Chq(p); if (e1) return { ok: false, error: e1 }; }
+  if (p.kind === 'chq' && !p.due) return { ok: false, error: 'تاریخ سررسید چک را درست وارد کنید.' }; { const e1 = getChequeFieldsError(p); if (e1) return { ok: false, error: e1 }; }
   if (p.pos) { await posInit(db); if (!(await db.prepare(`SELECT id FROM fin_bank WHERE id=? AND kind='pos'`).bind(p.pos).first())) return { ok: false, error: 'کارتخوان انتخاب‌شده پیدا نشد.' }; }
   const now = nowIso(); let id = tcut(req.pid, 60) || uuid();
   { const ex0 = await db.prepare('SELECT plan, kind, amount, due, st FROM pays WHERE id=?').bind(id).first(); /* fx3: a payment entered again after it was deleted gets a new id; a different payment under the same id is refused */
@@ -42,7 +42,7 @@ async function savePatientPayment(db, req) {
   return { ok: true, id };
 }
 async function paySet(db, req, role) {
-  { const e = q10Payee(req); if (e) return { ok: false, error: e }; } /* q10 (owner, 2026-11-10): cheque payee check */
+  { const e = registerCustomChequePayee(req); if (e) return { ok: false, error: e }; } /* q10 (owner, 2026-11-10): cheque payee check */
   const st = ['wait', 'ok', 'bounce', 'del'].includes(req.st) ? req.st : '';
   if (!st) return { ok: false, error: 'وضعیت نامعتبر است.' };
   const row = await db.prepare('SELECT * FROM pays WHERE id=?').bind(String(req.pid || '')).first();

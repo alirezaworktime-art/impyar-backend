@@ -3,9 +3,9 @@ async function settleDone(db, req) {
   /* first the checks of what was typed: amounts, closed cash day, card reader or account, cheque date */
   await initPaymentFields(db);
   const role = req._role || req._r5 || '';
-  const e = fx7AmtList(req.pays, 'دریافت') || amountError(req.refund && req.refund.amount, 'استرداد') || amountError(req.waive && req.waive.amount, 'رایگان'); if (e) return { ok: false, error: e };
+  const e = findAmountListError(req.pays, 'دریافت') || amountError(req.refund && req.refund.amount, 'استرداد') || amountError(req.waive && req.waive.amount, 'رایگان'); if (e) return { ok: false, error: e };
   const typed = Array.isArray(req.pays) ? req.pays.slice(0, 24) : [];
-  if (typed.length && role !== 'accountant' && await isCashDayClosed(db, tehranDay())) return { ok: false, error: FX7_CLOSED(tehranDay()) + ' «بعداً» را بزنید تا حسابدار دریافت را ثبت کند.' };
+  if (typed.length && role !== 'accountant' && await isCashDayClosed(db, tehranDay())) return { ok: false, error: buildCashClosedError(tehranDay()) + ' «بعداً» را بزنید تا حسابدار دریافت را ثبت کند.' };
   for (const p of typed) if (p && p.kind === 'card') { if (p.pos ? !(await isKnownCardReader(db, p.pos)) : !FIN1_ACC.includes(p.acct)) return { ok: false, error: p.pos ? 'کارتخوان انتخاب‌شده پیدا نشد.' : 'کارتخوان (یا حساب کارت‌به‌کارت) را انتخاب کنید.' }; }
   for (const p of typed) { const c = cleanPay(p); if (!c.kind || !c.amount) return { ok: false, error: 'نوع و مبلغ پرداخت را درست وارد کنید.' }; if (c.kind === 'chq' && !c.due) return { ok: false, error: 'تاریخ سررسید چک را درست وارد کنید.' }; }
   const pays = []; for (const p of typed) pays.push(await mapPaymentAccount(db, p));
@@ -25,7 +25,7 @@ async function settleDone(db, req) {
   const P = (Array.isArray(req.pays) ? req.pays : []).slice(0, 24).map(cleanPay), open = (Number(sg.diff) || 0) - (Number(sg.settledDiff) || 0);
   for (const p of P) {
     if (!p.kind || !p.amount) return { ok: false, error: 'نوع و مبلغ پرداخت را درست وارد کنید.' };
-    if (p.kind === 'chq' && !p.due) return { ok: false, error: 'تاریخ سررسید چک را درست وارد کنید.' }; { const e1 = id1Chq(p); if (e1) return { ok: false, error: e1 }; }
+    if (p.kind === 'chq' && !p.due) return { ok: false, error: 'تاریخ سررسید چک را درست وارد کنید.' }; { const e1 = getChequeFieldsError(p); if (e1) return { ok: false, error: e1 }; }
   }
   if (P.length && !(open > 0)) return { ok: false, error: 'برای این بیمار مبلغی برای دریافت نمانده است.' };
   const rfq = req.refund && typeof req.refund === 'object' ? req.refund : null, rfa = rfq ? Math.max(0, Math.min(1e13, parseInt(String(rfq.amount || '').replace(/[^\d]/g, ''), 10) || 0)) : 0;

@@ -9,7 +9,7 @@ async function seedExcelServices(db) {
   await db.batch(ops);
 }
 const XL_RS = { new: 'جديد', redo: 'کاشت مجدد', fail: 'فيل اوليه' };
-const xlSize = m => m ? [m.d ? String(m.d) : '', m.l ? String(m.l) : ''].filter(Boolean).join('×') : '';
+const formatImplantSize = m => m ? [m.d ? String(m.d) : '', m.l ? String(m.l) : ''].filter(Boolean).join('×') : '';
 async function buildDoctorServiceExcelReport(db, req) {
   const from = isDay(req.from) ? req.from : addDays(-30), to = isDay(req.to) ? req.to : tehranDay(), s = await settings(db);
   const [iv, pl] = await db.batch([db.prepare(`SELECT id, no, day, party, pname, lines FROM fin_inv WHERE st='ok' AND day>=? AND day<=? ORDER BY day`).bind(from, to),
@@ -27,9 +27,9 @@ async function buildDoctorServiceExcelReport(db, req) {
   pl.results.forEach(o => { const sg = parse(o.surg, {}) || {}, d = parse(o.data, {}) || {}, h = d.h || {};
     (sg.sessions || []).forEach(ses => { const day = tehranDay(ses.at || ses.savedAt); if (!day || day < from || day > to) return;
       const S = ses.s || {}, aox = S.aox && S.aox.sel ? S.aox.sel : {};
-      Object.entries(ses.imp || {}).forEach(([k, m]) => { if (!m) return; const size = xlSize(m), brand = [m.b, m.sys].filter(Boolean).join(' ');
+      Object.entries(ses.imp || {}).forEach(([k, m]) => { if (!m) return; const size = formatImplantSize(m), brand = [m.b, m.sys].filter(Boolean).join(' ');
         arch.push({ day, plan: o.id, name: o.name || h.name || '', nid: o.nid || h.nid || '', phone: h.phone || '', doc: s.surgeon || h.doc || '', kind: aox[k] ? 'All on X' : 'ایمپلنت', tooth: k, rs: XL_RS[m.rs] || XL_RS.new, brand, size, note: m.ht ? (m.ht === 'heal' ? 'هیلینگ اباتمنت' : 'کاور اسکرو') + (m.hs ? ' ' + m.hs : '') : '', n: ses.n || 0 });
-        const key = brand + '|' + size, f = FX[key] = FX[key] || { brand, size, n: 0, new: 0, redo: 0, fail: 0 }; f.n++; f[m.rs === 'redo' || m.rs === 'fail' ? m.rs : 'new']++; if (m.rs === 'fail' && Number(m.rep)) { const s2 = readReplacementFixture(m) || m, b2 = [s2.b, s2.sys].filter(Boolean).join(' '), z2 = xlSize(s2), k2 = b2 + '|' + z2, g2 = FX[k2] = FX[k2] || { brand: b2, size: z2, n: 0, new: 0, redo: 0, fail: 0 }; g2.n++; g2.new++; } /* m44a: the fixture placed after the failed one */ }); }); });
+        const key = brand + '|' + size, f = FX[key] = FX[key] || { brand, size, n: 0, new: 0, redo: 0, fail: 0 }; f.n++; f[m.rs === 'redo' || m.rs === 'fail' ? m.rs : 'new']++; if (m.rs === 'fail' && Number(m.rep)) { const s2 = readReplacementFixture(m) || m, b2 = [s2.b, s2.sys].filter(Boolean).join(' '), z2 = formatImplantSize(s2), k2 = b2 + '|' + z2, g2 = FX[k2] = FX[k2] || { brand: b2, size: z2, n: 0, new: 0, redo: 0, fail: 0 }; g2.n++; g2.new++; } /* m44a: the fixture placed after the failed one */ }); }); });
   arch.sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
   const fixtures = Object.values(FX).sort((a, b) => a.brand.localeCompare(b.brand, 'fa') || a.size.localeCompare(b.size, 'en', { numeric: true }));
   const sizes = {}; fixtures.forEach(f => sizes[f.size] = (sizes[f.size] || 0) + f.n);

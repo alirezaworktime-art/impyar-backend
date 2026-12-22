@@ -20,11 +20,11 @@ async function runLabReferralOps(db, req, role) {
     await removeLabQcSteps(db);
     if (op === 'acceptFor') {
       if (!req.uid) return { ok: false, error: 'انجام‌دهنده را انتخاب کنید.' };
-      const s = await db.prepare('SELECT * FROM lab_step WHERE id=?').bind(String(req.sid || '')).first(); if (s && m36Fin(s)) return { ok: false, error: 'مرحله‌ی «' + s.dname + '» پذیرش ندارد؛ سفارش خودکار به «آماده‌ی خروج» می‌رود.' };
+      const s = await db.prepare('SELECT * FROM lab_step WHERE id=?').bind(String(req.sid || '')).first(); if (s && isFinalDeliveryStep(s)) return { ok: false, error: 'مرحله‌ی «' + s.dname + '» پذیرش ندارد؛ سفارش خودکار به «آماده‌ی خروج» می‌رود.' };
     }
     if (op === 'finishAll') {
       const F = (await loadLabDefinitions(db)).staff.filter(x => x.active), l9 = await db.prepare('SELECT data FROM labs WHERE id=?').bind(String(req.lid)).first(), na = (parse(l9 && l9.data, {}) || {}).noauto || [], one = s => !na.includes(s.id) && F.filter(x => (x.depts || []).map(Number).includes(Number(s.dept))).length === 1;
-      const bad = (await l2Steps(db, String(req.lid))).filter(s => !l2Done(s) && !m36Fin(s) && !s.asg && !m36Real(s.acc_by) && !one(s));
+      const bad = (await listLabSteps(db, String(req.lid))).filter(s => !isLabStepFinished(s) && !isFinalDeliveryStep(s) && !s.asg && !isPersonalUserId(s.acc_by) && !one(s));
       if (bad.length) return { ok: false, error: 'این مرحله‌ها هنوز به کسی ارجاع نشده‌اند: ' + bad.map(s => '«' + s.dname + '»').join('، '), needAsg: 1 };
     }
   }
@@ -48,11 +48,11 @@ async function runLabExtendedOps(db, req, role) {
       items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
       return { ok: true, items: items.slice(0, 1000), cos: [...new Set(items.map(x => x.co))].sort() }; }
     const lid = String(req.lid || ''), sid = String(req.sid || '');
-    if (op === 'outBack') { const ok = await m27Back(db, lid, sid, me.name || 'لابراتوار', 0); return ok ? { ok: true } : { ok: false, error: 'این مرحله در برون‌سپاری نیست.' }; }
+    if (op === 'outBack') { const ok = await recordOutsourcedStepReturn(db, lid, sid, me.name || 'لابراتوار', 0); return ok ? { ok: true } : { ok: false, error: 'این مرحله در برون‌سپاری نیست.' }; }
     const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(lid).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
     const d = parse(l.data, {}) || {}, log = parse(l.log, []) || []; if (d.del) return { ok: false, error: 'این سفارش حذف شده است.' };
     if (l.st !== 'making') return { ok: false, error: 'فقط مرحله‌ی سفارشِ در حال ساخت برون‌سپاری می‌شود.' };
-    const s = (await l2Steps(db, l.id)).find(x => x.id === sid); if (!s) return { ok: false, error: 'این مرحله پیدا نشد.' };
+    const s = (await listLabSteps(db, l.id)).find(x => x.id === sid); if (!s) return { ok: false, error: 'این مرحله پیدا نشد.' };
     if (s.st !== 'pend' && s.st !== 'acc') return { ok: false, error: 'این مرحله تمام شده است.' };
     const co = tcut(String(req.co || '').trim(), 80), note = tcut(String(req.note || '').trim(), 300); if (co.length < 2) return { ok: false, error: 'نام شرکت یا لابراتوار بیرونی را بنویسید.' };
     d.outs = d.outs && typeof d.outs === 'object' ? d.outs : {}; if (d.outs[sid] && d.outs[sid].st === 'out') return { ok: false, error: 'این مرحله همین حالا در برون‌سپاری است (' + d.outs[sid].co + ').' };
@@ -63,13 +63,13 @@ async function runLabExtendedOps(db, req, role) {
   }
   /* m26, owner 2026-11-13: account extra fields on acctSave; boxDelMany deletes several empty boxes */
   if (op === 'acctSave') { const x = (req && req.x) || {}, has = M26_EXT.some(([k]) => x['e_' + k] !== undefined); let ext = null;
-    if (has) { ext = {}; for (const [k, n, num] of M26_EXT) { let v = tcut(String(x['e_' + k] ?? '').trim(), n); if (num) { v = m26En(v).replace(/[^\d+\-\s]/g, '').trim(); } if (v) ext[k] = v; }
+    if (has) { ext = {}; for (const [k, n, num] of M26_EXT) { let v = tcut(String(x['e_' + k] ?? '').trim(), n); if (num) { v = convertToLatinDigits(v).replace(/[^\d+\-\s]/g, '').trim(); } if (v) ext[k] = v; }
       if (ext.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ext.email)) return { ok: false, error: 'نشانی ایمیل درست نیست.' }; }
     const r = await runLabAuditedOps(db, req, role);
     if (r && r.ok && r.id && ext) { try { await db.prepare('ALTER TABLE lab_acct ADD COLUMN ext TEXT').run(); } catch (e) { } await db.prepare('UPDATE lab_acct SET ext=? WHERE id=?').bind(Object.keys(ext).length ? JSON.stringify(ext) : null, String(r.id)).run(); }
     return r; }
   if (op === 'boxDelMany') { await initLabAccountTables(db); const me = await getLabActor(db, req), sup = role === 'manager' || (role === 'lab' && me.sup); if (!sup) return { ok: false, error: 'این کار با حساب سرپرست لابراتوار است.' };
-    const nos = [...new Set((Array.isArray(req.nos) ? req.nos : []).map(v => tcut(m26En(v), 12)).filter(Boolean))].slice(0, 600); if (!nos.length) return { ok: false, error: 'جعبه‌ای انتخاب نشده است.' };
+    const nos = [...new Set((Array.isArray(req.nos) ? req.nos : []).map(v => tcut(convertToLatinDigits(v), 12)).filter(Boolean))].slice(0, 600); if (!nos.length) return { ok: false, error: 'جعبه‌ای انتخاب نشده است.' };
     const B = (await listLabBoxes(db)).boxes, del = [], busy = [];
     for (const n of nos) { const b = B.find(x => String(x.no) === n && x.active); if (!b) continue; if (b.works.length) busy.push(n); else del.push(n); }
     for (let i = 0; i < del.length; i += 80) await db.batch(del.slice(i, i + 80).map(n => db.prepare('UPDATE lab_box SET active=0 WHERE no=?').bind(n)));
@@ -93,7 +93,7 @@ async function runLabExtendedOps(db, req, role) {
     if (op === 'ret') {
       if (!['ready', 'done'].includes(l.st)) return { ok: false, error: 'فقط سفارشی که به کلینیک ارسال یا تحویل شده مرجوع می‌شود.' };
       if (d.mrj) return { ok: false, error: 'این سفارش قبلاً مرجوع ثبت شده است.' };
-      const free = req.free === true || req.free === 1 || req.free === '1', cost = free ? 0 : l5Num(req.cost), payer = req.payer === 'lab' ? 'lab' : 'acct', note = tcut(req.note, 300);
+      const free = req.free === true || req.free === 1 || req.free === '1', cost = free ? 0 : parseLabAmount(req.cost), payer = req.payer === 'lab' ? 'lab' : 'acct', note = tcut(req.note, 300);
       if (!free && !(cost > 0)) return { ok: false, error: 'هزینه‌ی بازگشت را بنویسید یا «بازگشت رایگان» را انتخاب کنید.' };
       if (!free && payer === 'acct' && !d.acct) return { ok: false, error: 'طرف حساب این سفارش مشخص نیست؛ پرداخت‌کننده را «لابراتوار» بگذارید یا اول طرف حساب سفارش را تعیین کنید.' };
       const ops = []; let inv = '';

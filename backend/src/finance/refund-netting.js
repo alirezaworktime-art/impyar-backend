@@ -12,7 +12,7 @@ async function netRefundAgainstExtraCost(db, id, by, role, dry) {
   sg.settledDiff = (Number(sg.settledDiff) || 0) + used; sg.fx7net = (Array.isArray(sg.fx7net) ? sg.fx7net : []).concat([{ at: now, amount: used }]);
   const rest = open - used, st = rest > 0 ? 'pending' : 'done'; if (st === 'done') { sg.settledAt = now; sg.settleNote = 'تهاتر با استرداد باز'; sg.settleBy = tcut(by, 60); }
   ops.unshift(db.prepare(`UPDATE plans SET surg=?, settle=? WHERE id=? AND settle='pending'`).bind(JSON.stringify(sg), st, o.id));
-  ops.push(fx7Ev(db, o.id, 'fx7net', 'تهاتر استرداد باز با هزینه‌ی اضافه‌ی جراحی', used + ' تومان از استرداد باز کم شد' + (rest > 0 ? '؛ ' + rest + ' تومان برای دریافت مانده است.' : '؛ چیزی برای دریافت نمانده است.'), by, role), bump(db));
+  ops.push(buildFinanceEventInsert(db, o.id, 'fx7net', 'تهاتر استرداد باز با هزینه‌ی اضافه‌ی جراحی', used + ' تومان از استرداد باز کم شد' + (rest > 0 ? '؛ ' + rest + ' تومان برای دریافت مانده است.' : '؛ چیزی برای دریافت نمانده است.'), by, role), bump(db));
   await db.batch(ops); FIN_FP = ''; FIN_SYNC_AT = 0;
   return { used, open, rest, settle: st };
 }

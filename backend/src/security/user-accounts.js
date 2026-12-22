@@ -5,7 +5,7 @@ async function userList(db) {
   const { results } = await db.prepare('SELECT id, name, role, active, created, upd, by, lab, CASE WHEN ph IS NOT NULL AND ph<>\'\' THEN 1 ELSE 0 END hp FROM users ORDER BY active DESC, role, name').all();
   const r = { ok: true, items: results };
   /* m42: each row carries all its roles */
-  try { const m = new Map((await db.prepare('SELECT id, role, roles FROM users').all()).results.map(u => [u.id, m42Roles(u)])); (r.items || []).forEach(x => { x.roles = m.get(x.id) || [x.role]; }); } catch (e) { console.error('m42 list', e && e.message); }
+  try { const m = new Map((await db.prepare('SELECT id, role, roles FROM users').all()).results.map(u => [u.id, listUserRoles(u)])); (r.items || []).forEach(x => { x.roles = m.get(x.id) || [x.role]; }); } catch (e) { console.error('m42 list', e && e.message); }
   return r;
 }
 /* adds or changes a personal account */
@@ -24,7 +24,7 @@ async function userSave(db, req) {
   if (pw) {
     if (pw.length < 8) return { ok: false, error: 'رمز باید دست‌کم ۸ حرف یا رقم باشد.' };
     const clash = await findPasswordClash(db, pw, '', old ? old.id : '', false);
-    ph = await hashPassword(pw); pk = await p7Tag(pw);
+    ph = await hashPassword(pw); pk = await getPasswordTag(pw);
     if (clash) return { ok: false, error: 'این رمز قابل استفاده نیست؛ رمز دیگری انتخاب کنید.' };
   }
   const active = u.active === false || u.active === 0 ? 0 : 1, by = tcut(req.by, 60);
@@ -32,7 +32,7 @@ async function userSave(db, req) {
   if (active && !ph) return { ok: false, error: 'برای فعال کردن این حساب اول رمز بگذارید.' };
   if (old) await db.prepare('UPDATE users SET name=?, role=?, ph=?, pk=?, active=?, upd=?, by=?, lab=? WHERE id=?').bind(name, role, ph, pk || null, active, now, by, labj, old.id).run();
   else await db.prepare('INSERT INTO users (id,name,role,ph,pk,active,created,upd,by,lab) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(uuid(), name, role, ph, pk, active, now, now, by, labj).run();
-  PW_CACHE.clear(); Q_CACHE.clear(); if (role === 'lab' || (old && old.role === 'lab')) await l2bump(db).run();
+  PW_CACHE.clear(); Q_CACHE.clear(); if (role === 'lab' || (old && old.role === 'lab')) await bumpLabDefinitionsVersion(db).run();
   /* m36: an employee who is switched off no longer holds waiting steps */
   try { if (u.id && u.role === 'lab' && (u.active === false || u.active === 0)) {
     const x = await db.prepare(`UPDATE lab_step SET asg=NULL, asg_name=NULL WHERE asg=? AND st='pend' AND lab IN (SELECT id FROM labs WHERE st IN ('new','recv','making','redo'))`).bind(String(u.id)).run();

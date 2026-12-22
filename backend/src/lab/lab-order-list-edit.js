@@ -34,7 +34,7 @@ async function editLabOrder(db, req, me) {
   if (x.acct !== undefined) { const a = x.acct ? await db.prepare('SELECT id,name FROM lab_acct WHERE id=?').bind(String(x.acct)).first() : null; if (x.acct && !a) return { ok: false, error: 'طرف حساب پیدا نشد.' }; set('acct', a ? a.id : '', 'طرف حساب'); if (a) d.acctName = a.name; }
   if (x.teeth !== undefined) { let t = (Array.isArray(x.teeth) ? x.teeth : []).map(v => tcut(v, 4)).filter(TK).slice(0, 32); const o = (d.teeth || []).length; if (t.slice().sort().join() === (d.teeth || []).slice().sort().join()) t = (d.teeth || []).slice(); set('teeth', t, 'دندان‌ها'); if (t.length !== o) d.cntChange = { from: o, to: t.length, at: now, by: tcut(me.name, 60), seen: 0 }; if (Array.isArray(d.pon)) d.pon = d.pon.filter(k => t.includes(k)); if (Array.isArray(d.parts) && d.parts.length) { d.parts.forEach(p => { p.teeth = (p.teeth || []).filter(k => t.includes(k)); }); t.filter(k => !d.parts.some(p => p.teeth.includes(k))).forEach(k => { const p = d.parts.find(q => q.teeth.some(z => z[0] === k[0])) || d.parts[d.parts.length - 1]; p.teeth.push(k); }); } }
   if (x.shade !== undefined) set('shade', tcut(x.shade, 20), 'رنگ');
-  if (x.box !== undefined) set('box', tcut(l5Num(x.box) ? String(l5Num(x.box)) : '', 20), 'جعبه');
+  if (x.box !== undefined) set('box', tcut(parseLabAmount(x.box) ? String(parseLabAmount(x.box)) : '', 20), 'جعبه');
   if (x.note !== undefined) set('note', tcut(x.note, 1000), 'توضیح');
   if (x.doc !== undefined) set('doc', tcut(x.doc, 80), 'پزشک');
   if (x.prio !== undefined) set('prio', x.prio === 'urgent' ? 'urgent' : '', 'اولویت');

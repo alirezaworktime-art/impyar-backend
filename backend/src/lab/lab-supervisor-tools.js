@@ -3,7 +3,7 @@ async function changeLabStepDepartment(db, req, me, sup) {
   if (!sup && !me.recep) return { ok: false, error: 'تغییر دپارتمان با حساب سرپرست یا پذیرش لابراتوار است.' };
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
   if (l.st !== 'making') return { ok: false, error: 'فقط برای کار در حال ساخت.' };
-  const steps = await l2Steps(db, l.id), s = steps.find(x => x.id === String(req.sid || '')); if (!s) return { ok: false, error: 'این مرحله پیدا نشد.' };
+  const steps = await listLabSteps(db, l.id), s = steps.find(x => x.id === String(req.sid || '')); if (!s) return { ok: false, error: 'این مرحله پیدا نشد.' };
   if (!(s.st === 'acc' || isLabStepAvailable(steps, s, l.st))) return { ok: false, error: 'فقط مرحله‌ای که پذیرش شده یا در نوبت است.' };
   const D = await loadLabDefinitions(db), dp = D.depts.find(x => x.id === Number(req.dept) && x.active); if (!dp) return { ok: false, error: 'دپارتمان تازه را انتخاب کنید.' };
   const mode = req.mode === 'insert' ? 'insert' : 'replace', part = s.part || '', now = nowIso(), ops = [], who = me.shared ? L8_SHARED : (me.name || L8_SHARED);
@@ -37,9 +37,9 @@ async function deleteLabProcess(db, req) {
   const id = Number(req.id) || 0, D = await loadLabDefinitions(db), p = D.procs.find(x => x.id === id); if (!p) return { ok: false, error: 'پروسه پیدا نشد.' };
   if (id === L4_RS) return { ok: false, error: '«' + p.name + '» پروسه‌ی پایه‌ی کارهای رزین است و حذف نمی‌شود؛ مراحلش را می‌توانید ویرایش کنید.' };
   const u = await getLabProcessUse(db, id);
-  if (!u.wts.length && !u.orders) { await db.batch([db.prepare('DELETE FROM lab_proc WHERE id=?').bind(id), l2bump(db)]); return { ok: true, hard: 1, name: p.name }; }
+  if (!u.wts.length && !u.orders) { await db.batch([db.prepare('DELETE FROM lab_proc WHERE id=?').bind(id), bumpLabDefinitionsVersion(db)]); return { ok: true, hard: 1, name: p.name }; }
   if (!req.force) return { ok: false, error: 'این پروسه استفاده شده است.', use: u };
-  await db.batch([db.prepare('UPDATE lab_wt SET proc=NULL WHERE proc=?').bind(id), db.prepare('UPDATE lab_proc SET active=0 WHERE id=?').bind(id), l2bump(db)]);
+  await db.batch([db.prepare('UPDATE lab_wt SET proc=NULL WHERE proc=?').bind(id), db.prepare('UPDATE lab_proc SET active=0 WHERE id=?').bind(id), bumpLabDefinitionsVersion(db)]);
   return { ok: true, hard: 0, wts: u.wts.length, orders: u.orders, name: p.name };
 }
 /* ---- centers and their doctors ---- */
@@ -51,13 +51,13 @@ async function getLabAccountUse(db, id) {
   const S = await loadLabSettings(db), def = S.def_acct === id ? 1 : 0;
   return { id, name: a.name, parent: a.parent || '', orders, inv, pay, fac, kids, def, used: orders + inv + pay + fac + kids + def > 0 ? 1 : 0 };
 }
-const l8Norm = s => String(s || '').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[‌‏]/g, ' ').replace(/^\s*(کلینیک|درمانگاه|مرکز)\s+/, '').replace(/\s+/g, ' ').trim();
+const normalizeCenterName = s => String(s || '').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[‌‏]/g, ' ').replace(/^\s*(کلینیک|درمانگاه|مرکز)\s+/, '').replace(/\s+/g, ' ').trim();
 async function proposeLabCenterLinks(db) {
   const A = (await db.prepare('SELECT * FROM lab_acct ORDER BY name').all()).results, C = A.filter(a => !a.parent && a.kind === 'clinic' && !a.hid);
   const docs = A.filter(a => a.kind === 'doctor' && !a.parent && String(a.clinic || '').trim()), pairs = [], unmatched = [];
   for (const d of docs) {
     let m = C.filter(c => c.name.trim() === String(d.clinic).trim()), how = 'exact';
-    if (m.length > 1) m = m.filter(c => c.active); if (m.length !== 1) { m = C.filter(c => l8Norm(c.name) === l8Norm(d.clinic)); how = 'normalized'; if (m.length > 1) m = m.filter(c => c.active); }
+    if (m.length > 1) m = m.filter(c => c.active); if (m.length !== 1) { m = C.filter(c => normalizeCenterName(c.name) === normalizeCenterName(d.clinic)); how = 'normalized'; if (m.length > 1) m = m.filter(c => c.active); }
     if (m.length === 1) pairs.push({ id: d.id, name: d.name, clinic: d.clinic, parent: m[0].id, parentName: m[0].name, how });
     else unmatched.push({ id: d.id, name: d.name, clinic: d.clinic, cands: m.map(c => ({ id: c.id, name: c.name })) });
   }

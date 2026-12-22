@@ -9,11 +9,11 @@ async function labStep(db, req) {
   if (op === 'back') return returnLabStepToReception(db, req, s0);
   if (op === 'assign') return assignLabStep(db, req, s0);
   if (s0 && (op === 'accept' || op === 'done' || op === 'quick')) {
-    if (m36Fin(s0)) return { ok: false, error: 'مرحله‌ی «' + s0.dname + '» پذیرش ندارد؛ سفارش خودکار به «آماده‌ی خروج» می‌رود.' };
+    if (isFinalDeliveryStep(s0)) return { ok: false, error: 'مرحله‌ی «' + s0.dname + '» پذیرش ندارد؛ سفارش خودکار به «آماده‌ی خروج» می‌رود.' };
     if (!s0.asg) {
       const me = await getLabActor(db, req);
-      if (s0.st === 'acc' && m36Real(s0.acc_by)) await db.prepare('UPDATE lab_step SET asg=?, asg_name=? WHERE id=?').bind(s0.acc_by, s0.acc_name || '', s0.id).run();
-      else if (s0.st === 'pend' && m36Real(me.id) && (me.recep || me.sup)) await db.prepare('UPDATE lab_step SET asg=?, asg_name=? WHERE id=?').bind(me.id, me.name || '', s0.id).run();
+      if (s0.st === 'acc' && isPersonalUserId(s0.acc_by)) await db.prepare('UPDATE lab_step SET asg=?, asg_name=? WHERE id=?').bind(s0.acc_by, s0.acc_name || '', s0.id).run();
+      else if (s0.st === 'pend' && isPersonalUserId(me.id) && (me.recep || me.sup)) await db.prepare('UPDATE lab_step SET asg=?, asg_name=? WHERE id=?').bind(me.id, me.name || '', s0.id).run();
       else return { ok: false, error: 'این مرحله هنوز به کسی ارجاع نشده است؛ اول انجام‌دهنده را تعیین کنید.', needAsg: 1 };
     }
   }
@@ -25,8 +25,8 @@ async function labStep(db, req) {
         if (dp && dp.flags && dp.flags.test && !(parse(l.log, []) || []).some(g => g && /^ارسال جهت تست/.test(String(g.note || '')) && String(g.at || '') >= at)) return { ok: false, error: 'مرحله‌ی «' + (s.dname || dp.name) + '» دوباره باز شده است؛ پیش از تکمیل، «ارسال جهت تست» را دوباره ثبت کنید.' }; } } } } catch (e) { console.error('m30 labStep', e && e.message); }
   /* m26 (owner, 2026-11-13): department «الزام ارسال برای تست»: the step cannot be completed before a «ارسال جهت تست» in its own turn */
   try { const op = String((req && req.op) || ''); if (op === 'done' || op === 'quick') { const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first();
-    if (l) { const steps = await l2Steps(db, l.id), s = steps.find(x => x.id === String(req.sid || '')); if (s && (s.st === 'pend' || s.st === 'acc')) { const dp = ((await loadLabDefinitions(db)).depts || []).find(d => d.id === Number(s.dept));
-      if (dp && dp.flags && dp.flags.test) { const since = l3Since(steps, s, l), lg = parse(l.log, []) || [];
+    if (l) { const steps = await listLabSteps(db, l.id), s = steps.find(x => x.id === String(req.sid || '')); if (s && (s.st === 'pend' || s.st === 'acc')) { const dp = ((await loadLabDefinitions(db)).depts || []).find(d => d.id === Number(s.dept));
+      if (dp && dp.flags && dp.flags.test) { const since = getStepWaitingSince(steps, s, l), lg = parse(l.log, []) || [];
         if (!lg.some(g => g && /^ارسال جهت تست/.test(String(g.note || '')) && String(g.at || '') >= since)) return { ok: false, error: 'دپارتمان «' + (s.dname || dp.name) + '» باید پیش از تکمیل «ارسال جهت تست» شود؛ اول از منوی سفارش «ارسال جهت تست» را ثبت کنید.' }; } } } } } catch (e) { console.error('m26 labStep', e && e.message); }
   /* lab8 (owner, 2026-11-04): the person and the step go to «نظارت» */
   const s8 = await db.prepare('SELECT * FROM lab_step WHERE id=?').bind(String(req.sid || '')).first(); /* op: the same String(req.op || '') as above */
@@ -40,7 +40,7 @@ async function labStep(db, req) {
     else if (op === 'note') await addLabEvent(db, req, s8.lab, 'note', Object.assign({ detail: tcut(req.text, 300) }, o));
     if (r.all) await addLabEvent(db, req, s8.lab, 'alldone', { detail: 'همه‌ی مراحل انجام شد؛ آماده‌ی ارسال' }); }
   /* m27 (owner, 2026-11-13): an outsourced step comes back when it is completed */
-  try { const op = String((req && req.op) || ''); if (r && r.ok && (op === 'done' || op === 'quick') && req.lid && req.sid) { const s = await db.prepare('SELECT st FROM lab_step WHERE id=?').bind(String(req.sid)).first(); if (s && s.st === 'done') { let by = ''; try { by = (await getLabActor(db, req)).name || ''; } catch (e) { } await m27Back(db, req.lid, String(req.sid), by || 'لابراتوار', 1); } } } catch (e) { console.error('m27 labStep', e && e.message); }
+  try { const op = String((req && req.op) || ''); if (r && r.ok && (op === 'done' || op === 'quick') && req.lid && req.sid) { const s = await db.prepare('SELECT st FROM lab_step WHERE id=?').bind(String(req.sid)).first(); if (s && s.st === 'done') { let by = ''; try { by = (await getLabActor(db, req)).name || ''; } catch (e) { } await recordOutsourcedStepReturn(db, req.lid, String(req.sid), by || 'لابراتوار', 1); } } } catch (e) { console.error('m27 labStep', e && e.message); }
   /* the time of the reopening is kept (labs.data.reop[<step>]) */
   try { if (r && r.ok && op === 'reopen' && lid && sid) { const l = await db.prepare('SELECT id, data FROM labs WHERE id=?').bind(lid).first(); if (l) { const d = parse(l.data, {}) || {}; d.reop = d.reop && typeof d.reop === 'object' ? d.reop : {}; d.reop[sid] = nowIso(); const ks = Object.keys(d.reop); if (ks.length > 60) delete d.reop[ks[0]];
     await db.prepare('UPDATE labs SET data=? WHERE id=?').bind(JSON.stringify(d), l.id).run(); } } } catch (e) { console.error('m30 reopen', e && e.message); }
@@ -55,18 +55,18 @@ async function labStep(db, req) {
 async function runLabStepOp(db, req) {
   const me = await getLabActor(db, req);
   const l = await db.prepare('SELECT * FROM labs WHERE id=?').bind(String(req.lid || '')).first(); if (!l) return { ok: false, error: 'این سفارش پیدا نشد.' };
-  const steps = await l2Steps(db, l.id), s = steps.find(x => x.id === String(req.sid || '')); if (!s) return { ok: false, error: 'این مرحله پیدا نشد.' };
+  const steps = await listLabSteps(db, l.id), s = steps.find(x => x.id === String(req.sid || '')); if (!s) return { ok: false, error: 'این مرحله پیدا نشد.' };
   const op = String(req.op || ''), text = tcut(req.text, 1000), now = nowIso(), d = parse(l.data, {}) || {}, ops = [];
   const defs = await loadLabDefinitions(db), dp = defs.depts.find(x => x.id === Number(s.dept)) || { flags: {} };
   if (!me.id) return { ok: false, error: 'برای کار روی مراحل با حساب شخصی خودتان وارد شوید.' };
   if (['done', 'cancel'].includes(l.st)) return { ok: false, error: 'این سفارش بسته شده است.' };
   let logE = null;
   if (op === 'accept' || op === 'done' || op === 'quick') {
-    if (!l2CanWork(me, s)) return { ok: false, error: 'این مرحله در دپارتمان‌های شما نیست.' };
+    if (!canWorkOnLabStep(me, s)) return { ok: false, error: 'این مرحله در دپارتمان‌های شما نیست.' };
     let st = s.st, accBy = s.acc_by, accAt = s.acc_at;
     if (op === 'accept' || op === 'quick') {
       if (!isLabStepAvailable(steps, s, l.st)) return { ok: false, error: 'نوبت این مرحله نرسیده یا قبلاً پذیرش شده است.' };
-      if (op === 'quick' && dp.flags.upload && !me.sup && !(await db.prepare('SELECT 1 x FROM lab_file WHERE lab=? AND uid=? AND done=1 AND del=0 AND at>=? LIMIT 1').bind(l.id, me.id, l3Since(steps, s, l)).first())) return { ok: false, error: 'برای تکمیل این مرحله باید فایل آن را بارگذاری کنید.', needFile: 1 };
+      if (op === 'quick' && dp.flags.upload && !me.sup && !(await db.prepare('SELECT 1 x FROM lab_file WHERE lab=? AND uid=? AND done=1 AND del=0 AND at>=? LIMIT 1').bind(l.id, me.id, getStepWaitingSince(steps, s, l)).first())) return { ok: false, error: 'برای تکمیل این مرحله باید فایل آن را بارگذاری کنید.', needFile: 1 };
       const ra = await db.prepare(`UPDATE lab_step SET st='acc', acc_by=?, acc_name=?, acc_at=? WHERE id=? AND st='pend'`).bind(me.id, me.name, now, s.id).run();
       if (!ra.meta || !ra.meta.changes) return { ok: false, error: 'این مرحله را همین الان شخص دیگری پذیرش کرد.' };
       if (!dp.flags.single && op !== 'quick') { const o2 = []; await saveCurrentLabStep(db, l, d, o2); o2.push(bump(db)); await db.batch(o2); return { ok: true }; }
@@ -74,13 +74,13 @@ async function runLabStepOp(db, req) {
     }
     if (st !== 'acc') return { ok: false, error: 'اول مرحله را پذیرش کنید.' };
     if (accBy !== me.id && !me.sup) return { ok: false, error: 'این مرحله را شخص دیگری پذیرش کرده است.' };
-    if (dp.flags.upload && !me.sup) { const f = await db.prepare('SELECT 1 x FROM lab_file WHERE lab=? AND uid=? AND done=1 AND del=0 AND at>=? LIMIT 1').bind(l.id, me.id, op === 'quick' ? l3Since(steps, s, l) : (accAt || now)).first(); if (!f) { if (ops.length) await db.batch(ops); return { ok: false, error: 'برای تکمیل این مرحله باید فایل آن را بارگذاری کنید.', needFile: 1 }; } }
+    if (dp.flags.upload && !me.sup) { const f = await db.prepare('SELECT 1 x FROM lab_file WHERE lab=? AND uid=? AND done=1 AND del=0 AND at>=? LIMIT 1').bind(l.id, me.id, op === 'quick' ? getStepWaitingSince(steps, s, l) : (accAt || now)).first(); if (!f) { if (ops.length) await db.batch(ops); return { ok: false, error: 'برای تکمیل این مرحله باید فایل آن را بارگذاری کنید.', needFile: 1 }; } }
     ops.push(db.prepare(`UPDATE lab_step SET st='done', done_by=?, done_name=?, done_at=?, note=COALESCE(NULLIF(?,''),note) WHERE id=?`).bind(me.id, me.name, now, text, s.id));
     await db.batch(ops); const o2 = []; const cur = await saveCurrentLabStep(db, l, d, o2, null);
     if (cur.all) { const lg = parse(l.log, []) || []; lg.push({ st: '', at: now, by: me.name, note: 'همه‌ی مراحل ساخت انجام شد؛ آماده‌ی ارسال', lab: 1 }); o2.push(db.prepare('UPDATE labs SET log=? WHERE id=?').bind(JSON.stringify(lg.slice(-80)), l.id)); }
     o2.push(bump(db)); await db.batch(o2); return { ok: true, all: cur.all };
   }
-  if (op === 'note') { if (!me.sup && !l2CanWork(me, s)) return { ok: false, error: 'این مرحله در دپارتمان‌های شما نیست.' }; if (!text) return { ok: false, error: 'متن یادداشت را بنویسید.' };
+  if (op === 'note') { if (!me.sup && !canWorkOnLabStep(me, s)) return { ok: false, error: 'این مرحله در دپارتمان‌های شما نیست.' }; if (!text) return { ok: false, error: 'متن یادداشت را بنویسید.' };
     ops.push(db.prepare('UPDATE lab_step SET note=? WHERE id=?').bind(text, s.id)); await db.batch(ops); const o2 = []; await saveCurrentLabStep(db, l, d, o2); await db.batch(o2); return { ok: true }; }
   if (!me.sup) return { ok: false, error: 'این کار فقط با حساب سرپرست لابراتوار ممکن است.' };
   if (op === 'assign') {

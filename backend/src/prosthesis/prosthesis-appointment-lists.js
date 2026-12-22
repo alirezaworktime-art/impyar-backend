@@ -11,7 +11,7 @@ async function advanceProsthesisAfterAppt(db, a, aid, doc) {
 // appointment «انجام شد» → prosthesis: impression/delivery/uncover advance; tests and repair visits wait for the doctor's decision
 async function advanceProsthesisByApptKind(db, a, aid, doc) {
   const o = await getRow(db, a.plan); const pr = o ? parse(o.pros, null) : null; if (!o || !pr || !pr.stage) return;
-  const t = pr2Type(pr), st = pr.stage, by = doc || a.doc || 'ثبت نوبت';
+  const t = getProsthesisType(pr), st = pr.stage, by = doc || a.doc || 'ثبت نوبت';
   if (a.kind === 'rmv') { if (st === 'fail') await runProsthesisAction(db, { id: a.plan, op: 'reimp', by, note: 'نوبت برداشتن ایمپلنت انجام شد' }); return; }
   if ((PR2_TEST.includes(st) || (st === 'done' && pr.repair && !pr.repair.lab)) && PR2_APK.includes(a.kind)) {
     pr.wait = { aid: String(aid || ''), day: tehranDay(), kind: a.kind };
@@ -20,7 +20,7 @@ async function advanceProsthesisByApptKind(db, a, aid, doc) {
   if (['done', 'fail', 'pause'].includes(st)) return;
   let ns = '', note = '';
   if (a.kind === 'uncover' && (st === 'heal' || st === 'tmpd')) { ns = 'impr'; note = 'آنکاوری انجام شد؛ نوبت قالب‌گیری'; }
-  else if (a.kind === 'impr' && ['heal', 'tmpd', 'impr'].includes(st)) { const n = nextProsthesisStep(t, 'impr'); ns = n.st; note = n.st === 'lab' ? 'قالب گرفته شد؛ منتظر سفارش لابراتوار' : 'قالب گرفته شد؛ مرحله‌ی بعد: ' + pr2L(n.st); }
+  else if (a.kind === 'impr' && ['heal', 'tmpd', 'impr'].includes(st)) { const n = nextProsthesisStep(t, 'impr'); ns = n.st; note = n.st === 'lab' ? 'قالب گرفته شد؛ منتظر سفارش لابراتوار' : 'قالب گرفته شد؛ مرحله‌ی بعد: ' + getProsthesisStageLabel(n.st); }
   else if (a.kind === 'deliv' && st === 'tmpx') { ns = 'heal'; note = 'موقت فوری تحویل شد؛ دوره‌ی جوش خوردن ایمپلنت'; }
   else if (a.kind === 'deliv' && !['tmpd', 'heal'].includes(st)) { ns = 'done'; note = 'پروتز تحویل شد'; }
   if (ns) { try { await prosSet(db, { id: a.plan, stage: ns, by, note, _auto: 1 }); } catch (e) { } }
@@ -31,7 +31,7 @@ async function advanceProsthesisByApptKind(db, a, aid, doc) {
   }
 }
 // a patient still in the discharge window after surgery (reception shows the «ترخیص» row) — prosthesis rows wait until discharge or day 60
-const pr2InDis = o => { if (!['surgdone', 'surgpart'].includes(o.queue || '')) return false; const sg = parse(o.surg, null) || {}; return !!(sg.lastDay && sg.lastDay >= addDays(-60) && !sg.dis); };
+const isAwaitingSurgeryDischarge = o => { if (!['surgdone', 'surgpart'].includes(o.queue || '')) return false; const sg = parse(o.surg, null) || {}; return !!(sg.lastDay && sg.lastDay >= addDays(-60) && !sg.dis); };
 // win-back must not repeat a patient reception already has in a work list (needs-appointment list or an overdue prosthesis task)
 async function listPatientsWithOpenWork(db, td) {
   const s = new Set((await listProsthesisNeedingAppt(db, td)).map(x => x.id));
@@ -52,13 +52,13 @@ async function listProsthesisNeedingAppt(db, td) {
   const covered = (plan, need, kind) => (TK[plan] || []).some(x => x.kind === 'labready' ? PR2_TEST.includes(need) || need === 'deliv' : x.kind === 'impr' ? need === 'impr' : x.kind === 'pfail' ? need === 'fail' : x.kind === 'repair' ? need === 'repair' : x.kind === 'book' ? need === 'reimp' : x.kind === 'reno' ? (x.info === kind || (kind === 'rabt' && x.info === 'rscr')) : false);
   const out = [];
   for (const o of pl) {
-    if (pr2InDis(o)) continue;
+    if (isAwaitingSurgeryDischarge(o)) continue;
     const pr = parse(o.pros, {}) || {}, st = pr.stage, days = pr.at ? Math.floor((Date.now() - Date.parse(pr.at)) / 864e5) : 0, phone = ((parse(o.data, {}).h) || {}).phone || '';
     if (st === 'lab') { if (!OL.has(o.id) && days >= 3) out.push({ id: o.id, name: o.name, phone, stage: 'lab', days }); continue; }
     const need = st === 'done' ? 'repair' : st === 'fail' ? (pr.fail && pr.fail.removed ? 'reimp' : 'fail') : st, kind = PR2_AK[need];
     if (pr.wait || covered(o.id, need, kind) || (need === 'repair' && pr.repair && pr.repair.lab)) continue;
     if (FA.has(o.id + '|' + kind) || (kind === 'rabt' && FA.has(o.id + '|rscr'))) continue;
-    out.push({ id: o.id, name: o.name, phone, stage: need, days, kind, type: pr2Type(pr), rk: need === 'repair' && pr.repair ? pr.repair.kind : '' });
+    out.push({ id: o.id, name: o.name, phone, stage: need, days, kind, type: getProsthesisType(pr), rk: need === 'repair' && pr.repair ? pr.repair.kind : '' });
   }
   return out;
 }
@@ -68,5 +68,5 @@ async function listProsthesisDecisions(db, td) {
   if (!pl.length) return [];
   const ids = pl.map(o => o.id), q = ids.map(() => '?').join(',');
   const tdy = new Set((await db.prepare(`SELECT DISTINCT plan FROM appts WHERE st='set' AND day=? AND plan IN (${q})`).bind(td, ...ids).all()).results.map(x => x.plan));
-  return pl.filter(o => !tdy.has(o.id)).map(o => { const pr = parse(o.pros, {}) || {}; return { id: o.id, name: o.name, stage: pr.stage, type: pr2Type(pr), repair: pr.repair ? pr.repair.kind : '', day: (pr.wait || {}).day || '', redo: pr.redo && pr.redo[pr.stage] || 0 }; });
+  return pl.filter(o => !tdy.has(o.id)).map(o => { const pr = parse(o.pros, {}) || {}; return { id: o.id, name: o.name, stage: pr.stage, type: getProsthesisType(pr), repair: pr.repair ? pr.repair.kind : '', day: (pr.wait || {}).day || '', redo: pr.redo && pr.redo[pr.stage] || 0 }; });
 }

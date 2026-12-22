@@ -4,7 +4,7 @@ async function findDuplicatePaperFile(db, req, role) {
   if (!['staff', 'consultant'].includes(role)) return { ok: false, error: 'این کار با منشی یا مشاور است.' };
   const id = String(req.id || ''), file = tcut(toEnD(String(req.file == null ? '' : req.file)).trim(), 20), nid = toEnD(String(req.nid == null ? '' : req.nid)).replace(/[^\d]/g, '');
   const out = { ok: true, file: null, nid: [] };
-  if (file) { let ex = await fxFileUsed(db, file, id);
+  if (file) { let ex = await findPlanByFileNumber(db, file, id);
     if (!ex) ex = await db.prepare("SELECT id, name FROM plans WHERE json_valid(data) AND CAST(json_extract(data,'$.h.pfile') AS TEXT)=? AND id<>? LIMIT 1").bind(file, id).first();
     if (ex) out.file = { id: ex.id || '', name: ex.name || '' }; }
   if (nid.length >= 8) { const q = await db.prepare("SELECT id, name, CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.h.file'), json_extract(data,'$.h.pfile')) END f FROM plans WHERE nid=? AND id<>? LIMIT 5").bind(nid, id).all();

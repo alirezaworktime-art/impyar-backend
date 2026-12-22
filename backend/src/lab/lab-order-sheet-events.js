@@ -27,8 +27,8 @@ async function addLabEvent(db, req, lid, act, o) {
 }
 /* ---- work-order sheet: «ایمپلنت» (one option) and «روکش ایمپلنت» Type + material are required and stored as fields ---- */
 const L8_IMP = ['بیس و وکس', 'رزین پترن', 'رزین پیچ شونده', 'pmma', 'essix'], L8_CT = ['Implant (zirconia)', 'Implant (PFM)', 'سمان شونده', 'پیچ شونده', 'اسکروسمنت'], L8_CM = ['مونولیتیک', 'پرسلن'];
-const l8Arr = (v, L) => [...new Set((Array.isArray(v) ? v : (v ? [v] : [])).map(x => String(x).trim()).filter(x => L.includes(x)))];
-function readLabSheetFields(o) { o = o || {}; return { implant: l8Arr(o.implant, L8_IMP), ctype: l8Arr(o.ctype, L8_CT), cmat: l8Arr(o.cmat, L8_CM) }; }
+const pickAllowedValues = (v, L) => [...new Set((Array.isArray(v) ? v : (v ? [v] : [])).map(x => String(x).trim()).filter(x => L.includes(x)))];
+function readLabSheetFields(o) { o = o || {}; return { implant: pickAllowedValues(o.implant, L8_IMP), ctype: pickAllowedValues(o.ctype, L8_CT), cmat: pickAllowedValues(o.cmat, L8_CM) }; }
 function checkLabSheetFields(o) {
   /* m47a: an order sent from a prosthesis session (order.m47) has no mandatory field */
   if (o && o.m47) return '';
@@ -46,10 +46,10 @@ async function saveLabSheetFields(db, lid, order) {
 /* ---- names: keep the extension when a long file name is cut; more image types ---- */
 const L8_EXT = /\.(stl|ply|obj|zip|rar|7z|dcm|3oxz|constructioninfo|jpg|jpeg|jfif|png|webp|heic|heif|gif|bmp|tif|tiff|pdf|mp4|mov|html|htm|txt|webm|ogg|oga|m4a|mp3|wav|aac)$/i;
 L2_EXT.test = s => L8_EXT.test(String(s));
-const l8FName = n => { n = String(n || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim(); if (n.length <= 120) return n; const m = n.match(/(\.[A-Za-z0-9]{1,16})$/), ext = m ? m[1] : ''; return n.slice(0, 119 - ext.length).trim() + '…' + ext; };
+const cleanUploadFileName = n => { n = String(n || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim(); if (n.length <= 120) return n; const m = n.match(/(\.[A-Za-z0-9]{1,16})$/), ext = m ? m[1] : ''; return n.slice(0, 119 - ext.length).trim() + '…' + ext; };
 /* ---- the lab's own new order: mandatory fields, box, requester from the center ---- */
 async function checkLabBox(db, box) {
-  const b = String(l5Num(box) || ''); if (!b) return '';
+  const b = String(parseLabAmount(box) || ''); if (!b) return '';
   const n = (await db.prepare('SELECT COUNT(*) n FROM lab_box').first()).n; if (!n) return b;
   const r = await db.prepare('SELECT no FROM lab_box WHERE no=? AND active=1').bind(b).first(); if (!r) throw new Error('جعبه‌ی ' + b + ' در فهرست جعبه‌ها نیست؛ در «تعاریف › جعبه‌ها» اضافه کنید.'); return b;
 }

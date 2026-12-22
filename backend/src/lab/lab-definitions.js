@@ -24,7 +24,7 @@ async function runLabDefinitionOp(db, req, role) {
     let id = Number(x.id) || 0;
     if (id && D.depts.some(d => d.id === id)) await db.batch([db.prepare('UPDATE lab_dept SET name=?, flags=?, active=?, sort=? WHERE id=?').bind(name, JSON.stringify(fl), act, Number(x.sort) || 0, id), db.prepare('UPDATE lab_step SET dname=? WHERE dept=? AND st IN (\'pend\',\'acc\')').bind(name, id)]);
     else { id = Math.max(100, ...D.depts.map(d => d.id)) + 1; await db.prepare('INSERT INTO lab_dept (id,name,flags,active,sort) VALUES (?,?,?,?,?)').bind(id, name, JSON.stringify(fl), act, Number(x.sort) || D.depts.length + 1).run(); }
-    await l2bump(db).run(); return { ok: true, id };
+    await bumpLabDefinitionsVersion(db).run(); return { ok: true, id };
   }
   if (op === 'proc') {
     if (name.length < 2) return { ok: false, error: 'نام را بنویسید.' };
@@ -33,7 +33,7 @@ async function runLabDefinitionOp(db, req, role) {
     let id = Number(x.id) || 0;
     if (id && D.procs.some(p => p.id === id)) await db.prepare('UPDATE lab_proc SET name=?, steps=?, active=? WHERE id=?').bind(name, JSON.stringify(steps), act, id).run();
     else { id = Math.max(1000, ...D.procs.map(p => p.id)) + 1; await db.prepare('INSERT INTO lab_proc (id,name,steps,active) VALUES (?,?,?,?)').bind(id, name, JSON.stringify(steps), act).run(); }
-    await l2bump(db).run(); return { ok: true, id };
+    await bumpLabDefinitionsVersion(db).run(); return { ok: true, id };
   }
   if (op === 'wt') {
     if (name.length < 2) return { ok: false, error: 'نام را بنویسید.' };
@@ -41,9 +41,9 @@ async function runLabDefinitionOp(db, req, role) {
     let id = Number(x.id) || 0;
     if (id && D.wts.some(w => w.id === id)) await db.prepare('UPDATE lab_wt SET name=?, proc=?, active=?, sort=? WHERE id=?').bind(name, proc, act, Number(x.sort) || 0, id).run();
     else { id = Math.max(1000, ...D.wts.map(w => w.id)) + 1; await db.prepare('INSERT INTO lab_wt (id,name,proc,active,sort) VALUES (?,?,?,?,?)').bind(id, name, proc, act, Number(x.sort) || D.wts.length + 1).run(); }
-    await l2bump(db).run(); return { ok: true, id };
+    await bumpLabDefinitionsVersion(db).run(); return { ok: true, id };
   }
-  if (op === 'colors') { const c = (Array.isArray(x.colors) ? x.colors : []).map(v => tcut(v, 12)).filter(Boolean).slice(0, 80); await db.batch([kvSet(db, 'l2colors', JSON.stringify(c)), l2bump(db)]); return { ok: true }; }
+  if (op === 'colors') { const c = (Array.isArray(x.colors) ? x.colors : []).map(v => tcut(v, 12)).filter(Boolean).slice(0, 80); await db.batch([kvSet(db, 'l2colors', JSON.stringify(c)), bumpLabDefinitionsVersion(db)]); return { ok: true }; }
   return { ok: false, error: 'درخواست نامعتبر' };
 }
 async function listLabReturns(db, req) {
