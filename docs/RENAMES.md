@@ -1,4 +1,4 @@
-# Old names → new names (2.1.0)
+# Old names → new names (3.0.0)
 
 For reading older documents, commits and reports. Paths are under `backend/src/`. Behaviour did not change.
 

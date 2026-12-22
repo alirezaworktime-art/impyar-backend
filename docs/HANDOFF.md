@@ -28,7 +28,7 @@
 
 ## کارهای باز (به ترتیب پیشنهاد)
 0. **مخزن‌ها public هستند (تصمیم مالک، 2026-12-04، «مثل yazd»)** → اصلاحات لازم، به ترتیب:
-   - کلید بکاپ (C6): هش در سورس و در تاریخچه (`backend/src/core/001-core2.js`، `dist/`) public است → کلید روی سرور **عوض** شود،
+   - کلید بکاپ (C6): هش در سورس و در تاریخچه (`backend/src/core/role-permissions.js`، `dist/`) public است → کلید روی سرور **عوض** شود،
      مقدار به env سرور برود و از سورس حذف شود (با اجازه‌ی مالک؛ به سرور دست می‌زند).
    - IP و پورت SSH سرور در `HOT-CO.md`، `docs/HANDOFF.md`، `deploy/deploy.ps1`، `deploy/backup-desktop.ps1` (و تاریخچه) → در فایل‌ها با
      placeholder یا متغیر محیطی/GitHub secret عوض شود (مثل yazd)، و روی سرور: فقط کلید، fail2ban یا محدودیت IP برای SSH.
@@ -37,7 +37,7 @@
 1. مشاهده (به من مربوط نیست، دست نزدم): worker سایت `sayer` ساعت 18:39 روز 2026-12-01 عوض شد؛ پورت 8788 (implant-staging) شنونده ندارد.
 2. بقیه‌ی موارد `docs/SECURITY-REPORT.md` (۵ بالا، ۱۸ متوسط): بیشترشان مالی‌اند یا رفتار نقش‌ها را عوض می‌کنند → هر کدام با تأیید مالک + تست مالی.
    کلید بکاپ (C6) باید از سورس به env سرور برود (تغییر روی سرور). nginx production باید `CF-Connecting-IP` را خودش بگذارد (P2).
-3. مرحله‌ی لایه (hot co §5.3): ادغام لایه‌های تکراری (wrapperهای پشت‌سرهم) و شکستن `js/core/001-perf1.js` با golden قبل/بعد و ۳ بازبین.
+3. مرحله‌ی لایه و نام‌گذاری: انجام شد (3.0.0؛ `docs/STRUCTURE.md`، `docs/RENAMES.md`).
 4. DNS `staging` در آروان → `deploy/server/setup-staging.sh` و `cert-staging.sh` (با اجازه). staging نباید رمزهای production را داشته باشد (C24).
 5. GitHub خصوصی + CI (build --check، npm test، leak-check) + شاخه‌ی production محافظت‌شده (وقتی مالک مخزن بسازد).
 6. تست کاربر روی dev.impyar.ir؛ صفحه‌های راهنمای شروع (dm9) منتظر توضیح تغییر.
