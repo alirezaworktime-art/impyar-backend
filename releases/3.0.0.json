@@ -1,0 +1,8 @@
+{
+ "version": "3.0.0",
+ "md5": "84c46e4dd0617db35928fe15ce5c53c8",
+ "bytes": 10440476,
+ "date": "2026-12-23T07:46:21.351Z",
+ "node": "v26.13.1",
+ "note": "3.0.0: standard structure - small named files, readable function names, no patch layers or Core pairs, data tables complete where declared; behaviour and money unchanged"
+}
